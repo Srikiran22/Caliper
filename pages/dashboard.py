@@ -9,12 +9,12 @@ from utils.charts import create_box_violin_plot, create_histogram_plot, create_h
 from utils.dataset_ui import dataframe_fingerprint, render_sidebar, select_working_dataset
 from utils.quality import quality_metrics
 from utils.sampling import sample_for_visualization
-from utils.theme import chart_palette, metric_card, page_header, section_card_header
+from utils.theme import chart_palette, is_dark, metric_card, page_header, section_card_header
 
 page_header(
     "Data Health & Profiler",
-    "Composite Data Hygiene Index, structural completeness diagnostics, null pattern matrix, and interactive slice-and-dice partitioning.",
-    badge="DATA AUDIT"
+    "Completeness, uniqueness, per-column null rates, interactive row filtering, and distribution previews.",
+    badge="DATA AUDIT",
 )
 
 df, selected_file = select_working_dataset("Active dataset")
@@ -53,14 +53,14 @@ with col_metrics_card, st.container(border=True):
     with kpi_r2_1:
         metric_card("Missing Cells", f"{missing_cells:,}", subtext="Null / NaN values")
     with kpi_r2_2:
-        metric_card("Duplicate Rows", f"{dup_rows:,}", subtext="Exact identical rows")
+        metric_card("Duplicate Rows", f"{dup_rows:,}", subtext="Identical rows")
     with kpi_r2_3:
         mem_mb = df.memory_usage(deep=True).sum() / (1024 * 1024) if not df.empty else 0.0
         metric_card("Memory Footprint", f"{mem_mb:.2f} MB", subtext="Deep RAM usage")
 
 tab_profiler, tab_filter, tab_dist = st.tabs([
-    "Column Profiler & Missingness",
-    "Interactive Slice & Dice Filter",
+    "Column Profiler",
+    "Interactive Filter",
     "Distribution Snapshots"
 ])
 
@@ -86,12 +86,15 @@ with tab_profiler:
         }).sort_values(by="Missing Count", ascending=False)
 
         def style_missing(series: pd.Series) -> list[str]:
+            dark = is_dark()
+            hi_text = "#FCA5A5" if dark else "#991B1B"
+            warn_text = "#FCD34D" if dark else "#92400E"
             styles = []
             for val in series:
                 if val > 15:
-                    styles.append("background-color: rgba(239, 68, 68, 0.35); color: #fca5a5; font-weight: 600;")
+                    styles.append(f"background-color: rgba(239, 68, 68, 0.22); color: {hi_text}; font-weight: 600;")
                 elif val > 0:
-                    styles.append("background-color: rgba(245, 158, 11, 0.25); color: #fcd34d;")
+                    styles.append(f"background-color: rgba(245, 158, 11, 0.18); color: {warn_text};")
                 else:
                     styles.append("")
             return styles
@@ -124,7 +127,7 @@ with tab_profiler:
 # -----------------------------------------------------------------------------
 with tab_filter:
     with st.container(border=True):
-        section_card_header("Interactive Slice & Dice Filter", "Filter rows by numeric thresholds or discrete categories in real time")
+        section_card_header("Interactive Row Filter", "Filter rows by numeric ranges or categorical values")
         filter_cols = st.multiselect("Select columns to filter on", df.columns.tolist())
         filtered_df = df
 

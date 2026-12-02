@@ -15,6 +15,7 @@ from utils.ml import (
     list_saved_models,
     load_trained_model,
     predict_with_model,
+    resolve_positive_class,
 )
 from utils.paths import (
     MODELS_DIR,
@@ -22,7 +23,7 @@ from utils.paths import (
     read_tabular,
     sanitize_for_csv_export,
 )
-from utils.theme import page_header, plot_template, section_card_header, style_plotly_fig
+from utils.theme import page_header, plot_template, section_card_header, style_plotly_fig, trust_pill
 
 logger = get_logger("Predict")
 
@@ -46,8 +47,8 @@ def _model_fingerprint(model_name: str | None) -> str:
 
 page_header(
     "Batch Scoring & Simulation",
-    "Load HMAC-signed model artifacts, inspect architecture and validation metrics, and execute batch predictions.",
-    badge="INFERENCE"
+    "Verify HMAC-signed model artifacts, inspect metadata, and score new tabular datasets.",
+    badge="HMAC VERIFIED INFERENCE"
 )
 
 render_sidebar()
@@ -58,38 +59,45 @@ with st.container(border=True):
         "Cryptographically verified model artifacts signed with HMAC-SHA256"
     )
 
+    chosen_model_file = None
+    bundle = None
     models_with_status = list_saved_models(include_trust_status=True)
     if not models_with_status:
         st.info("No saved models found in `Models/`. Train and save a model on the **Model Studio & Training** page first.")
         st.stop()
+    else:
+        display_map = {f"{name} [{status}]": (name, status) for name, status in models_with_status}
+        display_keys = list(display_map.keys())
+        chosen_display = st.selectbox("Model artifact", display_keys, key="predict_model_selector")
+        if not chosen_display and display_keys:
+            chosen_display = display_keys[0]
 
-    display_map = {f"{name} [{status}]": (name, status) for name, status in models_with_status}
-    display_keys = list(display_map.keys())
-    chosen_display = st.selectbox("Model artifact", display_keys, key="predict_model_selector")
-    if not chosen_display and display_keys:
-        chosen_display = display_keys[0]
+        chosen_model_file, chosen_status = display_map.get(chosen_display, (None, None))
+        if not chosen_model_file:
+            st.stop()
+        else:
+            if chosen_status != "Trusted":
+                st.warning(f"Artifact trust status: **{chosen_status}**. Untrusted or unsigned models will be blocked from loading to prevent code execution.")
+            else:
+                st.markdown(
+                    f'<div class="ci-trust-row">{trust_pill("HMAC-SHA256 Verified", "ok")}'
+                    f'{trust_pill(chosen_model_file, "info")}</div>',
+                    unsafe_allow_html=True,
+                )
 
-    chosen_model_file, chosen_status = display_map.get(chosen_display, (None, None))
-    if not chosen_model_file:
-        st.stop()
-
-    if chosen_status != "Trusted":
-        st.warning(f"Artifact trust status: **{chosen_status}**. Untrusted or unsigned models will be blocked from loading to prevent code execution.")
-
-    bundle = None
-    try:
-        bundle = load_trained_model(MODELS_DIR / chosen_model_file)
-        if bundle.get("sklearn_version_mismatch"):
-            st.warning("This model was saved with a different scikit-learn version; execution may behave unexpectedly.")
-    except Exception as e:
-        logger.warning("failed to load model %s: %s", chosen_model_file, e)
-        st.error(f"Could not load model artifact: {e}")
-        st.stop()
+            try:
+                bundle = load_trained_model(MODELS_DIR / chosen_model_file)
+                if bundle.get("sklearn_version_mismatch"):
+                    st.warning("This model was saved with a different scikit-learn version; execution may behave unexpectedly.")
+            except Exception as e:
+                logger.warning("failed to load model %s: %s", chosen_model_file, e)
+                st.error(f"Could not load model artifact: {e}")
+                st.stop()
 
     if bundle:
         meta_c1, meta_c2, meta_c3, meta_c4 = st.columns(4)
         with meta_c1:
-            st.metric("Algorithm", bundle.get("model_name") or bundle.get("algorithm", "Model"))
+            st.metric("Algorithm", bundle.get("algorithm") or bundle.get("model_name", "Model"))
         with meta_c2:
             st.metric("Problem Type", bundle.get("problem_type", "Unknown"))
         with meta_c3:
@@ -120,43 +128,44 @@ with st.container(border=True):
                 key="btn_download_standalone_script_predict",
             )
 
-with st.container(border=True):
-    section_card_header(
-        "Select Scoring Dataset",
-        "Choose an existing dataset or upload a new file to score"
-    )
+score_df = None
+score_source_name = "active_dataset"
 
-    data_source_mode = st.radio(
-        "Scoring data source",
-        ["Active workspace dataset", "Upload new scoring file"],
-        horizontal=True,
-        key="predict_data_source_mode"
-    )
-
-    score_df = None
-    score_source_name = "active_dataset"
-
-    if data_source_mode == "Active workspace dataset":
-        active_df, active_name = select_working_dataset("Dataset to score")
-        if active_df is not None and not active_df.empty:
-            score_df = active_df
-            score_source_name = active_name
-    else:
-        accepted_exts = sorted(ext.lstrip(".") for ext in SUPPORTED_DATASET_EXTENSIONS)
-        scoring_file = st.file_uploader(
-            "Upload file for inference",
-            type=accepted_exts,
-            key="predict_file_uploader"
+if bundle is not None:
+    with st.container(border=True):
+        section_card_header(
+            "Select Scoring Dataset",
+            "Choose an existing dataset or upload a new file to score"
         )
-        if scoring_file:
-            score_source_name = scoring_file.name
-            try:
-                score_df = read_tabular(scoring_file, filename=scoring_file.name)
-            except Exception as e:
-                st.error(f"Failed to read scoring file: {e}")
+
+        data_source_mode = st.radio(
+            "Scoring data source",
+            ["Active workspace dataset", "Upload new scoring file"],
+            horizontal=True,
+            key="predict_data_source_mode"
+        )
+
+        if data_source_mode == "Active workspace dataset":
+            active_df, active_name = select_working_dataset("Dataset to score")
+            if active_df is not None and not active_df.empty:
+                score_df = active_df
+                score_source_name = active_name
+        else:
+            accepted_exts = sorted(ext.lstrip(".") for ext in SUPPORTED_DATASET_EXTENSIONS)
+            scoring_file = st.file_uploader(
+                "Upload file for inference",
+                type=accepted_exts,
+                key="predict_file_uploader"
+            )
+            if scoring_file:
+                score_source_name = scoring_file.name
+                try:
+                    score_df = read_tabular(scoring_file, filename=scoring_file.name)
+                except Exception as e:
+                    st.error(f"Failed to read scoring file: {e}")
 
     if score_df is not None and not score_df.empty and bundle is not None:
-        model_disp_name = bundle.get("model_name", chosen_model_file)
+        model_disp_name = bundle.get("algorithm") or bundle.get("model_name", chosen_model_file)
         train_ds_name = bundle.get("dataset_name")
         train_ds_fp = bundle.get("dataset_fingerprint")
         score_df_fp = dataframe_fingerprint(score_df)
@@ -202,7 +211,7 @@ with st.container(border=True):
             threshold_override = None
             if bundle.get("problem_type") == "Classification" and len(bundle.get("classes", [])) == 2:
                 saved_th = float(bundle.get("decision_threshold", 0.50))
-                pos_cls = bundle.get("positive_class") or bundle.get("classes", ["0", "1"])[1]
+                pos_cls = resolve_positive_class(bundle["classes"], bundle.get("positive_class"))
                 threshold_override = st.slider(
                     "Inference Decision Cutoff",
                     min_value=0.05,
@@ -278,7 +287,14 @@ if chosen_model_file and scored_results is not None and not scored_results.empty
                 try:
                     probs = pipe.predict_proba(score_df[req_features])
                     if probs.ndim == 2 and probs.shape[1] > 1:
-                        pos_probs = probs[:, 1]
+                        raw_classes = bundle.get("classes")
+                        classes_list = list(raw_classes) if raw_classes is not None else list(getattr(pipe, "classes_", []))
+                        if len(classes_list) >= 2:
+                            pos_cls = resolve_positive_class(classes_list, bundle.get("positive_class"))
+                            pos_idx = classes_list.index(pos_cls)
+                        else:
+                            pos_idx = 1
+                        pos_probs = probs[:, pos_idx]
                         fig_prob = px.histogram(
                             x=pos_probs,
                             nbins=25,

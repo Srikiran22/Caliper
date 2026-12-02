@@ -41,8 +41,8 @@ logger = get_logger("Upload")
 
 page_header(
     "Data Hub & Ingest",
-    "Multi-format streaming ingestion (CSV, Parquet, Excel, JSON, SQLite) with pre-parse resource bounding, XXE defense, and collision-safe catalog registration.",
-    badge="LOCAL PIPELINE"
+    "Bounded local ingestion for CSV, TSV, Parquet, Excel, JSON, and SQLite with XXE, zip-bomb, and formula-injection guards.",
+    badge="BOUNDED INGEST"
 )
 render_sidebar()
 
@@ -188,8 +188,8 @@ with tab_files:
     if pending:
         names_list = ", ".join(f"`{n}`" for n, _ in pending)
         st.warning(
-            f"{len(pending)} file(s) lack structured tabular data: {names_list}. "
-            "Please upload valid tabular files (CSV, TSV, Parquet, Excel, SQLite, or JSON tables)."
+            f"{len(pending)} file(s) lack a tabular schema: {names_list}. "
+            "Upload CSV, TSV, Parquet, Excel, JSON, XML, or HTML files here, or use the SQLite Database Ingest tab."
         )
         for fname, needed in pending:
             with st.expander(f"Preview extracted raw text — {fname}"):
@@ -281,7 +281,7 @@ with tab_paste:
     with st.container(border=True):
         section_card_header(
             "Paste Tabular Text",
-            "Paste raw CSV, TSV (Tab-separated), or Pipe-separated text directly from spreadsheets or clipboards."
+            "Paste raw CSV, TSV, or pipe-delimited text."
         )
         paste_text = st.text_area(
             "Paste structured data here (first row should be headers)",
@@ -299,7 +299,7 @@ with tab_paste:
         if st.button("Parse & Ingest Text", type="primary", key="btn_parse_pasted"):
             stripped_text = paste_text.strip()
             if not stripped_text:
-                st.warning("Please paste some tabular text first.")
+                st.warning("Paste tabular text before parsing.")
             else:
                 raw_target = pasted_name.strip() or "pasted_data.csv"
                 target_name = raw_target if raw_target.lower().endswith((".csv", ".tsv")) else f"{raw_target}.csv"
@@ -341,7 +341,7 @@ with tab_catalog:
         )
         ready_files = list_ready_datasets()
         if not ready_files:
-            st.info("No datasets currently saved in `Datasets/`. Ingest files above or load sample benchmarks from the Home page.")
+            st.info("No datasets saved in `Datasets/`. Upload files here or load sample datasets on Home.")
         else:
             cat_rows = []
             for rf in ready_files:

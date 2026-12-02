@@ -13,7 +13,7 @@ logger = get_logger("EDA")
 
 page_header(
     "Statistical Diagnostics",
-    "Comprehensive parametric and non-parametric exploratory data analysis, normality screening, VIF multicollinearity, and hypothesis tests.",
+    "Univariate summaries, normality tests, correlation matrices, VIF multicollinearity, outliers, and one-way ANOVA.",
     badge="STATISTICAL AUDIT"
 )
 
@@ -44,11 +44,11 @@ if is_sampled:
     st.info(scope_note)
 
 tab_univariate, tab_corr, tab_vif, tab_outliers, tab_hypothesis = st.tabs([
-    "1. Univariate & Normality",
-    "2. Correlation & Covariance",
-    "3. Multicollinearity (VIF)",
-    "4. Outlier Diagnostics",
-    "5. Group Hypothesis Testing"
+    "Univariate & Normality",
+    "Correlation & Covariance",
+    "Multicollinearity (VIF)",
+    "Outlier Diagnostics",
+    "Group Hypothesis Testing"
 ])
 
 # -----------------------------------------------------------------------------

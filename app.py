@@ -7,9 +7,11 @@ import pandas as pd
 import streamlit as st
 
 from utils.dataset_ui import init_session_state, invalidate_dataset_cache, render_sidebar, set_active_dataset
-from utils.logsys import get_logger
-from utils.paths import DATASETS_DIR, atomic_write
-from utils.theme import apply_theme, brand_logo_svg, section_card_header
+from utils.limits import ResourcePolicy
+from utils.logsys import bind_run_context, get_logger, log_event
+from utils.ml import list_saved_models
+from utils.paths import DATASETS_DIR, atomic_write, list_ready_datasets
+from utils.theme import apply_theme, brand_logo_svg, metric_card, section_card_header
 
 logger = get_logger("App")
 
@@ -17,7 +19,7 @@ logger = get_logger("App")
 def _get_version() -> str:
     """Resolve package version from distribution metadata or pyproject.toml."""
     try:
-        return metadata.version("tabulens")
+        return metadata.version("caliper")
     except metadata.PackageNotFoundError:
         pyproject_path = Path(__file__).resolve().parent / "pyproject.toml"
         if pyproject_path.is_file():
@@ -34,18 +36,23 @@ def _get_version() -> str:
 app_version = _get_version()
 
 st.set_page_config(
-    page_title="TabuLens | Tabular Data Studio",
+    page_title="Caliper | Tabular ML Workbench",
     page_icon=":material/analytics:",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 apply_theme()
 st.logo(brand_logo_svg(), size="large")
 init_session_state()
+if "_caliper_run_id" not in st.session_state:
+    st.session_state["_caliper_run_id"] = bind_run_context("streamlit_ui")
+    log_event(logger, "INFO", "ui_session_started", app_version=app_version)
+else:
+    bind_run_context("streamlit_ui", st.session_state["_caliper_run_id"])
 
 
-def _generate_synthetic_benchmarks():
-    """Generate high-quality domain datasets for instant analytical exploration."""
+def _generate_synthetic_benchmarks() -> None:
+    """Generate deterministic domain datasets for baseline modeling and drift inspection."""
     DATASETS_DIR.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(42)
 
@@ -93,7 +100,10 @@ def _generate_synthetic_benchmarks():
     beds = rng.choice([1, 2, 3, 4, 5], size=n_house, p=[0.1, 0.25, 0.4, 0.2, 0.05])
     baths = np.round(beds * 0.75 + rng.normal(0, 0.3, n_house)).clip(1, 4)
     age = rng.integers(1, 55, size=n_house)
-    price = np.round(85000 + (sqft * 195) + (beds * 18000) + (baths * 24000) - (age * 1200) + rng.normal(0, 28000, n_house), -2)
+    price = np.round(
+        85000 + (sqft * 195) + (beds * 18000) + (baths * 24000) - (age * 1200) + rng.normal(0, 28000, n_house),
+        -2,
+    )
     house_df = pd.DataFrame({
         "property_id": [f"PROP-{i:04d}" for i in range(1, n_house + 1)],
         "square_feet": np.round(sqft, 0),
@@ -104,7 +114,6 @@ def _generate_synthetic_benchmarks():
         "sale_price_usd": price,
     })
 
-    # Save to disk
     datasets = [
         ("saas_customers_q1.csv", q1_df),
         ("saas_customers_q2_drifted.csv", q2_df),
@@ -121,119 +130,106 @@ def _generate_synthetic_benchmarks():
 def render_home() -> None:
     render_sidebar()
     if st.session_state.pop("sample_loaded_notification", False):
-        st.success("Benchmark datasets loaded into workspace catalog: saas_customers_q1.csv, saas_customers_q2_drifted.csv, housing_market_prices.csv.")
+        st.success(
+            "Sample datasets written to `Datasets/`: `saas_customers_q1.csv`, "
+            "`saas_customers_q2_drifted.csv`, `housing_market_prices.csv`."
+        )
 
-    # Workspace Header Card
     with st.container(border=True):
         st.markdown(
             f"""
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
-              <h1 style="margin: 0; font-size: 1.65rem; font-weight: 750; letter-spacing: -0.02em;">
-                TabuLens <span style="color: var(--ci-accent);">Tabular Data Studio</span>
+            <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: 0.25rem;">
+              <h1 style="margin: 0; font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em;">
+                Caliper <span style="color: var(--ci-accent); font-weight: 600;">Tabular ML Workbench</span>
               </h1>
-              <span style="font-size: 0.78rem; font-weight: 650; padding: 4px 10px; border-radius: 999px; background: var(--ci-tint); border: 1px solid var(--ci-border); color: var(--ci-accent);">
-                v{app_version}
-              </span>
+              <span class="ci-pill ci-pill-info" style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">v{app_version}</span>
             </div>
-            <p style="margin: 0.2rem 0 0 0; color: var(--ci-text-2); font-size: 0.95rem; line-height: 1.55;">
-              Local-first tabular machine learning studio: leak-free scikit-learn cross-validation, Kolmogorov-Smirnov distribution drift detection, and decision threshold optimization.
+            <p style="margin: 0.2rem 0 0 0; color: var(--ci-text-2); font-size: 0.92rem; line-height: 1.5; max-width: 72ch;">
+              Auditable local-first tabular ML workbench combining bounded ingestion, fold-isolated scikit-learn pipelines,
+              statistical drift monitoring, and HMAC-verified model persistence.
             </p>
             """,
             unsafe_allow_html=True,
         )
 
-    # Architectural Guarantees & Telemetry Status Row
+    max_mem_mb = ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES // (1024 * 1024)
     m1, m2, m3, m4 = st.columns(4)
     with m1:
-        with st.container(border=True):
-            st.markdown('<div style="font-size:0.75rem; text-transform:uppercase; color:var(--ci-muted); font-weight:700;">Validation Scheme</div>', unsafe_allow_html=True)
-            st.markdown('<div style="font-size:1.15rem; font-weight:700; color:var(--ci-text); font-family:monospace;">5-Fold Leak-Free</div>', unsafe_allow_html=True)
-            st.caption("Pipeline-encapsulated estimators")
+        metric_card("Validation", "5-Fold CV", subtext="Pipeline-isolated + OOF threshold")
     with m2:
-        with st.container(border=True):
-            st.markdown('<div style="font-size:0.75rem; text-transform:uppercase; color:var(--ci-muted); font-weight:700;">Drift Control</div>', unsafe_allow_html=True)
-            st.markdown('<div style="font-size:1.15rem; font-weight:700; color:var(--ci-text); font-family:monospace;">KS + BH-FDR</div>', unsafe_allow_html=True)
-            st.caption("Q=0.05 multiple testing control")
+        metric_card("Drift Control", "KS + BH-FDR", subtext="Q = 0.05 numeric; TVD >= 0.20 cat")
     with m3:
-        with st.container(border=True):
-            st.markdown('<div style="font-size:0.75rem; text-transform:uppercase; color:var(--ci-muted); font-weight:700;">Model Integrity</div>', unsafe_allow_html=True)
-            st.markdown('<div style="font-size:1.15rem; font-weight:700; color:var(--ci-text); font-family:monospace;">SHA-256 Digest</div>', unsafe_allow_html=True)
-            st.caption("Manifest checksum verification")
+        metric_card("Artifact Gate", "HMAC-SHA256", subtext="Verified prior to joblib.load")
     with m4:
-        with st.container(border=True):
-            st.markdown('<div style="font-size:0.75rem; text-transform:uppercase; color:var(--ci-muted); font-weight:700;">Memory Budget</div>', unsafe_allow_html=True)
-            st.markdown('<div style="font-size:1.15rem; font-weight:700; color:var(--ci-text); font-family:monospace;">400 MB Ceiling</div>', unsafe_allow_html=True)
-            st.caption("Deterministic workstation limit")
+        metric_card(
+            "Memory Ceiling",
+            f"{max_mem_mb} MB",
+            subtext=f"Max {ResourcePolicy.MAX_INGESTION_ROWS:,} rows / {ResourcePolicy.MAX_INGESTION_COLUMNS} cols",
+        )
 
-    # 3 Core Data Science Pillars
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        with st.container(border=True):
-            section_card_header("Data Ingestion & Integrity", "Multi-format local tabular pipelines")
-            st.markdown(
-                '<p style="font-size: 0.88rem; color: var(--ci-text-2); line-height: 1.55; margin: 0;">'
-                'Zero-cloud local ingestion for CSV, Parquet, Excel, JSON, TSV, and SQLite with automated schema inference and memory bounding.'
-                '</p>',
-                unsafe_allow_html=True
-            )
-    with c2:
-        with st.container(border=True):
-            section_card_header("Statistical Diagnostics & EDA", "Bivariate correlation & hypothesis testing")
-            st.markdown(
-                '<p style="font-size: 0.88rem; color: var(--ci-text-2); line-height: 1.55; margin: 0;">'
-                'Pearson/Spearman correlation matrices, D’Agostino-Pearson normality tests, VIF multicollinearity audits, and Tukey IQR outlier detection.'
-                '</p>',
-                unsafe_allow_html=True
-            )
-    with c3:
-        with st.container(border=True):
-            section_card_header("Scikit-Learn Model Studio", "Predictive modeling & validation pipelines")
-            st.markdown(
-                '<p style="font-size: 0.88rem; color: var(--ci-text-2); line-height: 1.55; margin: 0;">'
-                'Supervised classification & regression, 5-fold cross-validation, feature importance explainability, and HMAC-signed artifacts.'
-                '</p>',
-                unsafe_allow_html=True
-            )
+    left, right = st.columns([1.15, 1])
+    with left, st.container(border=True):
+        section_card_header(
+            "Quick-Start Benchmarks",
+            "Generate deterministic datasets to inspect drift detection, threshold tuning, and signed model export.",
+        )
+        if st.button(
+            "Load sample datasets (SaaS Churn, Drift & Housing)",
+            type="primary",
+            use_container_width=True,
+            help="Write deterministic benchmark CSVs into Datasets/. Existing files are preserved.",
+        ):
+            _generate_synthetic_benchmarks()
+            st.session_state["sample_loaded_notification"] = True
+            st.rerun()
 
-    left, right = st.columns([5, 4])
-    with left:
-        with st.container(border=True):
-            section_card_header("End-to-End Data Science Lifecycle", "Systematic 6-stage analytical pipeline")
-            st.markdown(
-                """
-                1. **Data Hub & Ingest**: Ingest tabular files (`CSV`, `Parquet`, `Excel`, `JSON`, `SQLite`) with instant column typing and null profiling.
-                2. **Data Profiling & Hygiene**: Evaluate completeness, uniqueness, duplicate patterns, and composite Data Hygiene Index.
-                3. **Data Cleaning & Imputation**: Statistical imputation (mean/median/constant/complete-case), outlier screening (Tukey IQR, Z-score bounds), and sanitized catalog export.
-                4. **Feature Engineering Studio**: Standard/MinMax/Robust scalers, categorical encodings, log transforms, and Mutual Information feature selection.
-                5. **Exploratory Analysis & Visuals**: Statistical tests, correlation matrices with significance filtering, and Plotly charts.
-                6. **Machine Learning & Inference**: Train, validate, and compare classification or regression algorithms with cross-validation, batch prediction, and PDF reports.
-                """
-            )
-    with right:
-        with st.container(border=True):
-            section_card_header("Quick Start Benchmarks", "Instant domain datasets for exploration")
-            st.markdown(
-                "Load benchmark datasets to evaluate modeling, data cleaning, and statistical drift:"
-            )
+        st.markdown(
+            """
+            - `saas_customers_q1.csv` — 605 rows, binary churn target, missing values and duplicates
+            - `saas_customers_q2_drifted.csv` — 600 rows with shifted spend, tickets, and plan tier mix
+            - `housing_market_prices.csv` — 500 rows for continuous price regression
+            """
+        )
 
-            if st.button(
-                "Load sample datasets (SaaS Churn, Drift & Housing)",
-                type="primary",
-                use_container_width=True,
-                help="Load curated test datasets into workspace. Existing files are preserved.",
-            ):
-                _generate_synthetic_benchmarks()
-                st.session_state["sample_loaded_notification"] = True
-                st.rerun()
+        st.markdown('<div class="ci-side-label" style="margin-top: 0.5rem;">Workbench Entry</div>', unsafe_allow_html=True)
+        nav_c1, nav_c2 = st.columns(2)
+        with nav_c1:
+            st.page_link("pages/upload.py", label="Data Hub & Ingest", icon=":material/folder_open:")
+            st.page_link("pages/compare.py", label="Dataset Drift & Compare", icon=":material/compare_arrows:")
+        with nav_c2:
+            st.page_link("pages/ml.py", label="Model Studio & Training", icon=":material/precision_manufacturing:")
+            st.page_link("pages/predict.py", label="Batch Scoring & Simulation", icon=":material/batch_prediction:")
 
-            st.caption("Deterministic synthetic benchmarks calibrated for baseline evaluation, covariate drift, and continuous regression.")
-            st.markdown(
-                """
-                - `saas_customers_q1.csv`: 605 customer records with churn labels, missingness and duplicates
-                - `saas_customers_q2_drifted.csv`: Statistically shifted distributions for drift detection
-                - `housing_market_prices.csv`: 500 residential records for continuous target regression modeling
-                """
-            )
+    with right, st.container(border=True):
+        section_card_header(
+            "Local Workspace Inventory",
+            "Files in Datasets/ and model artifacts in Models/.",
+        )
+        ready_files = list_ready_datasets()
+        saved_models = list_saved_models(include_trust_status=True)
+
+        inv1, inv2 = st.columns(2)
+        with inv1:
+            st.metric("Ready Datasets", len(ready_files))
+        with inv2:
+            trusted_count = sum(1 for _, status in saved_models if status == "Trusted")
+            st.metric("Signed Models", f"{trusted_count}/{len(saved_models)}")
+
+        if ready_files:
+            ds_rows = []
+            for fname in ready_files[:6]:
+                fpath = DATASETS_DIR / fname
+                size_kb = fpath.stat().st_size / 1024 if fpath.is_file() else 0.0
+                ds_rows.append({"Dataset": fname, "Size": f"{size_kb:.1f} KB"})
+            st.dataframe(pd.DataFrame(ds_rows), width="stretch", hide_index=True)
+        else:
+            st.info("No tabular datasets in `Datasets/`. Load sample datasets on the left or open **Data Hub & Ingest**.")
+
+        if saved_models:
+            mdl_rows = [{"Artifact": name, "HMAC Status": status} for name, status in saved_models[:6]]
+            st.dataframe(pd.DataFrame(mdl_rows), width="stretch", hide_index=True)
+        else:
+            st.caption("No saved model artifacts in `Models/`. Train a model in **Model Studio & Training** to export one.")
 
 
 pg = st.navigation(
@@ -257,9 +253,9 @@ pg = st.navigation(
             st.Page("pages/predict.py", title="Batch Scoring & Simulation", icon=":material/batch_prediction:"),
         ],
         "Audit & Reports": [
-            st.Page("pages/report.py", title="Data Science Audit Report", icon=":material/description:"),
+            st.Page("pages/report.py", title="Audit Report", icon=":material/description:"),
         ],
     },
-    expanded=True
+    expanded=True,
 )
 pg.run()

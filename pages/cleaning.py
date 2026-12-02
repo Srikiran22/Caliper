@@ -27,7 +27,7 @@ from utils.theme import page_header, section_card_header
 
 page_header(
     "Data Cleaning & Imputation",
-    "Deduplication, statistical imputation, and sanitized catalog export with atomic filesystem integrity.",
+    "Deduplication, numeric/categorical imputation, and sanitized catalog export with atomic writes.",
     badge="PREPROCESSING"
 )
 
@@ -65,8 +65,8 @@ with st.container(border=True):
                 df = read_tabular(uploaded_file, filename=selected_filename)
             except AIConversionRequired:
                 st.warning(
-                    f"`{selected_filename}` does not contain a standard tabular schema. "
-                    "Please ingest a valid CSV, Parquet, Excel, or JSON dataset on the Data Hub page."
+                    f"`{selected_filename}` does not contain a tabular schema. "
+                    "Ingest a valid CSV, TSV, Parquet, Excel, or JSON dataset on Data Hub & Ingest."
                 )
             except Exception as e:
                 st.error(f"Error reading file: {e}")
@@ -160,7 +160,7 @@ if df is not None:
             is_already_clean = (dup_count == 0 and missing_count == 0)
 
             if is_already_clean:
-                st.info("Dataset exhibits 100% completeness and uniqueness; no deduplication or imputation required.")
+                st.info("Dataset has no duplicates or missing values; no changes needed.")
 
             base_name = Path(selected_filename or "dataset.csv").stem
             while base_name.lower().startswith("cleaned_"):

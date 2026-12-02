@@ -21,7 +21,7 @@ from utils.theme import page_header, section_card_header
 
 page_header(
     "Interactive Visual Analytics",
-    "High-fidelity Plotly visual analytics for continuous distributions, bivariate regressions, composition, and correlation matrices.",
+    "Distributions, bivariate relationships, category composition, and correlation heatmaps.",
     badge="VISUAL ANALYTICS"
 )
 
@@ -144,7 +144,7 @@ with tab_rel:
         if rel_type == "Scatter / Bubble Plot":
             scatter_df = df
             if len(df) > 25_000:
-                st.info(f"Plotting a representative sample of 25,000 rows (from {len(df):,} total) to maintain browser responsiveness.")
+                st.info(f"Plotting a random sample of 25,000 of {len(df):,} rows.")
                 scatter_df = df.sample(n=25_000, random_state=42)
             fig = create_scatter_plot(
                 scatter_df,
@@ -157,7 +157,7 @@ with tab_rel:
         else:
             line_df = df
             if len(df) > 25_000:
-                st.info(f"Applying time-preserving decimation to {len(df):,} rows (capped to 25,000 points) to preserve peaks, troughs, and signal envelope.")
+                st.info(f"Downsampled {len(df):,} rows to 25,000 points (bucket min, max, and endpoints preserved).")
                 line_df = downsample_timeseries(df, x_col=x_axis, y_col=y_axis, max_points=25_000, hue_col=color_by)
             fig = create_line_chart(
                 line_df,

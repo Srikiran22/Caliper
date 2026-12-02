@@ -3,7 +3,6 @@ from __future__ import annotations
 import datetime
 import json
 import os
-from typing import Any
 
 import pandas as pd
 import streamlit as st
@@ -26,14 +25,14 @@ from utils.paths import (
     resolve_dataset_path,
     safe_stem,
 )
-from utils.pdf import generate_pdf_report, validate_report_template
+from utils.pdf import generate_pdf_report, parse_bool, validate_report_template
 from utils.privacy import detect_sensitive_columns
 from utils.theme import page_header, section_card_header
 
 page_header(
-    "Data Science Audit Report",
-    "Generate comprehensive audit reports, save reusable report presets, and export executive PDF documentation.",
-    badge="EXECUTIVE REPORT"
+    "Audit Report",
+    "Compile PDF data audit reports with PII column redaction, embedded diagnostics, and saved presets.",
+    badge="PDF EXPORT"
 )
 
 df, selected_file = select_working_dataset("Dataset to report")
@@ -43,21 +42,6 @@ def _list_templates() -> list[str]:
     if not REPORT_TEMPLATES_DIR.exists():
         return []
     return sorted(p.stem for p in REPORT_TEMPLATES_DIR.glob("*.json"))
-
-def _parse_bool(val: Any, default: bool = True) -> bool:
-    if val is None:
-        return default
-    if isinstance(val, bool):
-        return val
-    if isinstance(val, (int, float)):
-        return bool(val)
-    if isinstance(val, str):
-        v = val.strip().lower()
-        if v in ("true", "1", "yes", "on"):
-            return True
-        if v in ("false", "0", "no", "off"):
-            return False
-    return default
 
 saved_templates = _list_templates()
 
@@ -91,17 +75,17 @@ with col_right, st.container(border=True):
 
 with col_left, st.container(border=True):
     section_card_header("Report Configuration", f"Metadata and analytical sections for {selected_file}")
-    default_title = str((applied_template or {}).get("title") or "TabuLens Data Science Audit Report")
-    default_author = str((applied_template or {}).get("author") or "TabuLens Studio")
-    default_charts = _parse_bool((applied_template or {}).get("include_charts"), default=True)
+    default_title = str((applied_template or {}).get("title") or "Caliper Audit Report")
+    default_author = str((applied_template or {}).get("author") or "Caliper Workbench")
+    default_charts = parse_bool((applied_template or {}).get("include_charts"), default=True)
 
     rep_title = st.text_input("Report title", value=default_title)
     author = st.text_input("Prepared by", value=default_author)
 
     include_charts = st.checkbox(
-        "Include charts: histograms, box plots & correlation heatmap (high-DPI embedded plots)",
+        "Include charts: histograms, box plots, and correlation heatmap",
         value=default_charts,
-        help="Renders publication-grade vector and high-DPI visual diagnostics."
+        help="Embeds Matplotlib distribution and correlation plots in the PDF."
     )
 
     sensitive_detected = list(detect_sensitive_columns(df).keys())
@@ -109,7 +93,7 @@ with col_left, st.container(border=True):
         "Exclude columns from PDF statistics, correlations & charts (PII/confidential)",
         options=list(df.columns),
         default=[c for c in sensitive_detected if c in df.columns],
-        help="Selected columns will be redacted in summaries and omitted from correlations and visualization charts.",
+        help="Omitted from summary tables, correlations, and charts.",
     )
 
 def _build_report(
@@ -143,7 +127,7 @@ def _build_report(
     return pdf_filename, pdf_bytes
 
 with col_right, st.container(border=True):
-    section_card_header("Compilation & Export", "Compile report into PDF format")
+    section_card_header("PDF Export", "Compile active dataset report to PDF")
     if st.button("Generate PDF report", type="primary"):
         with st.spinner("Compiling PDF tables, statistics, and metadata..."):
             try:
@@ -224,7 +208,7 @@ with col_right, st.container(border=True):
 
 st.markdown("---")
 with st.container(border=True):
-    section_card_header("Batch Multi-Dataset Export", "Compile standardized PDF reports across all tabular datasets in Datasets/")
+    section_card_header("Batch Export", "Compile PDF reports across all datasets in Datasets/")
     ready_files = list_ready_datasets()
     st.caption(f"Generates a PDF report for each of the {len(ready_files)} tabular datasets in Datasets/ using active configuration.")
 

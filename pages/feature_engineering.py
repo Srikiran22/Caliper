@@ -17,7 +17,7 @@ from utils.theme import metric_card, page_header, section_card_header
 
 page_header(
     "Feature Engineering Studio",
-    "Scale numerical features, encode categorical dimensions, apply non-linear transforms, and screen feature importance.",
+    "Scale numeric columns, encode categories, apply power transforms, and rank Mutual Information.",
     badge="DATA PREPARATION"
 )
 
@@ -51,11 +51,11 @@ with st.container(border=True):
         metric_card("Likely Identifiers", len(id_cols), subtext="Recommended to exclude")
 
 tab_scale, tab_encode, tab_transform, tab_select, tab_interact = st.tabs([
-    "1. Numerical Scaling",
-    "2. Categorical Encoding",
-    "3. Mathematical Transforms",
-    "4. Feature Selection & Importance",
-    "5. Interaction Features"
+    "Numerical Scaling",
+    "Categorical Encoding",
+    "Math Transforms",
+    "Mutual Information",
+    "Interactions"
 ])
 
 # -----------------------------------------------------------------------------
@@ -82,7 +82,7 @@ with tab_scale:
 
             if st.button("Apply Scaling", type="primary", key="btn_apply_scale"):
                 if not selected_scale_cols:
-                    st.warning("Please select at least one numeric column to scale.")
+                    st.warning("Select at least one numeric column to scale.")
                 else:
                     base_df = st.session_state.get("fe_working_df", df).copy()
                     base_df, new_cols = scale_features(base_df, selected_scale_cols, scale_method)
@@ -108,7 +108,7 @@ with tab_encode:
 
             if st.button("Apply Categorical Encoding", type="primary", key="btn_apply_encode"):
                 if not selected_cat_cols:
-                    st.warning("Please select at least one column to encode.")
+                    st.warning("Select at least one column to encode.")
                 else:
                     base_df = st.session_state.get("fe_working_df", df).copy()
                     base_df, new_cols = encode_features(base_df, selected_cat_cols, encode_method)
@@ -126,7 +126,7 @@ with tab_transform:
     with st.container(border=True):
         section_card_header(
             "Mathematical & Distribution Transforms",
-            "Stabilize variance, reduce positive skewness, and normalize feature distributions."
+            "Reduce positive skewness and stabilize variance across numeric columns."
         )
         if not numeric_cols:
             st.info("No numerical features available.")
@@ -191,7 +191,7 @@ with tab_select:
 with tab_interact, st.container(border=True):
     section_card_header(
         "Feature Interactions & Ratios",
-        "Compute pairwise interaction terms ($A \\times B$) or ratios ($A / B$) between key numerical features."
+        "Compute pairwise products (A × B), ratios (A / B), or differences (A - B)."
     )
     if len(numeric_cols) < 2:
         st.info("Need at least two numerical features to build interactions.")
