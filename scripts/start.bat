@@ -1,9 +1,9 @@
 @echo off
 setlocal
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 echo ========================================================
-echo Starting TabuLens Streamlit Application...
+echo Starting Caliper Streamlit Application...
 echo ========================================================
 
 :: Check for virtual environment in venv or .venv
