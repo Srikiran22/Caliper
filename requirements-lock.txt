@@ -28,7 +28,7 @@ cycler==0.12.1
     # via matplotlib
 et-xmlfile==2.0.0
     # via openpyxl
-fonttools==4.66.0
+fonttools==4.69.1
     # via matplotlib
 formulaic==1.2.2
     # via statsmodels
