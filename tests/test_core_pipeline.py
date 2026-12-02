@@ -360,7 +360,9 @@ class QualityIndexTests(unittest.TestCase):
     def test_dashboard_and_pdf_share_one_implementation(self):
         from pathlib import Path
         dashboard_source = Path("pages/dashboard.py").read_text(encoding="utf-8")
-        pdf_source = Path("utils/pdf.py").read_text(encoding="utf-8")
+        pdf_source = "\n".join(
+            p.read_text(encoding="utf-8") for p in sorted(Path("utils/pdf").glob("*.py"))
+        )
         self.assertIn("quality_metrics(", dashboard_source)
         self.assertIn("quality_metrics(", pdf_source)
 
@@ -637,9 +639,11 @@ class MLResourceGuardTests(unittest.TestCase):
             "f": range(rows),
             "bin": [i % 2 for i in range(rows)],
         })
-        with patch.object(ML, "ML_MAX_TRAIN_CELLS", rows // 2):
-            with self.assertRaisesRegex(ValueError, "safety limit"):
-                ML.train_and_evaluate_model(
+        with (
+            patch.object(ML, "ML_MAX_TRAIN_CELLS", rows // 2),
+            self.assertRaisesRegex(ValueError, "safety limit"),
+        ):
+            ML.train_and_evaluate_model(
                     df, "bin", ["f"], "Logistic Regression",
                     "Classification", test_size=0.25,
                 )

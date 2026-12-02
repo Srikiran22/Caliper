@@ -37,5 +37,4 @@ def merge_frames(frames: Sequence[tuple[str, pd.DataFrame]]) -> pd.DataFrame:
         part.insert(0, provenance_column, str(name))
         parts.append(part)
 
-    merged = pd.concat(parts, ignore_index=True, sort=False)
-    return merged
+    return pd.concat(parts, ignore_index=True, sort=False)

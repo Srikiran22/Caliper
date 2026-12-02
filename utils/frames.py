@@ -14,15 +14,15 @@ import pandas as pd
 from utils.limits import CSV_ENCODINGS
 
 
-def _decode_text_buffer(buffer: Any) -> str:
+def _decode_text_buffer(buffer: Any, max_bytes: int | None = None) -> str:
+    buffer.seek(0)
+    raw = buffer.read() if max_bytes is None else buffer.read(max_bytes)
     for encoding in CSV_ENCODINGS:
         try:
-            buffer.seek(0)
-            return buffer.read().decode(encoding)
+            return raw.decode(encoding)
         except (UnicodeDecodeError, LookupError):
             continue
-    buffer.seek(0)
-    return buffer.read().decode("utf-8", errors="replace")
+    return raw.decode("utf-8", errors="replace")
 
 
 def _serialize_cell(value: Any) -> Any:

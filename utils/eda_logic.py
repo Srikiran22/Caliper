@@ -157,33 +157,6 @@ def detect_tukey_outliers(
     }
 
 
-def audit_outliers(
-    df: pd.DataFrame,
-    columns: list[str],
-    k: float = 1.5,
-) -> pd.DataFrame:
-    """Run batch Tukey & Z-score outlier audit across multiple columns.
-
-    Returns a presentation-ready DataFrame matching the EDA Outlier Diagnostics view.
-    """
-    rows: list[dict[str, Any]] = []
-    for col in columns:
-        if col in df.columns and len(df[col].dropna()) >= 4:
-            diag = detect_tukey_outliers(df, col, k=k)
-            rows.append({
-                "Feature": diag["feature"],
-                "Q1 (25%)": round(diag["q1"], 3),
-                "Q3 (75%)": round(diag["q3"], 3),
-                "IQR": round(diag["iqr"], 3),
-                "Lower Bound": round(diag["lower_bound"], 3),
-                "Upper Bound": round(diag["upper_bound"], 3),
-                "IQR Outlier Count": diag["outlier_count"],
-                "IQR Outlier %": f"{diag['outlier_percent']:.2f}%",
-                "Z-Score (|Z| ≥ 3) Count": diag["zscore_outlier_count"],
-            })
-    return pd.DataFrame(rows)
-
-
 def compute_outlier_summary(
     df: pd.DataFrame,
     columns: list[str] | None = None,

@@ -70,23 +70,19 @@ def fill_missing_values(
         if cleaned_df[column].isnull().sum() == 0:
             continue
 
-        elif is_datetime64_any_dtype(cleaned_df[column]):
+        if is_datetime64_any_dtype(cleaned_df[column]):
             if datetime_strategy == "ffill":
                 cleaned_df[column] = cleaned_df[column].ffill()
             elif datetime_strategy == "ffill_bfill":
                 cleaned_df[column] = cleaned_df[column].ffill().bfill()
-            elif datetime_strategy == "none":
-                pass
+            continue
 
-        else:
-            if categorical_strategy == "mode":
-                mode_vals = cleaned_df[column].dropna().mode()
-                if not mode_vals.empty:
-                    cleaned_df[column] = cleaned_df[column].fillna(mode_vals[0])
-                else:
-                    cleaned_df[column] = cleaned_df[column].fillna("Unknown")
-            else:
-                cleaned_df[column] = cleaned_df[column].fillna("Unknown")
+        fill_val = "Unknown"
+        if categorical_strategy == "mode":
+            mode_vals = cleaned_df[column].dropna().mode()
+            if not mode_vals.empty:
+                fill_val = mode_vals[0]
+        cleaned_df[column] = cleaned_df[column].fillna(fill_val)
 
     return cleaned_df
 
@@ -100,5 +96,4 @@ def drop_missing_values(df: pd.DataFrame, threshold: float | None = None) -> pd.
         min_count = int((1.0 - threshold) * len(cleaned_df))
         cleaned_df = cleaned_df.dropna(axis=1, thresh=min_count)
 
-    cleaned_df = cleaned_df.dropna().reset_index(drop=True)
-    return cleaned_df
+    return cleaned_df.dropna().reset_index(drop=True)

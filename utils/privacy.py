@@ -1,4 +1,4 @@
-# TabuLens privacy screening: flag likely-sensitive columns so the user
+# Caliper privacy screening: flag likely-sensitive columns so the user
 # can exclude them from reports or downstream processing. Detection is heuristic by
 # design (inspecting column names and up to SAMPLE_ROWS=100 values per column) --
 # it produces fast warnings with few false positives, not replacing human audit.

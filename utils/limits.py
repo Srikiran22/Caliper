@@ -28,7 +28,7 @@ MAX_COMBINED_ROWS = 1_000_000
 
 
 class ResourcePolicy:
-    """Centralized resource boundaries and memory multipliers for TabuLens."""
+    """Centralized resource boundaries and memory multipliers for Caliper."""
     MAX_UPLOAD_BYTES = MAX_UPLOAD_BYTES
     MAX_INGESTION_ROWS = MAX_INGESTION_ROWS
     MAX_INGESTION_COLUMNS = MAX_INGESTION_COLUMNS
