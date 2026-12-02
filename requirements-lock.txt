@@ -165,7 +165,7 @@ watchdog==6.0.0
     # via streamlit
 websockets==16.1.1
     # via streamlit
-wrapt==2.5.0
+wrapt==2.5.2
     # via formulaic
 xlrd==2.0.2
     # via -r requirements.txt
