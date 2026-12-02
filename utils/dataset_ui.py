@@ -27,25 +27,6 @@ from utils.theme import render_appearance_note
 logger = get_logger("DatasetUI")
 
 
-class DatasetIdentity:
-    """Unified dataset identity binding source type, name, and cryptographic fingerprint."""
-
-    def __init__(self, dataset_name, fingerprint=None, source_type="disk", shape=None, path=None):
-        self.dataset_name = dataset_name
-        self.fingerprint = fingerprint
-        self.source_type = source_type  # "session" or "disk"
-        self.shape = shape
-        self.path = path
-
-    def to_dict(self):
-        return {
-            "dataset_name": self.dataset_name,
-            "dataset_fingerprint": self.fingerprint,
-            "source_type": self.source_type,
-            "shape": list(self.shape) if self.shape else None,
-        }
-
-
 def set_active_dataset(df: pd.DataFrame | None, name: str | None) -> None:
     st.session_state["current_df"] = df
     st.session_state["dataset_name"] = name
@@ -288,19 +269,22 @@ def render_sidebar() -> None:
     with st.sidebar:
         name = st.session_state.get("dataset_name")
         df = st.session_state.get("current_df")
+        fp = st.session_state.get("session_fingerprint")
         st.markdown('<div class="ci-side-label">Active dataset</div>', unsafe_allow_html=True)
         if name:
             meta = f"{df.shape[0]:,} rows × {df.shape[1]} cols" if df is not None else "shape unavailable"
+            fp_html = f'<div class="ci-dataset-meta">sha256:{escape(str(fp)[:12])}</div>' if fp else ""
             st.markdown(
                 f'<div class="ci-dataset">'
                 f'<div class="ci-dataset-name">{escape(str(name))}</div>'
-                f'<div class="ci-dataset-meta">{meta}</div></div>',
+                f'<div class="ci-dataset-meta">{meta}</div>'
+                f'{fp_html}</div>',
                 unsafe_allow_html=True,
             )
         else:
             st.markdown(
-                '<div class="ci-dataset"><div class="ci-dataset-meta">Nothing loaded yet — start at '
-                '<b>Data Hub & Ingest</b>.</div></div>',
+                '<div class="ci-dataset"><div class="ci-dataset-meta">No dataset loaded. Open '
+                '<b>Data Hub &amp; Ingest</b> or load samples on Home.</div></div>',
                 unsafe_allow_html=True,
             )
         render_appearance_note()
@@ -322,6 +306,7 @@ def select_working_dataset(
     if not options:
         st.warning("No dataset loaded. Ingest one on the **Data Hub & Ingest** page first.")
         st.stop()
+        return pd.DataFrame(), ""
 
     selected_option = st.selectbox(selectbox_label, options)
     # positional comparison: a stored FILE may itself be named like the

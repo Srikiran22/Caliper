@@ -1,1 +1,1 @@
-"""Utility modules for TabuLens."""
+"""Utility modules for Caliper."""

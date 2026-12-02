@@ -12,7 +12,7 @@ from xml.etree import ElementTree
 import pandas as pd
 
 from utils import limits
-from utils.frames import _decode_text_buffer, _sanitize_unhashable_cells
+from utils.frames import _decode_text_buffer, _sanitize_unhashable_cells, normalize_and_deduplicate_columns
 from utils.limits import AIConversionRequired
 from utils.logsys import get_logger
 
@@ -340,11 +340,5 @@ def _read_html_from_buffer(
         rows = rows[:nrows]
     width = max(len(row) for row in [header] + rows) if rows else len(header)
     header += [f"column_{i}" for i in range(len(header), width)]
-    seen = {}
-    unique_header = []
-    for name in header:
-        count = seen.get(name, 0)
-        seen[name] = count + 1
-        unique_header.append(name if count == 0 else f"{name}_{count + 1}")
     normalized = [row + [""] * (width - len(row)) for row in rows]
-    return pd.DataFrame(normalized, columns=unique_header)
+    return normalize_and_deduplicate_columns(pd.DataFrame(normalized, columns=header))

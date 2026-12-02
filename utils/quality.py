@@ -33,10 +33,10 @@ def quality_metrics(df: pd.DataFrame) -> dict[str, Any]:
         }
 
     total_cells = rows * cols
-    missing_cells = int(pd.isnull(df).sum().sum())
+    missing_cells = int(df.isna().to_numpy().sum())
     duplicate_rows = int(df.duplicated().sum())
-    completeness = ((total_cells - missing_cells) / total_cells) * 100
-    uniqueness = ((rows - duplicate_rows) / rows) * 100
+    completeness = (1.0 - missing_cells / total_cells) * 100.0
+    uniqueness = (1.0 - duplicate_rows / rows) * 100.0
     return {
         "rows": rows,
         "cols": cols,
