@@ -495,14 +495,14 @@ class LoggingLevelValidationTests(unittest.TestCase):
     def test_invalid_logging_string_falls_back_to_warning(self):
         import utils.logsys as logsys
         logsys._configured = False
-        with patch.dict(os.environ, {"CLOUDINSIGHT_LOG_LEVEL": "BASIC_FORMAT"}):
+        with patch.dict(os.environ, {"CALIPER_LOG_LEVEL": "BASIC_FORMAT"}):
             logger = get_logger("TestLoggerInvalid")
             self.assertEqual(logger.getEffectiveLevel(), logging.WARNING)
 
     def test_valid_logging_string_accepted(self):
         import utils.logsys as logsys
         logsys._configured = False
-        with patch.dict(os.environ, {"CLOUDINSIGHT_LOG_LEVEL": "DEBUG"}):
+        with patch.dict(os.environ, {"CALIPER_LOG_LEVEL": "DEBUG"}):
             logger = get_logger("TestLoggerValid")
             self.assertEqual(logger.getEffectiveLevel(), logging.DEBUG)
 
