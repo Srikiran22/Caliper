@@ -1,29 +1,24 @@
-# Contributing to TabuLens
+# Contributing to Caliper
 
-Contributions are welcome. Keep changes focused, local-first, well-tested, and consistent with existing module boundaries.
-
----
+Keep changes focused, local-first, tested, and aligned with existing module boundaries.
 
 ## Development Setup
 
-1. Follow [docs/SETUP.md](docs/SETUP.md) to set up `.venv` and install `requirements.txt`.
-2. Verify the environment and full test suite:
-   ```bash
-   python scripts/verify_pipeline.py
-   ```
-3. Check formatting and lint rules:
+1. Follow [docs/SETUP.md](docs/SETUP.md) to create `.venv` and install `requirements.txt`.
+2. Run lint, typecheck, and tests:
    ```bash
    ruff check .
+   mypy utils
+   pytest --cov=utils --cov-report=term-missing
+   python scripts/verify_pipeline.py
    ```
-
----
 
 ## Conventions
 
-- **Modular Seams:** Keep analytical, parsing, ML, and security logic inside `utils/` rather than embedding business logic in Streamlit UI pages (`pages/`).
-- **Centralized Limits:** Define file, row, column, and memory bounds in `utils/limits.py` and path guards in `utils/paths.py`.
-- **Leak-Free ML:** Keep preprocessing inside scikit-learn `Pipeline` and `ColumnTransformer` estimators rather than fitting transforms before train/test splitting.
-- **Model Integrity:** Preserve HMAC-SHA256 signing and in-memory signature verification for all `.joblib` persistence (`utils/model_security.py`, `utils/ml.py`).
-- **ADRs:** Document non-trivial architectural changes by adding a numbered record in `docs/decisions/` following [docs/decisions/README.md](docs/decisions/README.md).
-- **Tests:** Add or update `unittest` regression coverage in `tests/` for any bug fix, parser change, statistical metric, or security boundary.
-- **Commits:** Use concise imperative commit messages (for example, `fix: handle empty groups in anova summary`).
+- **Module boundaries:** Keep parsing, statistics, ML, and security logic inside `utils/`, leaving `app.py` and `pages/` as thin Streamlit views.
+- **Centralized bounds:** Define file, row, column, and memory limits in `utils/limits.py` and path containment in `utils/paths/`.
+- **Leak-free ML:** Keep preprocessing inside scikit-learn `Pipeline` and `ColumnTransformer` estimators rather than fitting transforms before train/test splitting.
+- **Model integrity:** Preserve HMAC-SHA256 signing and in-memory signature verification for all `.joblib` persistence (`utils/model_security.py`, `utils/ml/`).
+- **ADRs:** Record non-trivial architectural changes as numbered ADRs in `docs/decisions/` per [docs/decisions/README.md](docs/decisions/README.md).
+- **Tests:** Add regression tests in `tests/` for bug fixes, parser changes, statistical metrics, or security boundaries.
+- **Commits:** Use concise imperative messages (e.g., `fix: handle empty groups in anova summary`).

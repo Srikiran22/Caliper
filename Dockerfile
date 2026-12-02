@@ -24,27 +24,19 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Install runtime curl for healthchecks
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
-    && rm -rf /var/lib/apt/lists/*
-
-# Copy installed dependencies from builder
 COPY --from=builder /install/deps /app/deps
 
-# Create non-root unprivileged application user
 RUN useradd -m -u 1000 appuser && \
-    mkdir -p /app/datasets /app/models /app/reports /app/report_templates /app/Datasets /app/Models /app/Reports && \
+    mkdir -p /app/Datasets /app/Models /app/Reports /app/Reports/templates && \
     chown -R appuser:appuser /app
 
-# Copy application source
 COPY --chown=appuser:appuser . /app
 
 USER appuser
 
 EXPOSE 8501
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD python scripts/healthcheck.py || exit 1
 
 ENTRYPOINT ["streamlit", "run", "app.py", "--server.port=8501", "--server.address=0.0.0.0", "--server.headless=true"]

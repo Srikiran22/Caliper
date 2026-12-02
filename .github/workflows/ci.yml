@@ -20,8 +20,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Test & Lint (Python ${{ matrix.python-version }})
+  lint-and-types:
+    name: Lint, Typecheck & Static Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: |
+            requirements.txt
+            pyproject.toml
+
+      - name: Install dependencies and static tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -e ".[dev]"
+
+      - name: Lint (ruff)
+        run: ruff check --output-format=github .
+
+      - name: Typecheck (mypy)
+        run: mypy utils
+
+      - name: Static pipeline & HMAC invariant check
+        run: python scripts/verify_pipeline.py --check-only
+
+  tests:
+    name: Test Suite & Coverage (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -37,21 +68,28 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: "pip"
+          cache-dependency-path: |
+            requirements.txt
+            pyproject.toml
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
-          pip install ruff coverage
+          pip install -e ".[dev]"
 
-      - name: Code style check (ruff)
-        run: |
-          ruff check .
+      - name: Run test suite with coverage gate
+        run: pytest --cov=utils --cov-report=term-missing --cov-fail-under=75
 
-      - name: Run unit test suite
-        run: |
-          coverage run -m unittest discover -s tests -v
+      - name: Smoke-test deterministic demo & drift audit CLI
+        run: python scripts/generate_demo_data.py --output-dir /tmp/caliper-demo --verify-drift
 
-      - name: Display coverage summary
-        run: |
-          coverage report --show-missing
+  docker-build:
+    name: Docker Image Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build multi-stage image
+        run: docker build -t caliper:ci .

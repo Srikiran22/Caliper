@@ -1,30 +1,22 @@
-# TabuLens — Setup & Local Execution Guide
-
-This guide covers setting up, running, and troubleshooting TabuLens locally or inside Docker.
-
----
+# Caliper — Setup & Local Execution Guide
 
 ## 1. Prerequisites
 
-- **OS:** Windows 10/11, macOS 13+, or modern Linux
-- **Python:** Python **3.11** or newer (`3.11` and `3.12` are tested in CI; `pyproject.toml` declares `>=3.11`)
-- **Git:** Optional for cloning
+- **OS:** Windows 10/11, macOS 13+, or Linux
+- **Python:** Python `>=3.11` (`3.11` and `3.12` tested in CI)
 - **Docker (Optional):** Docker Engine and Docker Compose v2
-
----
 
 ## 2. Local Installation
 
-### 2.1 Create and Activate a Virtual Environment
+### 2.1 Virtual Environment
 
 ```bash
-git clone https://github.com/Srikiran22/CloudlnsightAl.git
-cd CloudlnsightAl
-
+git clone https://github.com/Srikiran22/caliper.git
+cd caliper
 python -m venv .venv
 ```
 
-Activate it:
+Activate:
 
 ```powershell
 # Windows PowerShell
@@ -37,7 +29,7 @@ Activate it:
 source .venv/bin/activate
 ```
 
-*(On Windows PowerShell, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` if script activation is restricted.)*
+*(In Windows PowerShell, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` if script execution is restricted.)*
 
 ### 2.2 Install Dependencies
 
@@ -46,25 +38,23 @@ python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-To install exact locked transitive versions instead:
+For exact locked transitive versions:
 
 ```bash
 pip install -r requirements-lock.txt
 ```
 
----
+## 3. Running Caliper
 
-## 3. Running the Application
-
-### Standard Launch
+### Local Launch
 
 ```bash
 streamlit run app.py
 ```
 
-On Windows, `start.bat` activates `.venv` (or `venv`) if present and runs `python -m streamlit run app.py`.
+On Windows, `scripts/start.bat` activates `.venv` (or `venv`) if present and launches `python -m streamlit run app.py`.
 
-Open `http://127.0.0.1:8501` in your browser. Click **Load sample datasets (SaaS Churn, Drift & Housing)** on the home view to populate synthetic datasets into `Datasets/` without external downloads.
+Open `http://127.0.0.1:8501` and click **Load sample datasets** on the home page to populate synthetic datasets into `Datasets/`, or generate drifted demo CSVs via `python scripts/generate_demo_data.py`.
 
 ### Docker Compose Launch
 
@@ -72,41 +62,36 @@ Open `http://127.0.0.1:8501` in your browser. Click **Load sample datasets (SaaS
 docker compose up --build
 ```
 
-Docker Compose builds the two-stage `Dockerfile` (`python:3.11-slim`, non-root `appuser`), binds port `127.0.0.1:8501:8501`, mounts `./Datasets`, `./Models`, and `./Reports`, and monitors `/_stcore/health` with `scripts/healthcheck.py`.
+Docker Compose builds the two-stage `Dockerfile` (`python:3.11-slim`, non-root `appuser`), binds `127.0.0.1:8501:8501`, mounts `./Datasets`, `./Models`, and `./Reports`, and probes `/_stcore/health` with `scripts/healthcheck.py`.
 
 ### Diagnostic Logging
 
-Set `TABULENS_LOG_LEVEL` (`DEBUG`, `INFO`, `WARNING`, `ERROR`; default `WARNING`) to control stderr logs emitted by `utils/logsys.py`:
+Set `CALIPER_LOG_LEVEL` (`DEBUG`, `INFO`, `WARNING`, `ERROR`; default `WARNING`) to control stderr logs emitted by `utils/logsys.py`:
 
 ```bash
-TABULENS_LOG_LEVEL=INFO streamlit run app.py
+CALIPER_LOG_LEVEL=INFO streamlit run app.py
 ```
-
----
 
 ## 4. Verification
 
 ```bash
-# Static layout, dependency, and HMAC verification checks
+# Static layout, dependency, and HMAC tamper checks
 python scripts/verify_pipeline.py --check-only
 
-# Full static checks + unittest suite
+# Full static checks + test suite
 python scripts/verify_pipeline.py
 
-# Standard unittest discovery
-python -m unittest discover -s tests -v
-
-# Linter
+# Lint, typecheck, and pytest with coverage
 ruff check .
+mypy utils
+pytest --cov=utils --cov-report=term-missing
 ```
-
----
 
 ## 5. Troubleshooting
 
-| Symptom | Cause | Solution |
+| Symptom | Cause | Fix |
 |---|---|---|
-| `'python' is not recognized` | Python missing from `PATH` | Install Python 3.11+ and add it to `PATH`, or invoke the `.venv` interpreter directly. |
-| `ValueError` on model load (`Untrusted model file` / `Cryptographic signature verification failed`) | `.joblib` file lacks `.joblib.sig`, was modified on disk, or was signed with a different `Models/.model_signing_key` | Retrain and save the model in **Model Studio & Training** so a valid `.joblib` + `.joblib.sig` pair is created for the current signing key. |
-| Standalone script exits with signature error | Key not found next to the model or in `Models/` | Pass `--key-path /path/to/.model_signing_key` or set `TABULENS_SIGNING_KEY_PATH`. |
-| Port `8501` already in use | Another Streamlit instance is running | Run `streamlit run app.py --server.port 8502`. |
+| `'python' is not recognized` | Python missing from `PATH` | Install Python 3.11+ and add to `PATH`, or call `.venv` Python directly. |
+| `ValueError` on model load (`Untrusted model file` / `Cryptographic signature verification failed`) | `.joblib` lacks `.joblib.sig`, was altered on disk, or was signed under another `Models/.model_signing_key` | Retrain and save in **Model Studio** to regenerate a matching `.joblib` + `.joblib.sig` pair. |
+| Standalone script fails signature check | Signing key not adjacent to model or in `Models/` | Pass `--key-path /path/to/.model_signing_key` or set `CALIPER_SIGNING_KEY_PATH`. |
+| Port `8501` in use | Another Streamlit process is bound | Run `streamlit run app.py --server.port 8502`. |
