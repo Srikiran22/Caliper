@@ -108,13 +108,13 @@ def create_histogram_plot(
     )
     safe_x = escape(str(x_col))
     safe_hue = escape(str(hue_col)) if hue_col else ""
-    title_text = f"Distribution of <b>{safe_x}</b>" + (f" by {safe_hue}" if hue_col else "")
+    title_text = f"Distribution: {safe_x}" + (f" by {safe_hue}" if hue_col else "")
     if is_sampled:
         title_text += f" (sampled {len(df_sample):,}/{len(df):,} rows)"
     fig.update_layout(
         title=title_text,
         xaxis_title=str(x_col),
-        yaxis_title="Count / Frequency",
+        yaxis_title="Count",
         bargap=0.05
     )
     return style_plotly_fig(fig)
@@ -144,9 +144,10 @@ def create_box_violin_plot(
             color=hue_col or x_col,
             box=True,
             points=points,
+            color_discrete_sequence=chart_palette(),
             template=plot_template()
         )
-        fig.update_layout(title=f"Violin Plot of <b>{safe_y}</b>" + (f" across {safe_x}" if x_col else "") + sample_suffix)
+        fig.update_layout(title=f"Violin: {safe_y}" + (f" by {safe_x}" if x_col else "") + sample_suffix)
     else:
         fig = px.box(
             plot_df,
@@ -155,9 +156,10 @@ def create_box_violin_plot(
             color=hue_col or x_col,
             points=points,
             notched=False,
+            color_discrete_sequence=chart_palette(),
             template=plot_template()
         )
-        fig.update_layout(title=f"Box Plot of <b>{safe_y}</b>" + (f" across {safe_x}" if x_col else "") + sample_suffix)
+        fig.update_layout(title=f"Box Plot: {safe_y}" + (f" by {safe_x}" if x_col else "") + sample_suffix)
 
     fig.update_layout(yaxis_title=str(y_col), xaxis_title=str(x_col or ""))
     return style_plotly_fig(fig)
@@ -213,6 +215,7 @@ def create_scatter_plot(
             size=size_col,
             trendline=trendline,
             opacity=0.8,
+            color_discrete_sequence=chart_palette(),
             template=plot_template(),
             hover_data=plot_df.columns[:5].tolist()
         )
@@ -225,13 +228,14 @@ def create_scatter_plot(
             size=size_col,
             trendline=None,
             opacity=0.8,
+            color_discrete_sequence=chart_palette(),
             template=plot_template(),
             hover_data=plot_df.columns[:5].tolist()
         )
     safe_x = escape(str(x_col))
     safe_y = escape(str(y_col))
     fig.update_layout(
-        title=f"Relationship: <b>{safe_x}</b> vs <b>{safe_y}</b>",
+        title=f"{safe_x} vs {safe_y}",
         xaxis_title=str(x_col),
         yaxis_title=str(y_col)
     )
@@ -274,7 +278,7 @@ def create_bar_count_plot(
             orientation=orientation,
             template=plot_template()
         )
-        fig.update_layout(title=f"<b>{agg_func} of {y_col}</b> by {x_col}" + (f" and {hue_col}" if hue_col and hue_col != x_col else ""))
+        fig.update_layout(title=f"{agg_func} of {y_col} by {x_col}" + (f" ({hue_col})" if hue_col and hue_col != x_col else ""))
     else:
         fig = px.histogram(
             plot_df,
@@ -286,7 +290,7 @@ def create_bar_count_plot(
             template=plot_template()
         )
         fig.update_layout(
-            title=f"Frequency Count of <b>{x_col}</b>" + (f" by {hue_col}" if hue_col else ""),
+            title=f"Frequency: {x_col}" + (f" by {hue_col}" if hue_col else ""),
             xaxis_title=x_col if orientation == "v" else "Count",
             yaxis_title="Count" if orientation == "v" else x_col
         )
@@ -406,12 +410,13 @@ def create_line_chart(
         y=y_col,
         color=hue_col,
         markers=markers,
+        color_discrete_sequence=chart_palette(),
         template=plot_template()
     )
     safe_x = escape(str(x_col))
     safe_y = escape(str(y_col))
     fig.update_layout(
-        title=f"Trend: <b>{safe_y}</b> over <b>{safe_x}</b>",
+        title=f"{safe_y} over {safe_x}",
         xaxis_title=str(x_col),
         yaxis_title=str(y_col)
     )
@@ -462,26 +467,29 @@ def create_pie_treemap_plot(
             grouped,
             path=[names_col],
             values=value_name,
+            color_discrete_sequence=chart_palette(),
             template=plot_template()
         )
-        fig.update_layout(title=f"Treemap Distribution of <b>{safe_names}</b>")
+        fig.update_layout(title=f"Treemap: {safe_names}")
     elif plot_type == "Donut":
         fig = px.pie(
             grouped,
             names=names_col,
             values=value_name,
             hole=0.45,
+            color_discrete_sequence=chart_palette(),
             template=plot_template()
         )
-        fig.update_layout(title=f"Donut Chart of <b>{safe_names}</b>")
+        fig.update_layout(title=f"Donut: {safe_names}")
     else:
         fig = px.pie(
             grouped,
             names=names_col,
             values=value_name,
+            color_discrete_sequence=chart_palette(),
             template=plot_template()
         )
-        fig.update_layout(title=f"Pie Chart of <b>{safe_names}</b>")
+        fig.update_layout(title=f"Pie: {safe_names}")
     return style_plotly_fig(fig)
 
 
@@ -515,7 +523,7 @@ def create_correlation_heatmap(df: pd.DataFrame, colorscale: str = "RdBu_r") -> 
         )
     )
     fig.update_layout(
-        title=f"Interactive Correlation Matrix Heatmap{title_suffix}",
+        title=f"Correlation Matrix{title_suffix}",
         template=plot_template(),
         xaxis_showgrid=False,
         yaxis_showgrid=False,

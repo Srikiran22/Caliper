@@ -1,1 +1,1 @@
-"""Streamlit pages for TabuLens."""
+"""Streamlit pages for Caliper."""

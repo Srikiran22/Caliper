@@ -11,12 +11,12 @@ from utils.dataset_ui import load_dataset_cached, render_sidebar
 from utils.ml import is_likely_id_column
 from utils.paths import ResourcePolicy, get_dataset_row_count, list_ready_datasets
 from utils.sampling import sample_for_analysis
-from utils.theme import page_header, section_card_header
+from utils.theme import page_header, section_card_header, trust_pill
 
 page_header(
     "Dataset Drift & Compare",
-    "Statistical distribution shifts, Kolmogorov-Smirnov tests, TVD categorical drift, and schema divergence between datasets.",
-    badge="DRIFT MONITOR"
+    "Two-sample Kolmogorov-Smirnov tests with BH-FDR control, categorical TVD, and schema divergence.",
+    badge="KS + FDR / TVD"
 )
 
 available = list_ready_datasets()
@@ -26,17 +26,20 @@ if len(available) < 2:
 
 with st.container(border=True):
     section_card_header("Dataset Pair Selection", "Select baseline (A) and target comparison (B) datasets")
+    active_name = st.session_state.get("dataset_name")
+    default_a = available.index(active_name) if active_name in available else 0
     col_a, col_b = st.columns(2)
     with col_a:
-        name_a = st.selectbox("Dataset A", available, index=0)
+        name_a = st.selectbox("Dataset A", available, index=default_a)
     with col_b:
-        default_b = 0
-        for idx, name in enumerate(available):
-            if idx != 0 and any(token in name.lower() for token in ["drift", "q2", "compare", "target"]):
-                default_b = idx
-                break
-        if default_b == 0 and len(available) > 1:
-            default_b = 1
+        default_b = next(
+            (
+                idx
+                for idx, name in enumerate(available)
+                if idx != default_a and any(token in name.lower() for token in ["drift", "q2", "compare", "target"])
+            ),
+            1 if default_a == 0 and len(available) > 1 else 0,
+        )
         name_b = st.selectbox("Dataset B", available, index=default_b)
 
 render_sidebar()
@@ -65,7 +68,17 @@ analytical_cols = [c for c in common if c not in id_cols]
 flagged_count = sum(1 for r in drift_rows if r["Column"] not in id_cols and r.get("Flags") != "OK")
 
 with st.container(border=True):
-    section_card_header("Executive Comparison Summary", f"Comparing `{name_a}` (A) vs `{name_b}` (B)")
+    section_card_header("Comparison Summary", f"Comparing `{name_a}` (A) vs `{name_b}` (B)")
+    drift_pill_state = "warn" if flagged_count > 0 else "ok"
+    drift_pill_text = f"{flagged_count} Drifted Feature(s)" if flagged_count > 0 else "Distribution Stable"
+    st.markdown(
+        f'<div class="ci-trust-row">'
+        f'{trust_pill(drift_pill_text, drift_pill_state)}'
+        f'{trust_pill("KS + BH-FDR (Q=0.05)", "info")}'
+        f'{trust_pill("TVD >= 0.20", "info")}'
+        f'</div>',
+        unsafe_allow_html=True,
+    )
     m1, m2, m3, m4 = st.columns(4)
     with m1:
         row_diff = total_b - total_a
@@ -98,12 +111,12 @@ with tab_drift:
         section_card_header("Column-Level Metric Comparison & Statistical Drift", "Evaluated via Kolmogorov-Smirnov (KS) tests and Total Variation Distance (TVD)")
         if total_a > len(df_a) or total_b > len(df_b):
             st.info(
-                f"Analytical scope: Evaluated on a representative sample of "
-                f"{len(df_a):,} rows for A (out of {total_a:,}) and {len(df_b):,} rows for B (out of {total_b:,})."
+                f"Evaluated on the first {len(df_a):,} of {total_a:,} rows for A "
+                f"and the first {len(df_b):,} of {total_b:,} rows for B."
             )
 
         if flagged_count > 0:
-            st.info(f"Found significant statistical changes in **{flagged_count} of {len(analytical_cols)}** analytical columns between `{name_a}` and `{name_b}`.")
+            st.warning(f"Drift alert: significant changes detected in **{flagged_count} of {len(analytical_cols)}** analytical columns between `{name_a}` and `{name_b}`.")
         else:
             st.success(f"All **{len(analytical_cols)}** analytical columns are stable between `{name_a}` and `{name_b}`.")
 
@@ -148,12 +161,12 @@ with tab_drift:
             return "Distribution shifted"
 
         display_df.insert(0, "Status", display_df.apply(_get_status, axis=1))
-        display_df.insert(2, "Executive Drift Assessment", display_df.apply(_plain_summary, axis=1))
+        display_df.insert(2, "Drift Summary", display_df.apply(_plain_summary, axis=1))
 
         show_technical = st.checkbox("Show technical statistical columns (KS test, FDR q-value, TVD)", value=True)
 
         for col in display_df.columns:
-            if col not in ("Status", "Executive Drift Assessment", "Column"):
+            if col not in ("Status", "Drift Summary", "Column"):
                 display_df[col] = display_df[col].apply(
                     lambda v: "—" if (v is None or pd.isna(v) or str(v).strip() in {"None", "nan", "NaN"})
                     else (f"{v:.3f}" if isinstance(v, float) else str(v))
@@ -169,7 +182,7 @@ with tab_drift:
 
         if not show_technical:
             core_cols = [
-                "Status", "Column", "Executive Drift Assessment", "Dtype Match",
+                "Status", "Column", "Drift Summary", "Dtype Match",
                 "Missing % A", "Missing % B", "Mean A", "Mean B", "Mean Shift %"
             ]
             display_cols = [c for c in core_cols if c in display_df.columns]
@@ -180,16 +193,24 @@ with tab_drift:
                 hide_index=True,
             )
         else:
+            tech_order = [
+                "Status", "Column", "Drift Summary", "Mean Shift %",
+                "KS Stat", "KS p-adj (FDR)", "Categorical TVD",
+                "Missing % A", "Missing % B", "Dtype Match",
+                "Mean A", "Mean B", "KS p-val", "Unique A", "Unique B", "Flags",
+            ]
+            ordered_cols = [c for c in tech_order if c in display_df.columns] + [
+                c for c in display_df.columns if c not in tech_order
+            ]
             st.dataframe(
-                display_df.style.map(_style_status, subset=["Status"]),
+                display_df[ordered_cols].style.map(_style_status, subset=["Status"]),
                 width="stretch",
                 hide_index=True,
             )
 
         st.caption(
-            "Statistical methodology: Numeric distribution drift evaluated via two-sample Kolmogorov-Smirnov tests with "
-            "Benjamini-Hochberg False Discovery Rate (FDR) correction (exploratory multi-column screening). "
-            "Categorical drift evaluated via Total Variation Distance (TVD >= 0.20)."
+            "Numeric drift: two-sample KS test with Benjamini-Hochberg FDR correction (q < 0.05). "
+            "Categorical drift: Total Variation Distance (TVD >= 0.20)."
         )
 
 with tab_schema, st.container(border=True):

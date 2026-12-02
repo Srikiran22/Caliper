@@ -11,8 +11,9 @@ class TestAppVersion(unittest.TestCase):
 
     def test_version_resolved_from_installed_metadata(self):
         """When package metadata is installed, version is resolved from metadata directly."""
-        with mock.patch.object(app.metadata, "version", return_value="2.2.0"):
+        with mock.patch.object(app.metadata, "version", return_value="2.2.0") as mock_version:
             self.assertEqual(app._get_version(), "2.2.0")
+        mock_version.assert_called_once_with("caliper")
 
     def test_version_resolved_from_pyproject_when_metadata_missing(self):
         """When package metadata is missing in source checkout, version is resolved from pyproject.toml."""
@@ -28,11 +29,13 @@ class TestAppVersion(unittest.TestCase):
                 return False
             return orig_is_file(path_obj)
 
-        with mock.patch.object(app.metadata, "version", side_effect=app.metadata.PackageNotFoundError):
-            with mock.patch.object(app.Path, "is_file", fake_is_file):
-                with self.assertRaises(RuntimeError) as ctx:
-                    app._get_version()
-                self.assertIn("Could not resolve package version", str(ctx.exception))
+        with (
+            mock.patch.object(app.metadata, "version", side_effect=app.metadata.PackageNotFoundError),
+            mock.patch.object(app.Path, "is_file", fake_is_file),
+            self.assertRaises(RuntimeError) as ctx,
+        ):
+            app._get_version()
+        self.assertIn("Could not resolve package version", str(ctx.exception))
 
 
 if __name__ == "__main__":
