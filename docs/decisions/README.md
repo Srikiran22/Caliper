@@ -1,12 +1,6 @@
 # Architecture Decision Records
 
-This directory records the major architectural and engineering trade-offs made in TabuLens.
-
-Each record follows the lifecycle:
-
-`Proposed -> Accepted -> (Superseded or Deprecated)`
-
-Existing records are kept for historical context; when a design choice changes, a new ADR is added that supersedes the previous one.
+Lifecycle: `Proposed -> Accepted -> (Superseded or Deprecated)`. Existing records remain for historical context; new decisions add a superseding ADR.
 
 ## Index
 

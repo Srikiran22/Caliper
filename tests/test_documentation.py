@@ -8,11 +8,24 @@ class TestRepositoryDocumentation(unittest.TestCase):
         self.assertTrue(os.path.exists("README.md"), "README.md should exist")
         with open("README.md", encoding="utf-8") as f:
             content = f.read()
-        self.assertIn("TabuLens", content)
+        self.assertIn("Caliper", content)
         self.assertIn("System Architecture", content)
+        self.assertIn("Security & Methodology Controls", content)
+        self.assertIn("Quickstart", content)
         self.assertIn("Docker Quickstart", content)
-        self.assertIn("METHODOLOGY.md", content)
+        self.assertIn("docs/ARCHITECTURE.md", content)
+        self.assertIn("docs/METHODOLOGY.md", content)
+        self.assertIn("docs/API.md", content)
+        self.assertIn("docs/BENCHMARKS.md", content)
         self.assertIn("docs/decisions/README.md", content)
+        self.assertIn("SECURITY.md", content)
+        for asset in (
+            "assets/workbench-overview.png",
+            "assets/ml-drift.png",
+            "assets/signed-export.png",
+        ):
+            self.assertIn(asset, content)
+            self.assertTrue(Path(asset).is_file(), f"{asset} should exist")
 
     def test_methodology_doc_exists_and_covers_core_methods(self):
         self.assertTrue(os.path.exists("docs/METHODOLOGY.md"), "docs/METHODOLOGY.md should exist")
@@ -35,6 +48,7 @@ class TestRepositoryDocumentation(unittest.TestCase):
             self.assertIn("## Context", text, f"{adr.name} missing Context section")
             self.assertIn("## Decision", text, f"{adr.name} missing Decision section")
             self.assertIn("## Consequences", text, f"{adr.name} missing Consequences section")
+            self.assertIn("## Verification", text, f"{adr.name} missing Verification section")
 
     def test_no_scratch_planning_directories_in_docs(self):
         self.assertFalse(Path("docs/superpowers").exists(), "docs/superpowers should not be tracked")

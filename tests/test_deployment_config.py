@@ -27,20 +27,33 @@ class TestDeploymentConfig(unittest.TestCase):
         self.assertIn("models", content)
         self.assertIn("reports", content)
 
-    def test_docker_compose_references_tabulens(self):
+    def test_docker_compose_references_caliper(self):
         dc_path = self.root / "docker-compose.yml"
         self.assertTrue(dc_path.is_file(), "docker-compose.yml should exist")
         content = dc_path.read_text(encoding="utf-8")
-        self.assertIn("tabulens", content)
+        self.assertIn("caliper", content)
+        self.assertIn("image: caliper:latest", content)
         self.assertIn("healthcheck", content)
 
     def test_github_actions_ci_workflow_configured(self):
         ci_path = self.root / ".github" / "workflows" / "ci.yml"
         self.assertTrue(ci_path.is_file(), ".github/workflows/ci.yml should exist")
         content = ci_path.read_text(encoding="utf-8")
+        self.assertIn("lint-and-types:", content)
+        self.assertIn("tests:", content)
+        self.assertIn("docker-build:", content)
         self.assertIn("ruff check", content)
-        self.assertIn("unittest", content)
+        self.assertIn("mypy utils", content)
+        self.assertIn("pytest", content)
+        self.assertIn("--cov=utils", content)
+        self.assertIn("--cov-fail-under=75", content)
         self.assertIn("3.11", content)
+        self.assertTrue((self.root / ".github" / "dependabot.yml").is_file(), ".github/dependabot.yml should exist")
+
+    def test_start_script_moved_to_scripts(self):
+        self.assertFalse((self.root / "start.bat").exists(), "root start.bat should be moved to scripts/start.bat")
+        self.assertTrue((self.root / "scripts" / "start.bat").is_file(), "scripts/start.bat should exist")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,12 +1,10 @@
-version: "3.8"
-
 services:
-  tabulens:
+  caliper:
     build:
       context: .
       dockerfile: Dockerfile
-    image: tabulens:latest
-    container_name: tabulens-studio
+    image: caliper:latest
+    container_name: caliper-workbench
     restart: unless-stopped
     ports:
       - "127.0.0.1:8501:8501"

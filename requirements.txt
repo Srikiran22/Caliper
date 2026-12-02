@@ -11,6 +11,8 @@ pyarrow>=14.0.0        # Parquet reader for pd.read_parquet
 # Analytics / ML
 plotly>=5.18.0
 scikit-learn>=1.3.0
+scipy>=1.11.0
+joblib>=1.3.0
 statsmodels>=0.14.0    # required by plotly trendline="ols" (Visualization page OLS checkbox)
 
 # Reports
