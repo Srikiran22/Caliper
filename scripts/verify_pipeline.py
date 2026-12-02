@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TabuLens: Automated Pipeline & Verification Runner.
+"""Caliper: Automated Pipeline & Verification Runner.
 
 Verifies environmental integrity, directory layout, cryptographic signing invariants,
 and executes the complete unit and integration test suite.
@@ -34,7 +34,7 @@ def print_status(step: str, success: bool, detail: str = ""):
 
 def check_python_runtime() -> bool:
     v = sys.version_info
-    ok = v >= (3, 10)
+    ok = v >= (3, 11)
     print_status("Python Runtime", ok, f"Python {v.major}.{v.minor}.{v.micro}")
     return ok
 
@@ -53,10 +53,11 @@ def check_core_dependencies() -> bool:
     return ok
 
 
-def check_directory_structure() -> bool:
-    from utils.paths import ensure_project_directories
+def check_directory_structure(create_missing: bool = True) -> bool:
+    if create_missing:
+        from utils.paths import ensure_project_directories
 
-    ensure_project_directories()
+        ensure_project_directories()
     required_dirs = ["Datasets", "Models", "Reports", "pages", "utils", "scripts", "tests", "docs"]
     missing = [d for d in required_dirs if not (PROJECT_ROOT / d).is_dir()]
     ok = len(missing) == 0
@@ -132,7 +133,7 @@ def check_cryptographic_signing() -> bool:
 
 
 def run_unit_tests() -> bool:
-    print(f"\n{BOLD}Running TabuLens Unit & Integration Test Suite:{RESET}")
+    print(f"\n{BOLD}Running Caliper Unit & Integration Test Suite:{RESET}")
     suite = unittest.defaultTestLoader.discover(str(PROJECT_ROOT / "tests"))
     runner = unittest.TextTestRunner(verbosity=1)
     result = runner.run(suite)
@@ -140,38 +141,44 @@ def run_unit_tests() -> bool:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="TabuLens automated pipeline verification suite.")
+    from utils.logsys import get_logger, run_context, timed_operation
+
+    parser = argparse.ArgumentParser(description="Caliper automated pipeline verification suite.")
     parser.add_argument("--check-only", action="store_true", help="Run static configuration and crypto checks without executing unit tests")
     args = parser.parse_args()
 
-    print("\n" + "=" * 70)
-    print("           TabuLens: Pipeline & Architecture Verification           ")
-    print("=" * 70 + "\n")
+    cli_logger = get_logger("VerifyCLI")
+    with run_context("cli_verify"), timed_operation(cli_logger, "verify_pipeline", check_only=args.check_only) as op_fields:
+        print("\n" + "=" * 70)
+        print("           Caliper: Pipeline & Architecture Verification            ")
+        print("=" * 70 + "\n")
 
-    checks = [
-        check_python_runtime(),
-        check_core_dependencies(),
-        check_directory_structure(),
-        check_core_artifacts(),
-        check_cryptographic_signing(),
-    ]
+        checks = [
+            check_python_runtime(),
+            check_core_dependencies(),
+            check_directory_structure(create_missing=not args.check_only),
+            check_core_artifacts(),
+            check_cryptographic_signing(),
+        ]
 
-    all_passed = all(checks)
-    if not all_passed:
-        print(f"\n{RED}[ERROR] Static verification checks failed.{RESET}")
-        sys.exit(1)
+        all_passed = all(checks)
+        op_fields["static_checks_passed"] = all_passed
+        if not all_passed:
+            print(f"\n{RED}[ERROR] Static verification checks failed.{RESET}")
+            sys.exit(1)
 
-    if args.check_only:
-        print(f"\n{GREEN}[SUCCESS] ALL STATIC VERIFICATION CHECKS PASSED.{RESET}\n")
-        sys.exit(0)
+        if args.check_only:
+            print(f"\n{GREEN}[SUCCESS] ALL STATIC VERIFICATION CHECKS PASSED.{RESET}\n")
+            sys.exit(0)
 
-    test_success = run_unit_tests()
-    if test_success:
-        print(f"\n{GREEN}[SUCCESS] ALL PIPELINE VERIFICATIONS AND TESTS PASSED.{RESET}\n")
-        sys.exit(0)
-    else:
-        print(f"\n{RED}[ERROR] Unit test suite execution failed.{RESET}\n")
-        sys.exit(1)
+        test_success = run_unit_tests()
+        op_fields["unit_tests_passed"] = test_success
+        if test_success:
+            print(f"\n{GREEN}[SUCCESS] ALL PIPELINE VERIFICATIONS AND TESTS PASSED.{RESET}\n")
+            sys.exit(0)
+        else:
+            print(f"\n{RED}[ERROR] Unit test suite execution failed.{RESET}\n")
+            sys.exit(1)
 
 
 if __name__ == "__main__":
