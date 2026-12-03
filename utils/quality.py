@@ -51,7 +51,7 @@ def quality_metrics(df: pd.DataFrame) -> dict[str, Any]:
 
 def quality_index(df: pd.DataFrame) -> float:
     """The 0-100 composite score alone."""
-    return quality_metrics(df)["index"]
+    return float(quality_metrics(df)["index"])
 
 
 hygiene_metrics = quality_metrics

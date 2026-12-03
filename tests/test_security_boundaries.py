@@ -740,7 +740,7 @@ from utils.paths import (
 
 
 class SecurityBoundaryAndIsolationTests(unittest.TestCase):
-    """Adversarial and correctness test suite verifying all forensic audit findings."""
+    """Adversarial and correctness test suite for security boundaries and isolation."""
 
     # -------------------------------------------------------------------------
     # Filesystem path containment and ADS protection
@@ -979,7 +979,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
 
 
     # -------------------------------------------------------------------------
-    # Phase 5: PDF population integrity updates analyzed_rows on sampling
+    # PDF population integrity updates analyzed_rows on sampling
     # -------------------------------------------------------------------------
     def test_pdf_sampling_updates_analyzed_rows(self):
         from utils.pdf import generate_pdf_report
@@ -995,7 +995,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         self.assertGreater(len(pdf_bytes), 1000)
 
     # -------------------------------------------------------------------------
-    # Phase 6: Scatter plot trendline renders successfully on sampled data
+    # Scatter plot trendline renders successfully on sampled data
     # -------------------------------------------------------------------------
     def test_scatter_plot_trendline_on_large_sampled_df(self):
         df = pd.DataFrame({
@@ -1301,6 +1301,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
 
         from utils.dataset_ui import dataset_fingerprint
         from utils.paths import DATASETS_DIR
+        DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         test_file = DATASETS_DIR / "fp_security_probe.csv"
         test_file.write_text("a,b\n1,2", encoding="utf-8")
         try:

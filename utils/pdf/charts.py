@@ -8,16 +8,21 @@ from typing import Any
 
 import pandas as pd
 
-try:
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-except ImportError:
-    matplotlib = None
-    plt = None
-
 from utils.logsys import get_logger
 from utils.pdf.formatting import select_top_variance_numeric
+
+matplotlib: Any = None
+plt: Any = None
+try:
+    import matplotlib as _mpl
+
+    _mpl.use("Agg")
+    import matplotlib.pyplot as _plt
+
+    matplotlib = _mpl
+    plt = _plt
+except ImportError:
+    pass
 
 logger = get_logger("PDF")
 

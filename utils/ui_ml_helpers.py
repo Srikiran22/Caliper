@@ -67,7 +67,9 @@ def _render_feature_importance_tabs(results: dict[str, Any]) -> None:
         with tab_encoded:
             render_feature_importance_chart(raw_fi, "Feature Importance (Encoded Levels)", imp_metric)
     else:
-        render_feature_importance_chart(grouped_fi or raw_fi, "Feature Importance", imp_metric)
+        fi_map = grouped_fi or raw_fi
+        if isinstance(fi_map, dict):
+            render_feature_importance_chart(fi_map, "Feature Importance", imp_metric)
 
 
 def _render_cv_baseline_row(
@@ -205,12 +207,12 @@ def render_classification_evaluation(results: dict[str, Any]) -> None:
             "CV Accuracy",
             f"{results['cv_accuracy_mean'] * 100:.2f}%",
             f"Mean across {results['cv_folds']} folds (±{results['cv_accuracy_std'] * 100:.2f}% std).",
-            f"Range: {(results['cv_accuracy_mean'] - results['cv_accuracy_std']) * 100:.1f}% – "
+            f"Range: {(results['cv_accuracy_mean'] - results['cv_accuracy_std']) * 100:.1f}% to "
             f"{(results['cv_accuracy_mean'] + results['cv_accuracy_std']) * 100:.1f}%",
             "CV Macro F1",
             f"{results['cv_f1_macro_mean'] * 100:.2f}%",
             f"Mean Macro F1 across {results['cv_folds']} folds (±{results['cv_f1_macro_std'] * 100:.2f}% std).",
-            f"Range: {(results['cv_f1_macro_mean'] - results['cv_f1_macro_std']) * 100:.1f}% – "
+            f"Range: {(results['cv_f1_macro_mean'] - results['cv_f1_macro_std']) * 100:.1f}% to "
             f"{(results['cv_f1_macro_mean'] + results['cv_f1_macro_std']) * 100:.1f}%",
             "Dummy Baseline Accuracy",
             f"{results.get('baseline_accuracy', 0) * 100:.2f}%",
@@ -260,12 +262,12 @@ def render_regression_evaluation(results: dict[str, Any], target_column: str) ->
             "CV R²",
             f"{results['cv_r2_mean']:.4f}",
             f"Mean across {results['cv_folds']} folds (±{results['cv_r2_std']:.4f} std).",
-            f"Range: {results['cv_r2_mean'] - results['cv_r2_std']:.4f} – "
+            f"Range: {results['cv_r2_mean'] - results['cv_r2_std']:.4f} to "
             f"{results['cv_r2_mean'] + results['cv_r2_std']:.4f}",
             "CV RMSE",
             f"{results['cv_rmse_mean']:.4f}",
             f"Mean across {results['cv_folds']} folds (±{results['cv_rmse_std']:.4f} std).",
-            f"Range: {results['cv_rmse_mean'] - results['cv_rmse_std']:.4f} – "
+            f"Range: {results['cv_rmse_mean'] - results['cv_rmse_std']:.4f} to "
             f"{results['cv_rmse_mean'] + results['cv_rmse_std']:.4f}",
             "Dummy Baseline R²",
             f"{results.get('baseline_r2', 0):.4f}",
@@ -322,7 +324,7 @@ def render_model_export_section(selected_file: str, df: pd.DataFrame) -> None:
         )
 
         current_results = st.session_state.get("ml_results")
-        if not results_match_active(current_results, selected_file, df=df):
+        if not isinstance(current_results, dict) or not results_match_active(current_results, selected_file, df=df):
             st.info("Train a model above first, then export or score it here.")
             return
 
@@ -354,7 +356,7 @@ def render_model_export_section(selected_file: str, df: pd.DataFrame) -> None:
             try:
                 st.page_link(
                     "pages/predict.py",
-                    label="Open Batch Scoring & Simulation",
+                    label="Open Batch Prediction",
                     icon=":material/batch_prediction:",
                     help="Score new datasets with HMAC verification and drift warnings",
                 )

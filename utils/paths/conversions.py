@@ -184,5 +184,5 @@ def get_valid_conversion(
                     hasher.update(chunk)
             if hasher.hexdigest() != expected_out_hash:
                 continue
-        return conv_name
+        return str(conv_name)
     return None

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import io
 import json
-from typing import Any
+from typing import IO, Any, cast
 
 import pandas as pd
 
@@ -219,7 +219,7 @@ def _read_pdf_from_buffer(
         ) from error
 
     buffer.seek(0)
-    reader = PdfReader(buffer)
+    reader = PdfReader(cast(IO[Any], buffer))
     pages_text = []
     total_chars = 0
     for idx, page in enumerate(reader.pages):

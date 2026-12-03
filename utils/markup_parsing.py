@@ -43,11 +43,11 @@ def _flatten_xml_element(
     if text and not children:
         record[current_key] = text
 
-    tag_counts = {}
+    tag_counts: dict[str, int] = {}
     for child in children:
         tag_counts[child.tag] = tag_counts.get(child.tag, 0) + 1
 
-    tag_seen = {}
+    tag_seen: dict[str, int] = {}
     for child in children:
         tag = child.tag
         child_index = None
@@ -208,7 +208,8 @@ def _read_xml_from_buffer(
                         for key, value in flat.items()
                     }
                     records.append(flat)
-                    root.remove(elem)
+                    if root is not None:
+                        root.remove(elem)
                     elem.clear()
                     if nrows is not None and len(records) >= nrows:
                         break
@@ -226,7 +227,7 @@ def _read_xml_from_buffer(
             if "nesting" in str(error).lower():
                 raise ValueError("XML nesting is too deep to process.") from error
             raise
-    unique_keys = set()
+    unique_keys: set[str] = set()
     for item in records:
         unique_keys.update(item.keys())
         if len(unique_keys) > limits.MAX_INGESTION_COLUMNS:
@@ -241,16 +242,16 @@ def _read_xml_from_buffer(
 
 
 class _HTMLTableParser(HTMLParser):
-    def __init__(self, max_rows=None):
+    def __init__(self, max_rows: int | None = None) -> None:
         super().__init__()
-        self.tables = []
-        self.table_row_counts = []
+        self.tables: list[list[list[str]]] = []
+        self.table_row_counts: list[int] = []
         self.has_rowspan = False
-        self._table = None
+        self._table: list[list[str]] | None = None
         self._table_total_rows = 0
         self._table_stopped = False
-        self._row = None
-        self._cell = None
+        self._row: list[str] | None = None
+        self._cell: list[str] | None = None
         self._current_colspan = 1
         self.max_rows = max_rows
 
@@ -290,15 +291,16 @@ class _HTMLTableParser(HTMLParser):
             self._table = None
             self._table_stopped = False
         elif tag == "tr" and self._row is not None:
-            if self._row:
+            if self._row and self._table is not None:
                 self._table.append(self._row)
             self._row = None
         elif tag in {"td", "th"} and self._cell is not None:
             cell_text = " ".join("".join(self._cell).split())
-            self._row.append(cell_text)
-            if self._current_colspan > 1:
-                for _ in range(self._current_colspan - 1):
-                    self._row.append("")
+            if self._row is not None:
+                self._row.append(cell_text)
+                if self._current_colspan > 1:
+                    for _ in range(self._current_colspan - 1):
+                        self._row.append("")
             self._cell = None
             self._current_colspan = 1
 

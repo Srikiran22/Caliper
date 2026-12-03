@@ -30,6 +30,8 @@ def append_charts_section(
         return False
 
     chart_df, chart_sampled, _ = sample_for_visualization(df[safe_chart_cols], max_rows=25_000, random_state=42)
+    if chart_df is None:
+        return False
     render_hist = _pdf_pkg_attr("_render_histograms", _render_histograms)
     render_heat = _pdf_pkg_attr("_render_correlation_heatmap", _render_correlation_heatmap)
     render_box = _pdf_pkg_attr("_render_boxplots", _render_boxplots)
