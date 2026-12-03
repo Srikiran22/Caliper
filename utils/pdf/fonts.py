@@ -3,19 +3,25 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
-try:
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.font_manager as fm
-except ImportError:
-    matplotlib = None
-    fm = None
-
 from utils.logsys import get_logger
+
+matplotlib: Any = None
+fm: Any = None
+try:
+    import matplotlib as _matplotlib
+
+    _matplotlib.use("Agg")
+    import matplotlib.font_manager as _fm
+
+    matplotlib = _matplotlib
+    fm = _fm
+except ImportError:
+    pass
 
 logger = get_logger("PDF")
 

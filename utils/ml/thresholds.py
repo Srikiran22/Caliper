@@ -52,7 +52,7 @@ def apply_binary_threshold(
         pos_idx = classes_list.index(pos_class)
         neg_idx = 1 - pos_idx
         pos_proba = proba[:, pos_idx]
-        return np.where(pos_proba >= threshold, classes_list[pos_idx], classes_list[neg_idx])
+        return np.asarray(np.where(pos_proba >= threshold, classes_list[pos_idx], classes_list[neg_idx]))
     except Exception:
         return np.asarray(pipeline.predict(X))
 

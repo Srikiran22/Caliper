@@ -397,7 +397,7 @@ class PDFHardeningTests(unittest.TestCase):
 # Additional domain tests
 # ======================================================================
 
-"""Comprehensive regression tests for final hardening and forensic re-audit remediation."""
+"""Regression tests for parser limits, drift statistics, and schema normalization."""
 
 import unittest
 
@@ -665,6 +665,7 @@ class FingerprintFreshnessAndCacheInvalidationTests(unittest.TestCase):
             results_match_active,
         )
         from utils.paths import DATASETS_DIR
+        DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         test_file = DATASETS_DIR / "temp_fresh_probe.csv"
         test_file.write_text("x,y\n1,2", encoding="utf-8")
         try:

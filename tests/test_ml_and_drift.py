@@ -144,6 +144,7 @@ class ResourceAndMemoryLimitsTests(unittest.TestCase):
 
 
     def test_load_dataset_cached_bounds_rows(self):
+        DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         test_file = DATASETS_DIR / "temp_cache_test.csv"
         df = pd.DataFrame({"a": range(100), "b": range(100)})
         df.to_csv(test_file, index=False)
@@ -186,6 +187,7 @@ class ParsingCorrectnessTests(unittest.TestCase):
 
 class DatasetIdentityAndStateTests(unittest.TestCase):
     def test_dataset_fingerprint_changes_on_content_modification(self):
+        DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         test_file = DATASETS_DIR / "temp_fp_test.csv"
         test_file.write_text("a,b\n1,2", encoding="utf-8")
         try:
@@ -207,6 +209,7 @@ class DatasetIdentityAndStateTests(unittest.TestCase):
 
     def test_dataset_fingerprint_changes_on_same_size_same_mtime_replacement(self):
         import os
+        DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         test_file = DATASETS_DIR / "temp_collision_probe.csv"
         test_file.write_text("a,b\n1,2", encoding="utf-8")
         try:
@@ -225,6 +228,7 @@ class DatasetIdentityAndStateTests(unittest.TestCase):
 
     def test_dataset_fingerprint_changes_on_middle_byte_modification_same_mtime_same_size(self):
         import os
+        DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         test_file = DATASETS_DIR / "temp_midbyte_probe.csv"
         header = "id,val\n"
         pad1 = ("1," + "A" * 50 + "\n") * 80  # > 4096 bytes head
@@ -266,6 +270,7 @@ class DatasetIdentityAndStateTests(unittest.TestCase):
 
     def test_invalidate_dataset_cache_clears_entries(self):
         from utils.dataset_ui import _CONTENT_HASH_CACHE, invalidate_dataset_cache
+        DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         test_file = DATASETS_DIR / "temp_inval_probe.csv"
         test_file.write_text("x,y\n10,20", encoding="utf-8")
         try:

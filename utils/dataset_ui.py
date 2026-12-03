@@ -48,7 +48,7 @@ def init_session_state() -> None:
         st.session_state["dataset_name"] = None
 
 
-_CONTENT_HASH_CACHE = {}
+_CONTENT_HASH_CACHE: dict[tuple[str, int, int], str] = {}
 
 
 def invalidate_dataset_cache(dataset: str | None = None) -> None:
@@ -154,7 +154,12 @@ def results_match_active(
     if not results:
         return False
     res_name = results.get("dataset_name")
-    if res_name != selected_file and not (selected_file and selected_file.startswith("Active Session") and res_name in selected_file):
+    if res_name != selected_file and not (
+        selected_file
+        and selected_file.startswith("Active Session")
+        and isinstance(res_name, str)
+        and res_name in selected_file
+    ):
         return False
     expected = results.get("dataset_fingerprint")
     if expected is None:
@@ -168,10 +173,12 @@ def results_match_active(
         if source_type == "session":
             return False
 
+    if selected_file is None:
+        return False
     try:
         path = resolve_dataset_path(selected_file)
         if path.is_file():
-            return dataset_fingerprint(selected_file, force_refresh=True) == expected
+            return bool(dataset_fingerprint(selected_file, force_refresh=True) == expected)
     except (ValueError, OSError):
         pass
 
@@ -381,7 +388,8 @@ def save_and_activate_dataset(
     target_path = DATASETS_DIR / unique_name
 
     out_df = sanitize_for_csv_export(df) if sanitize else df
-    csv_payload = out_df.to_csv(index=False)
+    assert out_df is not None
+    csv_payload = out_df.to_csv(index=False) or ""
     atomic_write(target_path, csv_payload, mode="w", encoding="utf-8")
 
     invalidate_dataset_cache(unique_name)

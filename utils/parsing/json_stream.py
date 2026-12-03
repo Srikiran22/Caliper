@@ -175,7 +175,8 @@ def _stream_json_from_buffer(
                                 if isinstance(val, (dict, list)):
                                     col_vals = None
                                     break
-                                col_vals.append(val)
+                                if col_vals is not None:
+                                    col_vals.append(val)
                                 idx = next_idx
                             except json.JSONDecodeError:
                                 col_vals = None

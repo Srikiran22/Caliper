@@ -16,7 +16,7 @@ from utils.limits import CSV_ENCODINGS
 
 def _decode_text_buffer(buffer: Any, max_bytes: int | None = None) -> str:
     buffer.seek(0)
-    raw = buffer.read() if max_bytes is None else buffer.read(max_bytes)
+    raw = bytes(buffer.read() if max_bytes is None else buffer.read(max_bytes))
     for encoding in CSV_ENCODINGS:
         try:
             return raw.decode(encoding)

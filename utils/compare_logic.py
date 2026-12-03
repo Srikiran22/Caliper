@@ -124,7 +124,7 @@ def column_drift_rows(
         df_b_clean = sample_b.copy()
         df_a_clean.columns = [str(c) for c in df_a.columns]
         df_b_clean.columns = [str(c) for c in df_b.columns]
-        rows = []
+        rows: list[dict[str, Any]] = []
         ks_tests = []
         for col in common:
             sa, sb = df_a_clean[col], df_b_clean[col]

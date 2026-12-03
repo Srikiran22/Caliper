@@ -177,7 +177,7 @@ def read_tabular(
     if isinstance(source, (str, Path)) and filename is None:
         return read_dataset(source, max_rows=max_rows)
 
-    name = Path(filename or getattr(source, "name", "dataset.csv")).name
+    name = Path(str(filename or getattr(source, "name", "dataset.csv"))).name
     suffix = Path(name).suffix.lower()
     with timed_operation(logger, "dataset_ingest", extension=suffix or "none") as op_fields:
         buffer = _coerce_source_buffer(source, name)
