@@ -5,8 +5,6 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
-
-# C-extensions
 *.so
 
 # Distribution / packaging
@@ -37,7 +35,7 @@ ENV/
 env.bak/
 venv.bak/
 
-# Installer, testing, and linter caches
+# Test, lint, typecheck, and coverage artifacts
 .ruff_cache/
 .pytest_cache/
 .mypy_cache/
@@ -47,7 +45,7 @@ htmlcov/
 .tox/
 .nox/
 
-# Environment variables, credentials, and secrets
+# Environment variables and secrets
 .env
 .env.*
 *.env
@@ -58,40 +56,18 @@ htmlcov/
 *.pfx
 *.pkcs12
 
-# Local application data, generated reports, and model artifacts
+# Local application data, reports, model artifacts, and benchmark outputs
 Datasets/
-Datasets/*.csv
 Reports/
-Reports/*.pdf
 Models/
-Models/*.joblib*
 *.joblib
 *.joblib*
 *.pickle
 *.pkl
+benchmark_results.json
 
 # Streamlit local runtime state
 .streamlit/cache/
-
-# IDE, editor, and OS metadata
-.idea/
-.vscode/
-*.swp
-*.swo
-*~
-.project
-.pydevproject
-.settings/
-*.sublime-project
-*.sublime-workspace
-.DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
-Thumbs.db
-desktop.ini
 
 # Logs and temporary files
 *.log
@@ -99,58 +75,19 @@ logs/
 *.tmp
 *.temp
 tmp/
-*VERIFICATION_REPORT*
-
-# Antigravity / AI assistant / indexing caches
-.agent/
-.agents/
-.gemini/
-.antigravity/
-.seer/
-.serena/
-.rememex/
-.codegraph/
-codegraph.json
-pyrightconfig.json
-.cursor/
-.cline/
-.roo/
-.semble/
-.playwright/
-.playwright-cli/
-playwright-report/
-test-results/
-node_modules/
-package.json
-package-lock.json
-playwright.config.js
-tests/e2e/
-uv.lock
-e2e-evidence.png
-
-# Local agent workflows, scratch files, and audit records (local only)
-AI/
-AGENTS.md
-CLAUDE.md
 scratch/
-audit_reports/
-*.audit
-TASK.md
-PLAN.md
-STATE.md
-HANDOFF.md
-SESSIONS.md
-MODEL.md
 
-# Office temporary lock files and local documents
+# Editor, OS, and local workspace tooling state
+.idea/
+.vscode/
+.serena/
+.semble/
+*.swp
+*.swo
+*~
+.DS_Store
+.DS_Store?
+._*
+Thumbs.db
+desktop.ini
 ~$*
-*.docx
-*.pdf
-PROJECT_EXPLANATION_FOR_ARGON.md
-screenshots_guide.md
-screenshots/
-
-# Scratch images
-ingest_page.png
-s3_section.png
-

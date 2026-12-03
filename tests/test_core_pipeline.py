@@ -265,18 +265,36 @@ class AdversarialInputTests(unittest.TestCase):
     def test_pdf_flags_high_cardinality_on_modern_string_dtype(self):
         # pandas >= 3 reads CSV text as StringDtype, not object; the flags
         # must still fire (regression guard for `s.dtype == object` checks)
+        from unittest.mock import patch
+
+        from reportlab.platypus import Paragraph, SimpleDocTemplate, Table
+
         from utils.pdf import generate_pdf_report
+
+        captured_text: list[str] = []
+        orig_build = SimpleDocTemplate.build
+
+        def capture_build(doc_self, flowables, *args, **kwargs):
+            for item in flowables:
+                if isinstance(item, Paragraph):
+                    captured_text.append(item.text)
+                elif isinstance(item, Table):
+                    for row in item._cellvalues:
+                        for cell in row:
+                            captured_text.append(cell.text if isinstance(cell, Paragraph) else str(cell))
+            return orig_build(doc_self, flowables, *args, **kwargs)
+
         rows = "id,mostly_empty\n" + "\n".join(f"u{i}," for i in range(30))
-        pdf_bytes = generate_pdf_report(
-            pd.read_csv(io.StringIO(rows)),
-            "strings.csv",
-            include_charts=False,
-        )
+        with patch.object(SimpleDocTemplate, "build", autospec=True, side_effect=capture_build):
+            pdf_bytes = generate_pdf_report(
+                pd.read_csv(io.StringIO(rows)),
+                "strings.csv",
+                include_charts=False,
+            )
         self.assertTrue(pdf_bytes.startswith(b"%PDF"))
-        from pypdf import PdfReader
-        text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(pdf_bytes)).pages)
-        self.assertIn("Possible ID/high-cardinality", text)
-        self.assertIn("High missingness", text)
+        rendered = "\n".join(captured_text)
+        self.assertIn("Possible ID/high-cardinality", rendered)
+        self.assertIn("High missingness", rendered)
 
     def test_parquet_round_trip(self):
         source = pd.DataFrame({"a": [1, 2], "b": ["x", "y"]})

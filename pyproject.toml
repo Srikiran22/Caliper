@@ -42,7 +42,7 @@ select = [
     "F",     # Pyflakes
     "I",     # isort (import sorting)
     "B",     # flake8-bugbear
-    "UP",    # pyupgrade (Python 3.12 idioms)
+    "UP",    # pyupgrade (Python 3.11+ idioms)
     "SIM",   # flake8-simplify
     "C4",    # flake8-comprehensions
 ]
@@ -77,6 +77,7 @@ skip_covered = true
 
 [tool.pytest.ini_options]
 minversion = "7.0"
+pythonpath = ["."]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 addopts = "-v --tb=short"
