@@ -1,4 +1,6 @@
 import os
+import re
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -49,6 +51,47 @@ class TestRepositoryDocumentation(unittest.TestCase):
             self.assertIn("## Decision", text, f"{adr.name} missing Decision section")
             self.assertIn("## Consequences", text, f"{adr.name} missing Consequences section")
             self.assertIn("## Verification", text, f"{adr.name} missing Verification section")
+
+    def test_all_internal_markdown_links_resolve(self):
+        root = Path(__file__).resolve().parent.parent
+        doc_files = [
+            root / "README.md",
+            root / "CONTRIBUTING.md",
+            root / "SECURITY.md",
+            root / "CHANGELOG.md",
+            *sorted((root / "docs").rglob("*.md")),
+        ]
+        link_re = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+        for doc_path in doc_files:
+            lines = doc_path.read_text(encoding="utf-8").splitlines()
+            in_fence = False
+            for line_no, line in enumerate(lines, start=1):
+                stripped = line.lstrip()
+                if stripped.startswith("```"):
+                    in_fence = not in_fence
+                    continue
+                if in_fence:
+                    continue
+                for match in link_re.finditer(line):
+                    raw_target = match.group(1).strip()
+                    if raw_target.startswith(("http://", "https://", "mailto:", "#")):
+                        continue
+                    rel_target = raw_target.split("#", 1)[0]
+                    if not rel_target:
+                        continue
+                    resolved = (doc_path.parent / rel_target).resolve()
+                    self.assertTrue(
+                        resolved.exists(),
+                        f"Broken internal link in {doc_path.relative_to(root)}:{line_no} -> {raw_target}",
+                    )
+
+    def test_changelog_matches_pyproject_version(self):
+        root = Path(__file__).resolve().parent.parent
+        pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+        version = pyproject["project"]["version"]
+        changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertIn(f"## [{version}]", changelog)
+        self.assertNotIn("## [3.0.0]", changelog)
 
     def test_no_scratch_planning_directories_in_docs(self):
         self.assertFalse(Path("docs/superpowers").exists(), "docs/superpowers should not be tracked")

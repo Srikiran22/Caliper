@@ -4,14 +4,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Added
+- `.env.example` documenting optional logging and signing-key environment variables.
+- `Makefile` command shortcuts and `pythonpath = ["."]` in `pyproject.toml` so `pytest` runs consistently on fresh checkouts.
+- `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/bug_report.yml`, `.github/ISSUE_TEMPLATE/config.yml`, and `.github/CODEOWNERS`.
+- Unit tests in `tests/test_feature_engineering_and_eda.py` covering `utils/feature_engineering.py`, `calculate_vif`, and `calculate_anova`, plus internal Markdown link validation in `tests/test_documentation.py`.
+
 ### Changed
 - Standardized package metadata (`caliper`), Docker service names, CI checks, UI views, and documentation on Caliper.
 - Split ML, path/file-I/O, and parsing helpers into packages under `utils/ml/`, `utils/paths/`, and `utils/parsing/`.
 - Added `mypy utils` and `pytest --cov=utils --cov-report=term-missing` alongside `ruff check .` in `.github/workflows/ci.yml` and `pyproject.toml`.
 - Added `scripts/generate_demo_data.py`, `scripts/benchmark.py`, and `docs/BENCHMARKS.md`, moved `start.bat` to `scripts/start.bat`, and updated ADRs with verification links.
+- Pinned GitHub Actions in `.github/workflows/ci.yml` to commit SHAs with `persist-credentials: false`, job timeouts, and Dependabot `cooldown` settings.
 
 ### Fixed
-- Resolved `mypy utils` type errors across `utils/` and ensured clean CI checkouts create `Datasets/` before path-resolution tests run.
+- Resolved `mypy utils` type errors across `utils/` and ensured clean CI checkouts pass `scripts/verify_pipeline.py --check-only` without pre-existing `Datasets/`, `Models/`, or `Reports/` directories.
 - Updated `actions/checkout`, `actions/setup-python`, and locked Python dependencies in `requirements-lock.txt`.
 
 ## [2.2.0] - 2026-11-25
@@ -23,9 +30,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ### Removed
 - Removed internal planning notes and legacy cloud-assistant references.
 
-## [3.0.0] - 2026-11-16
+## [2.1.0] - 2026-11-16
 
-### Refactored
+### Changed
 - Standardized source layout to lowercase `snake_case` (`app.py`, `utils/`, `pages/`).
 - Removed external LLM API dependencies, OCR converters, and AST execution sandboxes so all analytics run locally.
 - Replaced large CSS overrides with theme tokens (<100 LOC) and native Streamlit styling.

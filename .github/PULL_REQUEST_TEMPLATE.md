@@ -1,0 +1,18 @@
+## Summary
+
+<!-- Describe what changed and why. Link any related issue. -->
+
+## Checks
+
+Run locally before requesting review:
+
+- [ ] `ruff check .`
+- [ ] `mypy utils`
+- [ ] `pytest --cov=utils --cov-report=term-missing --cov-fail-under=75`
+- [ ] `python scripts/verify_pipeline.py --check-only`
+
+## Documentation and risk impact
+
+- [ ] Updated affected documentation (`README.md`, `docs/`, `CHANGELOG.md`) or confirmed no doc changes are needed
+- [ ] Added an ADR in `docs/decisions/` if this change introduces an architectural trade-off
+- [ ] Confirmed no secrets, sample credentials, or generated data (`Datasets/`, `Models/`, `Reports/`) are staged

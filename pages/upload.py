@@ -40,7 +40,7 @@ from utils.theme import metric_card, page_header, sanitize_error_message, sectio
 logger = get_logger("Upload")
 
 page_header(
-    "Data Hub & Ingest",
+    "Data Upload",
     "Bounded local ingestion for CSV, TSV, Parquet, Excel, JSON, and SQLite with XXE, zip-bomb, and formula-injection guards.",
     badge="BOUNDED INGEST"
 )

@@ -18,7 +18,8 @@
 | `tests/test_core_pipeline.py` | Problem-type detection, model round-trips, multi-format parsing, `quality_metrics`, preprocessing, `schema_diff`, PDF generation |
 | `tests/test_decision_threshold.py` | Threshold override behavior in `predict_with_model` and `evaluate_threshold_metrics` |
 | `tests/test_deployment_config.py` | Multi-stage `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.github/workflows/ci.yml` |
-| `tests/test_documentation.py` | `README.md`, `docs/METHODOLOGY.md`, and `docs/decisions/` ADR structural and verification checks |
+| `tests/test_documentation.py` | `README.md`, `docs/METHODOLOGY.md`, ADR structure, changelog ordering, and internal Markdown link checks |
+| `tests/test_feature_engineering_and_eda.py` | `utils/feature_engineering.py` transforms and Mutual Information, `calculate_vif`, and `calculate_anova` |
 | `tests/test_inference_script_generation.py` | AST validation, subprocess execution, tampered-model rejection, invalid-threshold rejection |
 | `tests/test_ingestion_parsers.py` | Delimited sniffing, JSON streaming, Parquet row bounding, HTML extraction, `.xlsx` ZIP bomb rejection |
 | `tests/test_ml_and_drift.py` | `TimeSeriesSplit`, CV folds, baseline comparisons, KS + BH-FDR drift, categorical TVD, upload collision naming |

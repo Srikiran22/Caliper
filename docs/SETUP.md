@@ -62,9 +62,13 @@ docker compose up --build
 
 Docker Compose builds the two-stage `Dockerfile` (`python:3.11-slim`, non-root `appuser`), binds `127.0.0.1:8501:8501`, mounts `./Datasets`, `./Models`, and `./Reports`, and checks `/_stcore/health` with `scripts/healthcheck.py`.
 
-### Diagnostic logging
+### Environment configuration
 
-Set `CALIPER_LOG_LEVEL` (`DEBUG`, `INFO`, `WARNING`, `ERROR`; defaults to `WARNING`) to adjust stderr logs emitted by `utils/logsys.py`:
+Copy [`.env.example`](../.env.example) if you want custom defaults for local logging or CLI signing keys:
+
+- `CALIPER_LOG_LEVEL`: `DEBUG`, `INFO`, `WARNING` (default), or `ERROR`
+- `CALIPER_LOG_FORMAT`: `json` (default) or `text`
+- `CALIPER_SIGNING_KEY_PATH`: optional path override for `Models/.model_signing_key` in standalone inference scripts
 
 ```bash
 CALIPER_LOG_LEVEL=INFO streamlit run app.py
@@ -79,10 +83,10 @@ python scripts/verify_pipeline.py --check-only
 # Full static checks and unit tests
 python scripts/verify_pipeline.py
 
-# Lint, typecheck, and pytest with coverage
+# Lint, typecheck, and pytest with coverage (or run `make lint typecheck verify test`)
 ruff check .
 mypy utils
-pytest --cov=utils --cov-report=term-missing
+pytest --cov=utils --cov-report=term-missing --cov-fail-under=75
 ```
 
 ## 5. Troubleshooting

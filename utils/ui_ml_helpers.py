@@ -1,4 +1,4 @@
-"""UI rendering helpers for the Caliper Model Studio page."""
+"""UI rendering helpers for the Caliper Model Training page."""
 
 from __future__ import annotations
 
