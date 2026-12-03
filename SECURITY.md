@@ -4,11 +4,12 @@
 
 | Version | Status |
 | ------- | ------ |
-| 2.2.x   | Supported |
+| `2.2.x` | Supported |
+| `< 2.2.0` | Unsupported |
 
 ## 2. Reporting a vulnerability
 
-If you find a security issue in Caliper, do not open a public issue. Report it privately to the repository maintainer with reproduction steps, environment details, and the affected version.
+Do not open a public GitHub issue for security vulnerabilities. Report suspected vulnerabilities privately through [GitHub Private Vulnerability Reporting](https://github.com/Srikiran22/Caliper/security/advisories/new) (or by emailing `v.srikiran2006@gmail.com`) with reproduction steps, environment details, and the affected version. Reports are acknowledged within 5 business days.
 
 ## 3. Threat model and trust boundaries
 

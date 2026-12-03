@@ -4,14 +4,22 @@ Keep changes small, tested, offline, and within existing module boundaries.
 
 ## Development setup
 
-1. Follow [docs/SETUP.md](docs/SETUP.md) to create `.venv` and install `requirements.txt`.
-2. Run lint, typecheck, and tests before pushing:
+1. Follow [docs/SETUP.md](docs/SETUP.md) to create `.venv` and install dependencies (`pip install -r requirements.txt` and `pip install -e ".[dev]"`).
+2. Run lint, typecheck, static checks, and tests before pushing:
    ```bash
    ruff check .
    mypy utils
-   pytest --cov=utils --cov-report=term-missing
-   python scripts/verify_pipeline.py
+   python scripts/verify_pipeline.py --check-only
+   pytest --cov=utils --cov-report=term-missing --cov-fail-under=75
    ```
+   Or use the `Makefile` shortcuts (`make lint`, `make typecheck`, `make verify`, `make test`).
+
+## Branching and review workflow
+
+- Use short-lived branches off `main` and open a pull request using [the PR template](.github/PULL_REQUEST_TEMPLATE.md).
+- Keep all CI checks (`lint-and-types`, `tests`, `docker-build`) green before merging; enable GitHub branch rulesets to enforce required checks and `.github/CODEOWNERS` reviews on `main`.
+- Squash or rebase clean history onto `main`, write short imperative commit messages (for example, `fix: handle empty groups in anova summary`), and tag releases from `main`.
+- Automated or AI-assisted contributions are accepted only when the contributor understands, tests, and verifies every line, license boundary, and claim in the diff.
 
 ## Conventions
 
@@ -19,6 +27,5 @@ Keep changes small, tested, offline, and within existing module boundaries.
 - Keep file, row, column, and memory limits in `utils/limits.py` and path containment in `utils/paths/`.
 - Keep ML preprocessing inside scikit-learn `Pipeline` and `ColumnTransformer` objects instead of fitting transforms before the train/test split.
 - Keep HMAC-SHA256 signing and in-memory signature verification around `.joblib` reads and writes (`utils/model_security.py`, `utils/ml/`).
-- Record architectural changes as numbered files in `docs/decisions/` per [docs/decisions/README.md](docs/decisions/README.md).
-- Add regression tests in `tests/` for bug fixes, parser edge cases, statistical calculations, or security checks.
-- Write short imperative commit messages (for example, `fix: handle empty groups in anova summary`).
+- Update impacted docs alongside behavior changes, and record architectural trade-offs as numbered files in `docs/decisions/` per [docs/decisions/README.md](docs/decisions/README.md).
+- Add offline regression tests in `tests/` for bug fixes, parser edge cases, statistical calculations, or security checks.

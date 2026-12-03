@@ -48,7 +48,18 @@ class TestDeploymentConfig(unittest.TestCase):
         self.assertIn("--cov=utils", content)
         self.assertIn("--cov-fail-under=75", content)
         self.assertIn("3.11", content)
+        self.assertIn("contents: read", content)
+        self.assertIn("persist-credentials: false", content)
+        uses_lines = [line.strip() for line in content.splitlines() if line.strip().startswith("uses:")]
+        self.assertGreaterEqual(len(uses_lines), 5)
+        for line in uses_lines:
+            self.assertRegex(line, r"@[0-9a-f]{40}(\s+#.*)?$", f"Action must be SHA-pinned: {line}")
         self.assertTrue((self.root / ".github" / "dependabot.yml").is_file(), ".github/dependabot.yml should exist")
+        self.assertTrue((self.root / ".github" / "CODEOWNERS").is_file(), ".github/CODEOWNERS should exist")
+        self.assertTrue((self.root / ".github" / "PULL_REQUEST_TEMPLATE.md").is_file())
+        self.assertTrue((self.root / ".github" / "ISSUE_TEMPLATE" / "bug_report.yml").is_file())
+        self.assertTrue((self.root / ".env.example").is_file(), ".env.example should exist")
+        self.assertTrue((self.root / "Makefile").is_file(), "Makefile should exist")
 
     def test_start_script_moved_to_scripts(self):
         self.assertFalse((self.root / "start.bat").exists(), "root start.bat should be moved to scripts/start.bat")
