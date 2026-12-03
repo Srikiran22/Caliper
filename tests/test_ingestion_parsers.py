@@ -898,19 +898,34 @@ class StorageCleanupAndRetentionTests(unittest.TestCase):
 
 class PDFPIIRedactionTests(unittest.TestCase):
     def test_pdf_report_redacts_sensitive_modal_values(self):
+        from reportlab.platypus import Paragraph, SimpleDocTemplate, Table
+
         from utils.pdf import generate_pdf_report
+
+        captured_text: list[str] = []
+        orig_build = SimpleDocTemplate.build
+
+        def capture_build(doc_self, flowables, *args, **kwargs):
+            for item in flowables:
+                if isinstance(item, Paragraph):
+                    captured_text.append(item.text)
+                elif isinstance(item, Table):
+                    for row in item._cellvalues:
+                        for cell in row:
+                            captured_text.append(cell.text if isinstance(cell, Paragraph) else str(cell))
+            return orig_build(doc_self, flowables, *args, **kwargs)
+
         # Create dataset with sensitive SSN column
         df = pd.DataFrame({
             "user_ssn": ["123-45-6789", "123-45-6789", "987-65-4321"],
             "normal_cat": ["A", "B", "A"],
             "normal_num": [10, 20, 30]
         })
-        pdf_bytes = generate_pdf_report(df, dataset_name="pii_test.csv")
+        with patch.object(SimpleDocTemplate, "build", autospec=True, side_effect=capture_build):
+            pdf_bytes = generate_pdf_report(df, dataset_name="pii_test.csv")
         self.assertGreater(len(pdf_bytes), 0)
-        # Extract text from generated PDF and verify real SSN is redacted
-        from pypdf import PdfReader
-        reader = PdfReader(io.BytesIO(pdf_bytes))
-        full_text = "\n".join(page.extract_text() or "" for page in reader.pages)
+        self.assertTrue(pdf_bytes.startswith(b"%PDF"))
+        full_text = "\n".join(captured_text)
         self.assertNotIn("123-45-6789", full_text)
         self.assertIn("[REDACTED SENSITIVE]", full_text)
 

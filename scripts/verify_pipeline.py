@@ -54,12 +54,14 @@ def check_core_dependencies() -> bool:
 
 
 def check_directory_structure(create_missing: bool = True) -> bool:
+    source_dirs = ["pages", "utils", "scripts", "tests", "docs"]
+    missing = [d for d in source_dirs if not (PROJECT_ROOT / d).is_dir()]
     if create_missing:
         from utils.paths import ensure_project_directories
 
         ensure_project_directories()
-    required_dirs = ["Datasets", "Models", "Reports", "pages", "utils", "scripts", "tests", "docs"]
-    missing = [d for d in required_dirs if not (PROJECT_ROOT / d).is_dir()]
+        runtime_dirs = ["Datasets", "Models", "Reports"]
+        missing.extend(d for d in runtime_dirs if not (PROJECT_ROOT / d).is_dir())
     ok = len(missing) == 0
     detail = "All workspace directories present" if ok else f"Missing directories: {missing}"
     print_status("Workspace Layout", ok, detail)
@@ -69,6 +71,10 @@ def check_directory_structure(create_missing: bool = True) -> bool:
 def check_core_artifacts() -> bool:
     required_files = [
         "README.md",
+        "LICENSE",
+        "SECURITY.md",
+        "pyproject.toml",
+        "requirements.txt",
         "docs/ARCHITECTURE.md",
         "docs/METHODOLOGY.md",
         "docs/decisions/README.md",

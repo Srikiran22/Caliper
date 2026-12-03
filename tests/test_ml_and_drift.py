@@ -75,7 +75,7 @@ class UploadSafetyAndCollisionsTests(unittest.TestCase):
                 "doc_txt_converted.csv",
                 "doc.txt",
                 text_a,
-                model_name="gemini-3.8-flash",
+                model_name="local-v1",
                 extra_instructions="clean data",
                 manifest_path=tmp_manifest,
             )
@@ -84,7 +84,7 @@ class UploadSafetyAndCollisionsTests(unittest.TestCase):
             valid = get_valid_conversion(
                 "doc.txt",
                 text_a,
-                model_name="gemini-3.8-flash",
+                model_name="local-v1",
                 extra_instructions="clean data",
                 manifest_path=tmp_manifest,
                 datasets_dir=tmp_datasets,
@@ -95,7 +95,7 @@ class UploadSafetyAndCollisionsTests(unittest.TestCase):
             stale_text = get_valid_conversion(
                 "doc.txt",
                 text_b,
-                model_name="gemini-3.8-flash",
+                model_name="local-v1",
                 extra_instructions="clean data",
                 manifest_path=tmp_manifest,
                 datasets_dir=tmp_datasets,
