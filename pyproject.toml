@@ -1,11 +1,11 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "caliper"
 version = "2.2.0"
-description = "Local-first tabular ML workbench with leak-free pipelines, KS/FDR/TVD drift auditing, bounded ingestion, and HMAC-signed model artifacts."
+description = "Local tabular ML app with leak-free pipelines, KS/FDR/TVD drift checks, bounded ingestion, and HMAC-signed model artifacts."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
