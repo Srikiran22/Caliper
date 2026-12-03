@@ -1,20 +1,20 @@
-# Caliper — Testing & Quality Assurance
+# Testing and quality assurance
 
-## 1. Testing Principles
+## 1. Testing principles
 
-1. **Isolated Storage:** Tests redirect `utils.paths.DATASETS_DIR` and pass temporary directories to `save_trained_model` / `load_trained_model` so local datasets and models are untouched.
-2. **Offline Execution:** Every unit, security, and `AppTest` check runs offline with zero network calls.
-3. **Headless UI Smoke Coverage:** Streamlit pages run via `streamlit.testing.v1.AppTest` (`tests/test_page_smoke.py`, `tests/test_audit_regressions.py`, `tests/test_ui_workflows.py`).
-4. **Adversarial Boundary Checks:** Dedicated tests enforce path traversal, Windows reserved names/ADS, XML DTD/XXE, `.xlsx` ZIP bombs, CSV formula injection, memory/row/column caps, and tampered `.joblib` rejection.
+1. Tests redirect `utils.paths.DATASETS_DIR` and pass temporary directories to `save_trained_model` and `load_trained_model` so local datasets and saved models remain untouched.
+2. Unit, security, and `AppTest` checks run offline with no network access.
+3. Streamlit pages execute headless via `streamlit.testing.v1.AppTest` (`tests/test_page_smoke.py`, `tests/test_audit_regressions.py`, `tests/test_ui_workflows.py`).
+4. Boundary tests verify path traversal, Windows reserved names and ADS, XML DTD/XXE, `.xlsx` ZIP bombs, CSV formula injection, memory/row/column limits, and tampered `.joblib` rejection.
 
-## 2. Test Modules (`tests/`)
+## 2. Test modules (`tests/`)
 
 | Module | Scope |
 |---|---|
-| `tests/test_app_version.py` | Package version resolution (`importlib.metadata` and `pyproject.toml` fallback) |
+| `tests/test_app_version.py` | Package version lookup (`importlib.metadata` and `pyproject.toml` fallback) |
 | `tests/test_audit_regressions.py` | Confusion matrices, positive-class metrics, metadata preservation, PII/ID screening, CSV sanitization, overlap warnings, HMAC cache keys |
-| `tests/test_benchmarks_and_demo.py` | Deterministic demo data generator and benchmark helpers |
-| `tests/test_caching_and_performance.py` | `cached_load_dataframe` bounds and cache attributes |
+| `tests/test_benchmarks_and_demo.py` | Deterministic demo dataset generator and benchmark suite |
+| `tests/test_caching_and_performance.py` | `cached_load_dataframe` limits and cache attributes |
 | `tests/test_core_pipeline.py` | Problem-type detection, model round-trips, multi-format parsing, `quality_metrics`, preprocessing, `schema_diff`, PDF generation |
 | `tests/test_decision_threshold.py` | Threshold override behavior in `predict_with_model` and `evaluate_threshold_metrics` |
 | `tests/test_deployment_config.py` | Multi-stage `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.github/workflows/ci.yml` |
@@ -22,24 +22,24 @@
 | `tests/test_inference_script_generation.py` | AST validation, subprocess execution, tampered-model rejection, invalid-threshold rejection |
 | `tests/test_ingestion_parsers.py` | Delimited sniffing, JSON streaming, Parquet row bounding, HTML extraction, `.xlsx` ZIP bomb rejection |
 | `tests/test_ml_and_drift.py` | `TimeSeriesSplit`, CV folds, baseline comparisons, KS + BH-FDR drift, categorical TVD, upload collision naming |
-| `tests/test_observability.py` | Structured JSON/text logging, `run_context` / `entry_point` propagation, `timed_operation`, secret/PII redaction |
-| `tests/test_offline_integrity.py` | Ensures GenAI modules and dependencies (`google-genai`, `pypdf`) remain absent |
+| `tests/test_observability.py` | Structured JSON/text logging, `run_context` and `entry_point` propagation, `timed_operation`, secret/PII redaction |
+| `tests/test_offline_integrity.py` | Verifies GenAI modules and dependencies (`google-genai`, `pypdf`) remain absent |
 | `tests/test_outlier_diagnostics.py` | `compute_outlier_summary` Tukey IQR fences, Z-scores, skewness/kurtosis labels |
 | `tests/test_package_structure.py` | Lowercase package/module naming (`app.py`, `utils/`, `pages/`) and core imports |
 | `tests/test_page_smoke.py` | Headless `AppTest` boot checks across `app.py` and `pages/*.py` plus seeded benchmark generation |
-| `tests/test_security_boundaries.py` | HMAC enforcement, `__reduce__` blocking, path containment, XXE/DTD rejection, resource ceilings |
+| `tests/test_security_boundaries.py` | HMAC verification, `__reduce__` blocking, path containment, XXE/DTD rejection, resource ceilings |
 | `tests/test_theme_and_boundaries.py` | Theme tokens, path redaction (`sanitize_error_message`, `safe_error_boundary`), Plotly styling, SVG wordmark |
 | `tests/test_ui_hardening.py` | `.streamlit/config.toml` error-detail suppression and path redaction |
 | `tests/test_ui_workflows.py` | Multi-file merges, row counting, logging config, PDF Unicode handling, upload rendering |
 | `tests/test_verify_pipeline_cli.py` | Subprocess execution and exit code checks for `scripts/verify_pipeline.py --check-only` |
 
-## 3. Running Checks
+## 3. Running checks
 
 ```bash
 # Static environment, layout, and HMAC tamper checks
 python scripts/verify_pipeline.py --check-only
 
-# Full verification runner (static checks + test suite)
+# Full verification runner (static checks and tests)
 python scripts/verify_pipeline.py
 
 # Pytest with coverage
@@ -50,4 +50,4 @@ ruff check .
 mypy utils
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs three parallel jobs: `lint-and-types` (`ruff check`, `mypy utils`, `scripts/verify_pipeline.py --check-only`), `tests` (`pytest --cov=utils --cov-report=term-missing --cov-fail-under=75` on Python `3.11` and `3.12` plus demo drift verification), and `docker-build`. Dependabot (`.github/dependabot.yml`) checks `pip` and `github-actions` weekly.
+GitHub Actions (`.github/workflows/ci.yml`) runs three jobs in parallel: `lint-and-types` (`ruff check`, `mypy utils`, `scripts/verify_pipeline.py --check-only`), `tests` (`pytest --cov=utils --cov-report=term-missing --cov-fail-under=75` on Python `3.11` and `3.12` plus demo drift verification), and `docker-build`. Dependabot (`.github/dependabot.yml`) checks `pip` and `github-actions` weekly.

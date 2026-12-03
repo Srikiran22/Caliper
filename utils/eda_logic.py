@@ -162,7 +162,7 @@ def compute_outlier_summary(
     columns: list[str] | None = None,
     k: float = 1.5,
 ) -> pd.DataFrame:
-    """Compute comprehensive outlier and distribution diagnostics across numerical columns.
+    """Compute outlier and distribution diagnostics across numerical columns.
 
     Calculates Tukey's IQR fences (Lower/Upper), IQR outlier count & percentage,
     parametric Z-score (|Z| >= 3) count & percentage, distribution skewness,

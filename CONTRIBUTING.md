@@ -1,11 +1,11 @@
 # Contributing to Caliper
 
-Keep changes focused, local-first, tested, and aligned with existing module boundaries.
+Keep changes small, tested, offline, and within existing module boundaries.
 
-## Development Setup
+## Development setup
 
 1. Follow [docs/SETUP.md](docs/SETUP.md) to create `.venv` and install `requirements.txt`.
-2. Run lint, typecheck, and tests:
+2. Run lint, typecheck, and tests before pushing:
    ```bash
    ruff check .
    mypy utils
@@ -15,10 +15,10 @@ Keep changes focused, local-first, tested, and aligned with existing module boun
 
 ## Conventions
 
-- **Module boundaries:** Keep parsing, statistics, ML, and security logic inside `utils/`, leaving `app.py` and `pages/` as thin Streamlit views.
-- **Centralized bounds:** Define file, row, column, and memory limits in `utils/limits.py` and path containment in `utils/paths/`.
-- **Leak-free ML:** Keep preprocessing inside scikit-learn `Pipeline` and `ColumnTransformer` estimators rather than fitting transforms before train/test splitting.
-- **Model integrity:** Preserve HMAC-SHA256 signing and in-memory signature verification for all `.joblib` persistence (`utils/model_security.py`, `utils/ml/`).
-- **ADRs:** Record non-trivial architectural changes as numbered ADRs in `docs/decisions/` per [docs/decisions/README.md](docs/decisions/README.md).
-- **Tests:** Add regression tests in `tests/` for bug fixes, parser changes, statistical metrics, or security boundaries.
-- **Commits:** Use concise imperative messages (e.g., `fix: handle empty groups in anova summary`).
+- Keep parsing, statistics, ML, and security logic inside `utils/`, leaving `app.py` and `pages/` as Streamlit UI wrappers.
+- Keep file, row, column, and memory limits in `utils/limits.py` and path containment in `utils/paths/`.
+- Keep ML preprocessing inside scikit-learn `Pipeline` and `ColumnTransformer` objects instead of fitting transforms before the train/test split.
+- Keep HMAC-SHA256 signing and in-memory signature verification around `.joblib` reads and writes (`utils/model_security.py`, `utils/ml/`).
+- Record architectural changes as numbered files in `docs/decisions/` per [docs/decisions/README.md](docs/decisions/README.md).
+- Add regression tests in `tests/` for bug fixes, parser edge cases, statistical calculations, or security checks.
+- Write short imperative commit messages (for example, `fix: handle empty groups in anova summary`).

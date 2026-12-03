@@ -75,8 +75,8 @@ with col_right, st.container(border=True):
 
 with col_left, st.container(border=True):
     section_card_header("Report Configuration", f"Metadata and analytical sections for {selected_file}")
-    default_title = str((applied_template or {}).get("title") or "Caliper Audit Report")
-    default_author = str((applied_template or {}).get("author") or "Caliper Workbench")
+    default_title = str((applied_template or {}).get("title") or "Caliper Data Report")
+    default_author = str((applied_template or {}).get("author") or "Caliper")
     default_charts = parse_bool((applied_template or {}).get("include_charts"), default=True)
 
     rep_title = st.text_input("Report title", value=default_title)

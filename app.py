@@ -36,7 +36,7 @@ def _get_version() -> str:
 app_version = _get_version()
 
 st.set_page_config(
-    page_title="Caliper | Tabular ML Workbench",
+    page_title="Caliper",
     page_icon=":material/analytics:",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -140,13 +140,13 @@ def render_home() -> None:
             f"""
             <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin-bottom: 0.25rem;">
               <h1 style="margin: 0; font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em;">
-                Caliper <span style="color: var(--ci-accent); font-weight: 600;">Tabular ML Workbench</span>
+                Caliper <span style="color: var(--ci-accent); font-weight: 600;">Tabular ML</span>
               </h1>
               <span class="ci-pill ci-pill-info" style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace;">v{app_version}</span>
             </div>
             <p style="margin: 0.2rem 0 0 0; color: var(--ci-text-2); font-size: 0.92rem; line-height: 1.5; max-width: 72ch;">
-              Auditable local-first tabular ML workbench combining bounded ingestion, fold-isolated scikit-learn pipelines,
-              statistical drift monitoring, and HMAC-verified model persistence.
+              Local tabular ML app with bounded ingestion, fold-isolated scikit-learn pipelines,
+              statistical drift checks, and HMAC-verified model artifacts.
             </p>
             """,
             unsafe_allow_html=True,
@@ -185,20 +185,20 @@ def render_home() -> None:
 
         st.markdown(
             """
-            - `saas_customers_q1.csv` — 605 rows, binary churn target, missing values and duplicates
-            - `saas_customers_q2_drifted.csv` — 600 rows with shifted spend, tickets, and plan tier mix
-            - `housing_market_prices.csv` — 500 rows for continuous price regression
+            - `saas_customers_q1.csv`: 605 rows, binary churn target, missing values and duplicates
+            - `saas_customers_q2_drifted.csv`: 600 rows with shifted spend, tickets, and plan tier mix
+            - `housing_market_prices.csv`: 500 rows for continuous price regression
             """
         )
 
-        st.markdown('<div class="ci-side-label" style="margin-top: 0.5rem;">Workbench Entry</div>', unsafe_allow_html=True)
+        st.markdown('<div class="ci-side-label" style="margin-top: 0.5rem;">Quick Links</div>', unsafe_allow_html=True)
         nav_c1, nav_c2 = st.columns(2)
         with nav_c1:
-            st.page_link("pages/upload.py", label="Data Hub & Ingest", icon=":material/folder_open:")
-            st.page_link("pages/compare.py", label="Dataset Drift & Compare", icon=":material/compare_arrows:")
+            st.page_link("pages/upload.py", label="Data Upload", icon=":material/folder_open:")
+            st.page_link("pages/compare.py", label="Dataset Comparison", icon=":material/compare_arrows:")
         with nav_c2:
-            st.page_link("pages/ml.py", label="Model Studio & Training", icon=":material/precision_manufacturing:")
-            st.page_link("pages/predict.py", label="Batch Scoring & Simulation", icon=":material/batch_prediction:")
+            st.page_link("pages/ml.py", label="Model Training", icon=":material/precision_manufacturing:")
+            st.page_link("pages/predict.py", label="Batch Prediction", icon=":material/batch_prediction:")
 
     with right, st.container(border=True):
         section_card_header(
@@ -223,37 +223,37 @@ def render_home() -> None:
                 ds_rows.append({"Dataset": fname, "Size": f"{size_kb:.1f} KB"})
             st.dataframe(pd.DataFrame(ds_rows), width="stretch", hide_index=True)
         else:
-            st.info("No tabular datasets in `Datasets/`. Load sample datasets on the left or open **Data Hub & Ingest**.")
+            st.info("No tabular datasets in `Datasets/`. Load sample datasets on the left or open **Data Upload**.")
 
         if saved_models:
             mdl_rows = [{"Artifact": name, "HMAC Status": status} for name, status in saved_models[:6]]
             st.dataframe(pd.DataFrame(mdl_rows), width="stretch", hide_index=True)
         else:
-            st.caption("No saved model artifacts in `Models/`. Train a model in **Model Studio & Training** to export one.")
+            st.caption("No saved model artifacts in `Models/`. Train a model in **Model Training** to export one.")
 
 
 pg = st.navigation(
     {
         "Overview": [
-            st.Page(render_home, title="Workspace Home", icon=":material/home:", default=True),
-            st.Page("pages/dashboard.py", title="Data Health & Profiler", icon=":material/speed:"),
+            st.Page(render_home, title="Home", icon=":material/home:", default=True),
+            st.Page("pages/dashboard.py", title="Data Overview", icon=":material/speed:"),
         ],
         "Data Management": [
-            st.Page("pages/upload.py", title="Data Hub & Ingest", icon=":material/folder_open:"),
-            st.Page("pages/cleaning.py", title="Data Cleaning & Imputation", icon=":material/healing:"),
-            st.Page("pages/feature_engineering.py", title="Feature Engineering Studio", icon=":material/tune:"),
+            st.Page("pages/upload.py", title="Data Upload", icon=":material/folder_open:"),
+            st.Page("pages/cleaning.py", title="Data Cleaning", icon=":material/healing:"),
+            st.Page("pages/feature_engineering.py", title="Feature Engineering", icon=":material/tune:"),
         ],
         "Exploratory Analysis": [
             st.Page("pages/eda.py", title="Statistical Diagnostics", icon=":material/analytics:"),
-            st.Page("pages/visualization.py", title="Interactive Visual Analytics", icon=":material/bar_chart:"),
-            st.Page("pages/compare.py", title="Dataset Drift & Compare", icon=":material/compare_arrows:"),
+            st.Page("pages/visualization.py", title="Visualizations", icon=":material/bar_chart:"),
+            st.Page("pages/compare.py", title="Dataset Comparison", icon=":material/compare_arrows:"),
         ],
         "Machine Learning": [
-            st.Page("pages/ml.py", title="Model Studio & Training", icon=":material/precision_manufacturing:"),
-            st.Page("pages/predict.py", title="Batch Scoring & Simulation", icon=":material/batch_prediction:"),
+            st.Page("pages/ml.py", title="Model Training", icon=":material/precision_manufacturing:"),
+            st.Page("pages/predict.py", title="Batch Prediction", icon=":material/batch_prediction:"),
         ],
         "Audit & Reports": [
-            st.Page("pages/report.py", title="Audit Report", icon=":material/description:"),
+            st.Page("pages/report.py", title="PDF Report", icon=":material/description:"),
         ],
     },
     expanded=True,

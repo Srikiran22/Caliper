@@ -192,7 +192,7 @@ with tab_files:
             "Upload CSV, TSV, Parquet, Excel, JSON, XML, or HTML files here, or use the SQLite Database Ingest tab."
         )
         for fname, needed in pending:
-            with st.expander(f"Preview extracted raw text — {fname}"):
+            with st.expander(f"Extracted raw text: {fname}"):
                 preview_text = needed.raw_text[:1500]
                 st.text(preview_text + ("..." if len(needed.raw_text) > 1500 else ""))
 

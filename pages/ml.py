@@ -33,7 +33,7 @@ from utils.ui_ml_helpers import (
 logger = get_logger("ML_Page")
 
 page_header(
-    "Model Studio & Training",
+    "Model Training",
     "Leak-free scikit-learn pipelines with fold-isolated preprocessing, OOF threshold tuning, and HMAC-signed export.",
     badge="LEAK-FREE PIPELINE",
 )

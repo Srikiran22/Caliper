@@ -124,7 +124,7 @@ def trust_pill(label: str, state: str = "neutral") -> str:
 
 
 def page_header(title: str, subtitle: str, badge: str | None = None):
-    """Render a clean Operate-mode page header row with optional surface tag."""
+    """Render an Operate-mode page header row with an optional badge."""
     badge_html = (
         f'<span class="ci-pill ci-pill-info" style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; '
         f'letter-spacing: 0.05em;">{html.escape(badge)}</span>'

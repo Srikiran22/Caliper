@@ -15,7 +15,7 @@ from utils.pdf import _resolve_pdf_fonts, generate_pdf_report
 from utils.privacy import detect_sensitive_columns
 
 
-class UIRemediationRegressionTests(unittest.TestCase):
+class IngestionValidationTests(unittest.TestCase):
     """Regression tests covering edge-case UI, ingestion, and inference workflows."""
 
     def test_csv_pre_parse_column_limit_enforced_on_header(self):
@@ -117,13 +117,11 @@ class UIRemediationRegressionTests(unittest.TestCase):
 # Additional domain tests
 # ======================================================================
 
-"""Comprehensive test suite for audit remediation (H-1 through H-5 and M-1 through M-9).
+"""Regression tests for upload flows, ingestion bounds, and data integrity.
 
-Includes:
-- Streamlit AppTest lifecycle workflows (Upload deduplication)
-- Resource amplification guards (Parquet decompression bombs, aggregate upload limits)
-- Data integrity & parsing regression tests (JSON structures, CSV injection)
-- Visualization, ML feature importance, PDF boolean handling, privacy screening, and manifest robustness.
+Includes Streamlit AppTest upload deduplication, Parquet row limits,
+JSON parsing, CSV injection checks, visualization safety, ML feature
+importance mapping, PDF boolean handling, privacy checks, and manifest recovery.
 """
 
 import logging
@@ -150,7 +148,7 @@ from utils.privacy import (
 
 
 class StreamlitUploadWorkflowTests(unittest.TestCase):
-    """Workflow and AppTest tests for pages/upload.py (H-1, H-5)."""
+    """Workflow and AppTest tests for pages/upload.py."""
 
     def setUp(self):
         self.temp_dir = tempfile.mkdtemp()
@@ -164,7 +162,7 @@ class StreamlitUploadWorkflowTests(unittest.TestCase):
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def test_upload_rerun_deduplication(self):
-        """H-1: Uploading a file and triggering a rerun does NOT write duplicate files to disk."""
+        """Uploading a file and triggering a rerun does not write duplicate files to disk."""
         upload_script = str(Path(__file__).resolve().parent.parent / "pages" / "upload.py")
         at = AppTest.from_file(upload_script, default_timeout=15)
         at.run()
@@ -199,7 +197,7 @@ class StreamlitUploadWorkflowTests(unittest.TestCase):
         self.assertIn("data_1.csv", written_files_run3)
 
     def test_upload_aggregate_file_count_limit(self):
-        """H-5: Exceeding MAX_UPLOAD_FILES triggers error and rejects upload."""
+        """Exceeding MAX_UPLOAD_FILES triggers an error and rejects the upload."""
         from pages.upload import MAX_UPLOAD_FILES
 
         upload_script = str(Path(__file__).resolve().parent.parent / "pages" / "upload.py")
@@ -221,7 +219,7 @@ class StreamlitUploadWorkflowTests(unittest.TestCase):
         self.assertEqual(len(list(Path(self.temp_dir).glob("*.csv"))), 0)
 
     def test_upload_aggregate_byte_limit(self):
-        """H-5: Exceeding MAX_AGGREGATE_UPLOAD_BYTES triggers error."""
+        """Exceeding MAX_AGGREGATE_UPLOAD_BYTES triggers an error."""
         with patch("utils.paths.MAX_AGGREGATE_UPLOAD_BYTES", 5):
             upload_script = str(Path(__file__).resolve().parent.parent / "pages" / "upload.py")
             at = AppTest.from_file(upload_script, default_timeout=15)
@@ -239,7 +237,7 @@ class StreamlitUploadWorkflowTests(unittest.TestCase):
 
 
 class PDFGenerationRobustnessTests(unittest.TestCase):
-    """H-3: Boolean columns must not crash PDF report generation."""
+    """Boolean columns must not crash PDF report generation."""
 
     def test_pdf_report_with_boolean_column(self):
         df = pd.DataFrame({
@@ -263,7 +261,7 @@ class PDFGenerationRobustnessTests(unittest.TestCase):
 
 
 class ParquetIngestionSafetyTests(unittest.TestCase):
-    """H-4: Parquet decompression bomb and excessive row count rejection."""
+    """Parquet decompression bomb and excessive row count rejection."""
 
     def test_parquet_excessive_row_count_rejected_before_decompression(self):
         """A small compressed Parquet file (> 1,000,000 rows) is rejected in milliseconds."""
@@ -293,7 +291,7 @@ class ParquetIngestionSafetyTests(unittest.TestCase):
 
 
 class JSONStructureHandlingTests(unittest.TestCase):
-    """M-2: Robust JSON tabular parsing across columnar, object, and list structures."""
+    """JSON tabular parsing across columnar, object, and list structures."""
 
     def test_case_a_columnar_json(self):
         """Case A: Columnar JSON format -> DataFrame with 2 rows."""
@@ -328,7 +326,7 @@ class JSONStructureHandlingTests(unittest.TestCase):
 
 
 class CSVHeaderInjectionSanitizationTests(unittest.TestCase):
-    """M-3: Sanitization against CSV formula injection on column headers."""
+    """Sanitization against CSV formula injection on column headers."""
 
     def test_formula_headers_prepended_with_single_quote(self):
         df = pd.DataFrame({
@@ -348,7 +346,7 @@ class CSVHeaderInjectionSanitizationTests(unittest.TestCase):
 
 
 class PrivacyScreeningTests(unittest.TestCase):
-    """M-4: Privacy screening heuristics and detection coverage."""
+    """Privacy screening heuristics and detection coverage."""
 
     def test_column_name_hints_detected(self):
         df = pd.DataFrame({
@@ -389,7 +387,7 @@ class PrivacyScreeningTests(unittest.TestCase):
 
 
 class VisualizationRobustnessTests(unittest.TestCase):
-    """M-5: Visualization safety on edge cases."""
+    """Visualization safety on edge cases."""
 
     def test_bar_count_plot_same_x_and_y(self):
         """create_bar_count_plot succeeds when x_col == y_col."""
@@ -408,7 +406,7 @@ class VisualizationRobustnessTests(unittest.TestCase):
 
 
 class MLFeatureImportanceAlignmentTests(unittest.TestCase):
-    """M-6: Feature importance mapping to preprocessed feature names."""
+    """Feature importance mapping to preprocessed feature names."""
 
     def test_feature_importance_aligned_with_preprocessing(self):
         df = pd.DataFrame({
@@ -434,7 +432,7 @@ class MLFeatureImportanceAlignmentTests(unittest.TestCase):
 
 
 class ConversionManifestRobustnessTests(unittest.TestCase):
-    """M-7: Corrupted manifest recovery and atomic manifest writes."""
+    """Corrupted manifest recovery and atomic manifest writes."""
 
     def setUp(self):
         self.temp_dir = tempfile.mkdtemp()
@@ -463,7 +461,7 @@ class ConversionManifestRobustnessTests(unittest.TestCase):
 
 
 class DatasetRowCountConsistencyTests(unittest.TestCase):
-    """M-8: Report row count consistency ignoring trailing/blank records."""
+    """Row count consistency ignoring trailing blank records."""
 
     def setUp(self):
         self.temp_dir = tempfile.mkdtemp()
@@ -490,7 +488,7 @@ class DatasetRowCountConsistencyTests(unittest.TestCase):
 
 
 class LoggingLevelValidationTests(unittest.TestCase):
-    """M-9: Logger level validation falls back safely on invalid values."""
+    """Logger level validation falls back safely on invalid values."""
 
     def test_invalid_logging_string_falls_back_to_warning(self):
         import utils.logsys as logsys
@@ -507,8 +505,8 @@ class LoggingLevelValidationTests(unittest.TestCase):
             self.assertEqual(logger.getEffectiveLevel(), logging.DEBUG)
 
 
-class UploadPageStudioAppTests(unittest.TestCase):
-    """AppTest regression tests for Data Hub & Ingest page tabs and catalog."""
+class UploadPageAppTests(unittest.TestCase):
+    """AppTest regression tests for pages/upload.py tabs and catalog."""
 
     def test_upload_page_renders_tabs_and_runs_cleanly(self):
         from streamlit.testing.v1 import AppTest

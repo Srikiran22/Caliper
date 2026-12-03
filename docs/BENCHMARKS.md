@@ -1,42 +1,42 @@
-# Caliper Benchmarks
+# Caliper benchmarks
 
-Measured empirical performance and statistical drift sensitivity of Caliper's modules on synthetic benchmark payloads from `scripts/benchmark.py` (distinct from the UI demo datasets such as `saas_customers_q1.csv`).
+Measured runtime and statistical drift sensitivity of Caliper modules on synthetic benchmark inputs from `scripts/benchmark.py` (separate from UI sample datasets such as `saas_customers_q1.csv`).
 
 ## Environment
 
-- **OS:** Windows 11 (10.0.26300)
-- **Architecture:** AMD64 (12 logical CPUs)
-- **Processor:** Intel64 Family 6 Model 154 Stepping 3, GenuineIntel
-- **Python:** 3.15.2
-- **Key Libraries:** `pandas==3.1.1`, `numpy==2.5.4`, `scikit-learn==1.9.1`, `scipy==1.18.1`, `pyarrow==26.0.1`, `joblib==1.6.0`, `streamlit==1.67.0`
+- OS: Windows 11 (10.0.26300)
+- Architecture: AMD64 (12 logical CPUs)
+- Processor: Intel64 Family 6 Model 154 Stepping 3, GenuineIntel
+- Python: 3.15.2
+- Key libraries: `pandas==3.1.1`, `numpy==2.5.4`, `scikit-learn==1.9.1`, `scipy==1.18.1`, `pyarrow==26.0.1`, `joblib==1.6.0`, `streamlit==1.67.0`
 
 ## Reproduction
 
 ```bash
 python scripts/benchmark.py --suite all --json-out benchmark_results.json
-# Verify generated demo pair with Caliper's KS+FDR and TVD drift audit:
+# Verify generated demo pair with KS+FDR and TVD drift checks:
 python scripts/generate_demo_data.py --verify-drift
 ```
 
-## 1. Ingestion & Memory Ceiling (ADR-005)
+## 1. Ingestion and memory limits (ADR-005)
 
-Measured via `utils.paths.read_tabular` on 8-column mixed numeric/categorical CSV payloads (`chunk_size = 25_000` in `utils/parsing/bounds.py`). Timing runs report the median of 3 passes without `tracemalloc` overhead; peak traced memory reports the maximum across 3 separate `tracemalloc` passes.
+Measured with `utils.paths.read_tabular` on 8-column mixed numeric and categorical CSV inputs (`chunk_size = 25_000` in `utils/parsing/bounds.py`). Timing runs report the median of 3 passes without `tracemalloc`; peak traced memory reports the maximum across 3 separate `tracemalloc` passes.
 
-| Rows | Columns | CSV Size (MB) | Median Parse Time (s) | Throughput (rows/s) | Peak `tracemalloc` (MB) | DataFrame Deep RAM (MB) |
+| Rows | Columns | CSV size (MB) | Median parse time (s) | Throughput (rows/s) | Peak `tracemalloc` (MB) | DataFrame deep RAM (MB) |
 |---:|---:|---:|---:|---:|---:|---:|
 | 10,000 | 8 | 0.40 | 0.0103 | 967,539 | 0.95 | 0.68 |
 | 100,000 | 8 | 4.09 | 0.0567 | 1,765,082 | 9.36 | 6.83 |
 | 500,000 | 8 | 20.89 | 0.2411 | 2,073,563 | 46.20 | 34.13 |
 
-- **Fail-fast boundary checks:** oversized upload (>200 MB) rejected in `0.024 ms` (`True`); wide schema (>200 cols) rejected in `7.492 ms` (`True`).
+Fail-fast validation checks rejected an oversized upload (>200 MB) in `0.024 ms` (`True`) and a wide schema (>200 cols) in `7.492 ms` (`True`).
 
-## 2. Training & OOF Threshold Tuning Latency
+## 2. Training and OOF threshold sweep latency
 
-Measured via `utils.ml.train_and_evaluate_model` (80/20 split, fold-isolated `ColumnTransformer`, `Dummy` baseline, 5-fold CV, and 5-fold `cross_val_predict` OOF sweep across 19 thresholds `0.05..0.95` via `evaluate_threshold_metrics`, selecting the cutoff that maximizes positive-class F1).
+Measured with `utils.ml.train_and_evaluate_model` (80/20 split, fold-isolated `ColumnTransformer`, `Dummy` baseline, 5-fold CV, and 5-fold `cross_val_predict` OOF sweep across 19 thresholds `0.05` to `0.95` using `evaluate_threshold_metrics` to pick the cutoff maximizing positive-class F1).
 
 ### Classification
 
-| Model | Rows | Train + 5-Fold CV + OOF (s) | Threshold Sweep (ms) | CV Macro-F1 | Holdout Macro-F1 | Optimal OOF Cutoff |
+| Model | Rows | Train + 5-fold CV + OOF (s) | Threshold sweep (ms) | CV Macro-F1 | Holdout Macro-F1 | Optimal OOF cutoff |
 |---|---:|---:|---:|---:|---:|---:|
 | Logistic Regression | 5,000 | 0.4219 | 282.16 | 0.5912 | 0.6181 | 0.60 |
 | Decision Tree | 5,000 | 0.4883 | 276.02 | 0.5585 | 0.5529 | 0.05 |
@@ -45,28 +45,28 @@ Measured via `utils.ml.train_and_evaluate_model` (80/20 split, fold-isolated `Co
 
 ### Regression
 
-| Model | Rows | Train + 5-Fold CV (s) | CV R² | Holdout R² | Holdout RMSE |
+| Model | Rows | Train + 5-fold CV (s) | CV R² | Holdout R² | Holdout RMSE |
 |---|---:|---:|---:|---:|---:|
 | Linear Regression | 5,000 | 0.1405 | 0.9272 | 0.9282 | 28,555.71 |
 | Ridge Regression | 5,000 | 0.1173 | 0.9272 | 0.9282 | 28,555.70 |
 | Random Forest | 5,000 | 3.2317 | 0.9048 | 0.9120 | 31,616.14 |
 | Gradient Boosting | 5,000 | 1.4565 | 0.9205 | 0.9234 | 29,502.72 |
 
-## 3. Drift Sensitivity (KS + BH-FDR + TVD)
+## 3. Drift sensitivity (KS, BH-FDR, and TVD)
 
-Measured via `utils.compare_logic.column_drift_rows` across `30` Monte Carlo trials (`2,000` rows per split, 5 numeric + 3 categorical columns; median audit time `16.15 ms`). Per-column FPR measures false discoveries across individual columns (target `q < 0.05` under BH-FDR), whereas trial-level false alarm rate counts trials where at least one of the 8 columns is flagged.
+Measured with `utils.compare_logic.column_drift_rows` over `30` Monte Carlo trials (`2,000` rows per split, 5 numeric + 3 categorical columns; median audit time `16.15 ms`). Per-column FPR measures false positives across individual columns (`q < 0.05` under BH-FDR), whereas trial-level false alarm rate counts trials where at least one of the 8 columns triggers a flag.
 
-### Unshifted Baseline (False-Positive Rate)
+### Unshifted baseline false-positive rate
 
-| Metric | Measured Rate |
+| Metric | Measured rate |
 |---|---:|
 | Numeric KS + BH-FDR (q < 0.05) per-column FPR | 0.0333 |
 | Categorical TVD (>= 0.20) per-column FPR | 0.0000 |
 | Trial-level false alarm rate (any of 8 columns flagged) | 0.1667 |
 
-### Numeric Mean Shift Power (2 shifted + 3 unshifted numeric columns)
+### Numeric mean shift power (2 shifted + 3 unshifted numeric columns)
 
-| Shift Magnitude (sigma) | Mean KS Stat | Detection Power (TPR) | Unshifted Bystander FPR |
+| Shift magnitude (sigma) | Mean KS stat | Detection power (TPR) | Unshifted bystander FPR |
 |---:|---:|---:|---:|
 | 0.05 | 0.0348 | 0.0833 | 0.0111 |
 | 0.10 | 0.0566 | 0.7167 | 0.0333 |
@@ -74,16 +74,16 @@ Measured via `utils.compare_logic.column_drift_rows` across `30` Monte Carlo tri
 | 0.35 | 0.1459 | 1.0000 | 0.0111 |
 | 0.50 | 0.2084 | 1.0000 | 0.0667 |
 
-### Numeric Variance Shift Power (zero mean shift)
+### Numeric variance shift power (zero mean shift)
 
-| Std Multiplier | Mean KS Stat | Detection Power (TPR) |
+| Std multiplier | Mean KS stat | Detection power (TPR) |
 |---:|---:|---:|
 | 1.50x | 0.1108 | 1.0000 |
 | 2.00x | 0.1719 | 1.0000 |
 
-### Categorical Shift Power (`TVD >= 0.20`)
+### Categorical shift power (`TVD >= 0.20`)
 
-| True TVD | Mean Observed TVD | Detection Power (TPR) |
+| True TVD | Mean observed TVD | Detection power (TPR) |
 |---:|---:|---:|
 | 0.05 | 0.0540 | 0.0000 |
 | 0.15 | 0.1536 | 0.0000 |

@@ -297,7 +297,7 @@ class TestAuditRegressions(unittest.TestCase):
     @patch("utils.ml.list_saved_models")
     @patch("utils.ml.load_trained_model")
     def test_predict_apptest_different_fingerprint_same_filename_renders_version_note(self, mock_load, mock_list):
-        """Phase 2: Same filename with different content does not incorrectly imply identical training data."""
+        """Same filename with different content does not imply identical training data."""
         from streamlit.testing.v1 import AppTest
 
         mock_list.return_value = [("test_model.joblib", "Trusted")]
@@ -331,7 +331,7 @@ class TestAuditRegressions(unittest.TestCase):
         )
 
     def test_model_fingerprint_incorporates_hmac_signature(self):
-        """Phase 2: Model cache fingerprint binds to HMAC-SHA256 signature when present."""
+        """Model cache fingerprint binds to HMAC-SHA256 signature when present."""
         import tempfile
 
         import pages.predict as predict_mod
