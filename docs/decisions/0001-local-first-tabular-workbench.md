@@ -1,4 +1,4 @@
-# ADR-001: Local-First Tabular Workbench Over Cloud GenAI Assistant
+# ADR-001: Local tabular workflow over cloud GenAI assistant
 
 ## Status
 Accepted
@@ -7,32 +7,28 @@ Accepted
 2026-11-16
 
 ## Context
-Earlier versions included `google-genai` integration, LLM-driven unstructured-to-CSV conversion, and an in-process AST execution sandbox (`utils/gemini.py`, `utils/ai_sandbox.py`, `pages/aichat.py`, `pages/aiconverter.py`), adding API key requirements, network failure modes, nondeterministic outputs, and code-execution risk inside Streamlit.
+Earlier versions included `google-genai` integration, LLM-based unstructured-to-CSV conversion, and an in-process AST execution sandbox (`utils/gemini.py`, `utils/ai_sandbox.py`, `pages/aichat.py`, `pages/aiconverter.py`). Those dependencies required API keys, introduced network failures and nondeterministic output, and exposed code-execution risks inside Streamlit.
 
-The product focus is deterministic local tabular analysis: multi-format ingestion, hygiene checks, statistical diagnostics, drift auditing, scikit-learn modeling, and portable batch inference.
+Caliper focuses on deterministic local tabular analysis: multi-format ingestion, hygiene checks, statistical diagnostics, drift checks, scikit-learn training, and batch inference.
 
 ## Decision
-Remove all external LLM API dependencies (`google-genai`), `pypdf` runtime conversion workflows, and the AST execution sandbox (`dd76917`). Standardize the application as **Caliper** (`pyproject.toml`, `app.py`, `pages/`, `utils/`), an offline-capable local tabular workbench built on Python, Streamlit, pandas, SciPy, scikit-learn, Plotly, and ReportLab.
+Remove all external LLM API dependencies (`google-genai`), `pypdf` conversion flows, and the AST execution sandbox (`dd76917`). Standardize the application as Caliper (`pyproject.toml`, `app.py`, `pages/`, `utils/`), an offline local app built on Python, Streamlit, pandas, SciPy, scikit-learn, Plotly, and ReportLab.
 
-Compatibility shims (`AIConversionRequired` in `utils/limits.py`, `.conversions.json` provenance helpers in `utils/paths/conversions.py`, and the optional `include_ai_insights` argument in `utils/pdf/builder.py`) remain where utilities and tests rely on them; live UI pages operate exclusively on structured local data.
+Compatibility shims (`AIConversionRequired` in `utils/limits.py`, `.conversions.json` helpers in `utils/paths/conversions.py`, and the optional `include_ai_insights` parameter in `utils/pdf/builder.py`) stay in place where existing helpers and tests rely on them. All live UI pages operate strictly on structured local files.
 
-## Alternatives Considered
+## Alternatives considered
 
-### Keep Gemini API Chat and AST Code Sandbox
-- Pros: Conversational exploration and unstructured PDF/text parsing via external LLMs.
-- Cons: Breaks offline execution, requires API credentials, sends local data to external endpoints, and exposes `exec()` sandboxing risks.
-- Rejected: Conflicts with local-first privacy and determinism.
+### Keep Gemini API chat and AST code sandbox
+Conversational exploration and unstructured PDF/text conversion would remain possible, but external LLM calls break offline use, require credentials, send local files off the workstation, and leave `exec()` sandbox risks. Rejected because local privacy and determinism take priority.
 
-### Separate React Frontend + FastAPI Backend
-- Pros: Decoupled frontend/backend deployment and async job queues.
-- Cons: High boilerplate overhead for a single-user workstation tool; duplicates state and charting that Streamlit + Plotly handle directly.
-- Rejected: Disproportionate to a single-user local workbench.
+### Separate React frontend and FastAPI backend
+Splitting the UI and backend would support async job queues and independent scaling, at the cost of extra build setup and duplicate state/chart code for a single-user tool where Streamlit and Plotly already suffice. Rejected as excessive for this scope.
 
 ## Consequences
-- Every workflow in `app.py` and `pages/*.py` runs locally with zero internet access or API keys.
-- Non-tabular text and PDF uploads surface a raw text preview via `AIConversionRequired` instead of converting automatically.
-- `generate_pdf_report` retains `include_ai_insights: str | None = None` for API compatibility while `pages/report.py` passes `None`.
+- Every workflow in `app.py` and `pages/*.py` runs locally with no internet access or API keys.
+- Non-tabular text and PDF uploads show a raw text preview through `AIConversionRequired` instead of converting automatically.
+- `generate_pdf_report` keeps `include_ai_insights: str | None = None` for signature compatibility while `pages/report.py` passes `None`.
 
 ## Verification
-- **Implementing modules:** [app.py](../../app.py), [utils/limits.py](../../utils/limits.py), [requirements.txt](../../requirements.txt)
-- **Enforcing tests:** [tests/test_offline_integrity.py](../../tests/test_offline_integrity.py) (verifies `google-genai`, `pypdf`, and legacy AI modules stay absent), [tests/test_page_smoke.py](../../tests/test_page_smoke.py), [tests/test_package_structure.py](../../tests/test_package_structure.py)
+- Modules: [app.py](../../app.py), [utils/limits.py](../../utils/limits.py), [requirements.txt](../../requirements.txt)
+- Tests: [tests/test_offline_integrity.py](../../tests/test_offline_integrity.py), [tests/test_page_smoke.py](../../tests/test_page_smoke.py), [tests/test_package_structure.py](../../tests/test_package_structure.py)

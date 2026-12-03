@@ -9,10 +9,10 @@ class TestRepositoryDocumentation(unittest.TestCase):
         with open("README.md", encoding="utf-8") as f:
             content = f.read()
         self.assertIn("Caliper", content)
-        self.assertIn("System Architecture", content)
-        self.assertIn("Security & Methodology Controls", content)
-        self.assertIn("Quickstart", content)
-        self.assertIn("Docker Quickstart", content)
+        self.assertIn("## System architecture", content)
+        self.assertIn("## Security and methodology controls", content)
+        self.assertIn("## Quickstart", content)
+        self.assertIn("### Docker quickstart", content)
         self.assertIn("docs/ARCHITECTURE.md", content)
         self.assertIn("docs/METHODOLOGY.md", content)
         self.assertIn("docs/API.md", content)
@@ -31,11 +31,11 @@ class TestRepositoryDocumentation(unittest.TestCase):
         self.assertTrue(os.path.exists("docs/METHODOLOGY.md"), "docs/METHODOLOGY.md should exist")
         with open("docs/METHODOLOGY.md", encoding="utf-8") as f:
             content = f.read()
-        self.assertIn("Statistical & Machine Learning Methodology", content)
+        self.assertIn("Statistical and machine learning methodology", content)
         self.assertIn("Kolmogorov-Smirnov", content)
         self.assertIn("Benjamini-Hochberg", content)
         self.assertIn("Variance Inflation Factor", content)
-        self.assertIn("Decision Threshold Optimization", content)
+        self.assertIn("Decision threshold optimization", content)
 
     def test_architecture_decision_records_present(self):
         decisions_dir = Path("docs/decisions")

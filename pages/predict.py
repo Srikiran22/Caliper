@@ -63,7 +63,7 @@ with st.container(border=True):
     bundle = None
     models_with_status = list_saved_models(include_trust_status=True)
     if not models_with_status:
-        st.info("No saved models found in `Models/`. Train and save a model on the **Model Studio & Training** page first.")
+        st.info("No saved models found in `Models/`. Train and save a model on the **Model Training** page first.")
         st.stop()
     else:
         display_map = {f"{name} [{status}]": (name, status) for name, status in models_with_status}
@@ -177,7 +177,7 @@ if bundle is not None:
             st.warning(
                 "**Training-data overlap detected.** The selected scoring dataset matches the data "
                 "associated with this model's training run. These batch predictions are not an independent "
-                "evaluation of performance on unseen data. Consult **Model Studio & Training** for the model's holdout evaluation results."
+                "evaluation of performance on unseen data. Consult **Model Training** for the model's holdout evaluation results."
             )
         elif is_name_overlap and not train_ds_fp:
             st.warning(
@@ -205,7 +205,7 @@ if bundle is not None:
             )
             st.caption(
                 "Batch prediction applies the selected model to the chosen records. "
-                "Model evaluation metrics are calculated separately in Model Studio & Training."
+                "Model evaluation metrics are calculated separately in Model Training."
             )
 
             threshold_override = None

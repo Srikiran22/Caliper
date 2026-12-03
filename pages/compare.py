@@ -45,7 +45,7 @@ with st.container(border=True):
 render_sidebar()
 
 if name_a == name_b:
-    st.warning("Selected the same dataset twice — pick two different files.")
+    st.warning("Selected the same dataset twice. Pick two different files.")
     st.stop()
 
 try:
@@ -83,13 +83,13 @@ with st.container(border=True):
     with m1:
         row_diff = total_b - total_a
         st.metric(
-            "Total Rows — A",
+            "Dataset A rows",
             f"{total_a:,}",
             delta=f"{row_diff:+,} vs B" if row_diff else None,
             delta_color="normal" if row_diff else "off",
         )
     with m2:
-        st.metric("Total Rows — B", f"{total_b:,}")
+        st.metric("Dataset B rows", f"{total_b:,}")
     with m3:
         st.metric("Columns Matched", f"{len(common)}/{max(df_a.shape[1], df_b.shape[1])}")
     with m4:
@@ -101,7 +101,7 @@ with st.container(border=True):
         )
 
 if not common:
-    st.info("The two datasets share no columns — nothing to compare at column level.")
+    st.info("The two datasets share no columns.")
     st.stop()
 
 tab_drift, tab_schema, tab_dups = st.tabs(["Drift & Changes", "Columns & Missing Data", "Duplicate Check"])
@@ -137,7 +137,7 @@ with tab_drift:
             if flags == "OK":
                 return "No significant change"
             mean_shift = row.get("Mean Shift %")
-            if mean_shift is not None and mean_shift != "—" and not str(mean_shift).startswith("N/A"):
+            if mean_shift is not None and mean_shift != "-" and not str(mean_shift).startswith("N/A"):
                 try:
                     val = float(mean_shift)
                     if not math.isnan(val):
@@ -145,7 +145,7 @@ with tab_drift:
                 except (ValueError, TypeError):
                     pass
             tvd = row.get("Categorical TVD")
-            if tvd is not None and tvd != "—":
+            if tvd is not None and tvd != "-":
                 try:
                     tvd_val = float(tvd)
                     if not math.isnan(tvd_val) and tvd_val >= 0.20:
@@ -168,7 +168,7 @@ with tab_drift:
         for col in display_df.columns:
             if col not in ("Status", "Drift Summary", "Column"):
                 display_df[col] = display_df[col].apply(
-                    lambda v: "—" if (v is None or pd.isna(v) or str(v).strip() in {"None", "nan", "NaN"})
+                    lambda v: "-" if (v is None or pd.isna(v) or str(v).strip() in {"None", "nan", "NaN"})
                     else (f"{v:.3f}" if isinstance(v, float) else str(v))
                 )
 
@@ -232,10 +232,10 @@ with tab_dups, st.container(border=True):
     with d1:
         sample_dup_a, is_a_sampled, _ = sample_for_analysis(df_a)
         dup_a = int(sample_dup_a.duplicated().sum())
-        lbl_a = f"Duplicate Rows — A (Sample of {len(sample_dup_a):,})" if is_a_sampled else "Duplicate Rows — A"
+        lbl_a = f"Dataset A duplicates (sample of {len(sample_dup_a):,})" if is_a_sampled else "Dataset A duplicates"
         st.metric(lbl_a, f"{dup_a:,}")
     with d2:
         sample_dup_b, is_b_sampled, _ = sample_for_analysis(df_b)
         dup_b = int(sample_dup_b.duplicated().sum())
-        lbl_b = f"Duplicate Rows — B (Sample of {len(sample_dup_b):,})" if is_b_sampled else "Duplicate Rows — B"
+        lbl_b = f"Dataset B duplicates (sample of {len(sample_dup_b):,})" if is_b_sampled else "Dataset B duplicates"
         st.metric(lbl_b, f"{dup_b:,}")

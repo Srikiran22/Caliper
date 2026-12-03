@@ -162,7 +162,7 @@ def extract_feature_importances(
 
 
 def extract_hyperparameters(pipe: Pipeline) -> dict[str, Any]:
-    """Return primitive hyperparameter values from the fitted estimator."""
+    """Return scalar hyperparameter values from the fitted estimator."""
     try:
         estimator = pipe.named_steps.get("classifier") or pipe.named_steps.get("regressor")
         if estimator is not None and hasattr(estimator, "get_params"):

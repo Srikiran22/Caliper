@@ -16,7 +16,7 @@ from utils.ml import detect_problem_type, is_likely_id_column
 from utils.theme import metric_card, page_header, section_card_header
 
 page_header(
-    "Feature Engineering Studio",
+    "Feature Engineering",
     "Scale numeric columns, encode categories, apply power transforms, and rank Mutual Information.",
     badge="DATA PREPARATION"
 )
