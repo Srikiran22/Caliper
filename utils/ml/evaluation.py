@@ -91,6 +91,62 @@ def _run_cv_metrics(
     return cv_results, cv, X_cv, y_cv, cv_sampled
 
 
+def _collect_expanding_oof_proba(
+    pipe: Pipeline,
+    X_cv: pd.DataFrame,
+    y_cv: pd.Series,
+    cv: TimeSeriesSplit,
+    classes: list[Any],
+) -> tuple[np.ndarray | None, pd.Series, str]:
+    """Collect out-of-fold probabilities strictly across future TimeSeriesSplit validation windows."""
+    val_indices: list[np.ndarray] = []
+    proba_chunks: list[np.ndarray] = []
+    skipped_folds = 0
+    expected_classes = set(classes)
+
+    for train_idx, val_idx in cv.split(X_cv):
+        y_fold_train = y_cv.iloc[train_idx]
+        if set(y_fold_train.unique()) != expected_classes:
+            skipped_folds += 1
+            continue
+        fold_pipe = clone(pipe)
+        fold_pipe.fit(X_cv.iloc[train_idx], y_fold_train)
+        if not hasattr(fold_pipe, "predict_proba"):
+            warning = (
+                "Out-of-fold probabilities are unavailable because the estimator "
+                "does not implement predict_proba."
+            )
+            logger.warning(warning)
+            return None, y_cv, warning
+        fold_proba = fold_pipe.predict_proba(X_cv.iloc[val_idx])
+        fold_classes = list(fold_pipe.classes_) if hasattr(fold_pipe, "classes_") else list(classes)
+        if fold_classes != classes:
+            col_order = [fold_classes.index(c) for c in classes]
+            fold_proba = fold_proba[:, col_order]
+        val_indices.append(val_idx)
+        proba_chunks.append(fold_proba)
+
+    if not proba_chunks:
+        warning = (
+            "Out-of-fold validation probabilities are unavailable for TimeSeriesSplit: "
+            f"all {skipped_folds} expanding-window fold(s) lacked all classes in the training prefix."
+        )
+        logger.warning(warning)
+        return None, y_cv, warning
+
+    concat_idx = np.concatenate(val_indices)
+    oof_proba = np.vstack(proba_chunks)
+    y_val_source = y_cv.iloc[concat_idx]
+    note = (
+        f"Expanding-window validation collected across {len(proba_chunks)} TimeSeriesSplit fold(s) "
+        f"({len(y_val_source)}/{len(X_cv)} training rows; initial prefix has no prior validation fold)"
+    )
+    if skipped_folds > 0:
+        note += f"; {skipped_folds} early fold(s) skipped due to missing class(es)."
+        logger.warning(note)
+    return oof_proba, y_val_source, note
+
+
 def evaluate_classification(
     pipe: Pipeline,
     preprocessor: Any,
@@ -170,36 +226,51 @@ def evaluate_classification(
     cv_acc_mean, cv_acc_std, cv_f1_mean, cv_f1_std = None, None, None, None
     cv_sampled = False
     oof_proba = None
+    oof_warning: str | None = None
     y_val_source = y_train
-    try:
-        cv_results, cv, X_cv, y_cv, cv_sampled = _run_cv_metrics(
-            pipe,
-            X_train,
-            y_train,
-            model_name=model_name,
-            random_state=random_state,
-            time_series_cv=time_series_cv,
-            cv_folds=cv_folds,
-            scoring={"accuracy": "accuracy", "f1_macro": "f1_macro"},
-            min_class_train=min_class_train,
-        )
-        if cv_results is not None:
+    cv = None
+    X_cv = X_train
+    y_cv = y_train
+
+    if cv_folds >= 2:
+        cv = _build_cv_splitter(cv_folds, time_series_cv, random_state, min_class_train)
+        X_cv, y_cv, cv_sampled = _sample_for_cv(X_train, y_train, model_name, random_state, time_series_cv)
+        try:
+            cv_results = cross_validate(
+                pipe,
+                X_cv,
+                y_cv,
+                cv=cv,
+                scoring={"accuracy": "accuracy", "f1_macro": "f1_macro"},
+            )
             cv_acc = cv_results["test_accuracy"]
             cv_f1 = cv_results["test_f1_macro"]
-            cv_acc_mean = round(float(np.mean(cv_acc)), 4)
-            cv_acc_std = round(float(np.std(cv_acc)), 4)
-            cv_f1_mean = round(float(np.mean(cv_f1)), 4)
-            cv_f1_std = round(float(np.std(cv_f1)), 4)
+            valid_acc = cv_acc[~np.isnan(cv_acc)]
+            valid_f1 = cv_f1[~np.isnan(cv_f1)]
+            if len(valid_acc) > 0 and len(valid_f1) > 0:
+                cv_acc_mean = round(float(np.mean(valid_acc)), 4)
+                cv_acc_std = round(float(np.std(valid_acc)), 4)
+                cv_f1_mean = round(float(np.mean(valid_f1)), 4)
+                cv_f1_std = round(float(np.std(valid_f1)), 4)
+        except Exception as cv_err:
+            logger.warning("Classification cross-validation failed: %s", cv_err)
 
-            if len(classes) == 2 and cv is not None:
+        if len(classes) == 2:
+            if isinstance(cv, TimeSeriesSplit):
+                oof_proba, y_val_source, oof_warning = _collect_expanding_oof_proba(
+                    pipe, X_cv, y_cv, cv, classes
+                )
+            else:
                 try:
                     oof_proba = cross_val_predict(pipe, X_cv, y_cv, cv=cv, method="predict_proba")
                     y_val_source = y_cv
                 except Exception as oof_err:
-                    logger.debug("Out-of-fold probability estimation failed: %s", oof_err)
-    except Exception as cv_err:
-        logger.warning("Classification cross-validation failed: %s", cv_err)
-        oof_proba = None
+                    oof_warning = f"Out-of-fold probability estimation failed: {oof_err}"
+                    logger.warning(oof_warning)
+                    oof_proba = None
+    elif len(classes) == 2:
+        oof_warning = "Out-of-fold validation probabilities are unavailable because fewer than 2 CV folds could be formed."
+        logger.warning(oof_warning)
 
     return {
         "problem_type": "Classification",
@@ -222,6 +293,7 @@ def evaluate_classification(
         "cv_f1_macro_mean": cv_f1_mean,
         "cv_f1_macro_std": cv_f1_std,
         "temporal_warning": temporal_warning,
+        "oof_warning": oof_warning,
         "baseline_accuracy": base_acc,
         "baseline_f1_macro": base_f1_macro,
         "confusion_matrix": cm,

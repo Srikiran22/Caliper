@@ -159,11 +159,16 @@ def render_classification_evaluation(results: dict[str, Any]) -> None:
             st.markdown("##### Decision Cutoff Threshold Tuning (OOF Validation)")
             if results.get("y_val_proba") is None or results.get("y_val") is None:
                 st.warning(
-                    "Out-of-fold validation probabilities are unavailable for this split strategy "
-                    "(e.g., `TimeSeriesSplit`). Cutoff tuning is disabled here to keep the holdout test set isolated; "
-                    "override `--threshold` during inference on unseen data if needed."
+                    results.get("oof_warning")
+                    or (
+                        "Out-of-fold validation probabilities are unavailable for this split strategy. "
+                        "Cutoff tuning is disabled here to keep the holdout test set isolated; "
+                        "override `--threshold` during inference on unseen data if needed."
+                    )
                 )
             else:
+                if results.get("oof_warning"):
+                    st.warning(results["oof_warning"])
                 col_th1, col_th2 = st.columns([2, 3])
                 current_thresh = float(results.get("decision_threshold", 0.50))
                 with col_th1:

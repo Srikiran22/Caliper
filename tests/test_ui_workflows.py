@@ -721,6 +721,48 @@ class ModelingAndPredictPageAppTests(unittest.TestCase):
             f"Expected warning/info about missing OOF predictions, got: {info_and_warn}",
         )
 
+    def test_threshold_tuner_surfaces_expanding_window_warning_when_oof_present(self):
+        from unittest.mock import MagicMock
+
+        from utils import ui_ml_helpers
+
+        fake_st = MagicMock()
+        fake_st.columns.side_effect = lambda n: [MagicMock() for _ in range(n if isinstance(n, int) else len(n))]
+        fake_st.tabs.return_value = [MagicMock(), MagicMock()]
+        fake_st.slider.return_value = 0.50
+        fake_st.button.return_value = False
+
+        results = {
+            "model_name": "Logistic Regression",
+            "accuracy": 0.90,
+            "precision": 0.90,
+            "recall": 0.90,
+            "f1_score": 0.90,
+            "f1_macro": 0.90,
+            "baseline_accuracy": 0.50,
+            "positive_class": "1",
+            "positive_precision": 0.90,
+            "positive_recall": 0.90,
+            "positive_f1": 0.90,
+            "positive_support": 2,
+            "classes": [0, 1],
+            "confusion_matrix": np.array([[2, 0], [0, 2]]),
+            "y_test": [0, 0, 1, 1],
+            "y_pred": [0, 0, 1, 1],
+            "y_test_proba": np.array([[0.9, 0.1], [0.8, 0.2], [0.2, 0.8], [0.1, 0.9]]),
+            "y_val": [0, 1, 0, 1],
+            "y_val_proba": np.array([[0.85, 0.15], [0.15, 0.85], [0.75, 0.25], [0.25, 0.75]]),
+            "val_metrics": {"mcc": 1.0, "f1_score": 1.0},
+            "decision_threshold": 0.50,
+            "oof_warning": "Expanding-window validation collected across 4 TimeSeriesSplit fold(s).",
+        }
+        with patch.object(ui_ml_helpers, "st", fake_st):
+            ui_ml_helpers.render_classification_evaluation(results)
+
+        fake_st.slider.assert_called_once()
+        warn_msgs = [str(c.args[0]) for c in fake_st.warning.call_args_list if c.args]
+        self.assertTrue(any("expanding-window" in msg.lower() for msg in warn_msgs))
+
     def test_threshold_slider_tuning_does_not_leak_test_mcc_or_mutate_holdout(self):
         from unittest.mock import MagicMock
 
