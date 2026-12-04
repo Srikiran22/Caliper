@@ -4,10 +4,28 @@ Provides deterministic, reproducible, and bounded representative sampling
 across all application surfaces (Dashboard, Visualize, Compare, EDA, and PDF reports).
 """
 
+from typing import overload
+
 import pandas as pd
 
 MAX_VISUALIZATION_ROWS = 25_000
 MAX_ANALYSIS_ROWS = 50_000
+
+
+@overload
+def sample_for_visualization(
+    df: None,
+    max_rows: int = MAX_VISUALIZATION_ROWS,
+    random_state: int = 42,
+) -> tuple[None, bool, str]: ...
+
+
+@overload
+def sample_for_visualization(
+    df: pd.DataFrame,
+    max_rows: int = MAX_VISUALIZATION_ROWS,
+    random_state: int = 42,
+) -> tuple[pd.DataFrame, bool, str]: ...
 
 
 def sample_for_visualization(
@@ -28,6 +46,22 @@ def sample_for_visualization(
     sampled = df.sample(n=max_rows, random_state=random_state)
     note = f"Showing a representative sample of {max_rows:,} rows (from {len(df):,} total rows)."
     return sampled, True, note
+
+
+@overload
+def sample_for_analysis(
+    df: None,
+    max_rows: int = MAX_ANALYSIS_ROWS,
+    random_state: int = 42,
+) -> tuple[None, bool, str]: ...
+
+
+@overload
+def sample_for_analysis(
+    df: pd.DataFrame,
+    max_rows: int = MAX_ANALYSIS_ROWS,
+    random_state: int = 42,
+) -> tuple[pd.DataFrame, bool, str]: ...
 
 
 def sample_for_analysis(

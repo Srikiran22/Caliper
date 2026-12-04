@@ -6,7 +6,7 @@ import datetime
 import io
 import sys
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal, cast, overload
 
 import joblib
 import numpy as np
@@ -273,6 +273,18 @@ def load_trained_model(
         problem_type=bundle.get("problem_type"),
     )
     return cast(ModelArtifactBundle, bundle)
+
+
+@overload
+def list_saved_models(include_trust_status: Literal[False] = False) -> list[str]: ...
+
+
+@overload
+def list_saved_models(include_trust_status: Literal[True]) -> list[tuple[str, str]]: ...
+
+
+@overload
+def list_saved_models(include_trust_status: bool = False) -> list[str] | list[tuple[str, str]]: ...
 
 
 def list_saved_models(include_trust_status: bool = False) -> list[str] | list[tuple[str, str]]:

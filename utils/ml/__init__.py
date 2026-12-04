@@ -17,6 +17,7 @@ from utils.ml.export import generate_standalone_inference_code
 from utils.ml.features import (
     _datetime_to_epoch,
     _non_finite_columns,
+    coerce_and_validate_inference_features,
     detect_problem_type,
     is_likely_id_column,
 )
@@ -64,6 +65,7 @@ __all__ = [
     "_non_finite_columns",
     "_sklearn_version",
     "apply_binary_threshold",
+    "coerce_and_validate_inference_features",
     "detect_inference_category_drift",
     "detect_problem_type",
     "evaluate_classification",

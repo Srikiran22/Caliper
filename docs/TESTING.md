@@ -47,7 +47,7 @@ pytest --cov=utils --cov-report=term-missing
 
 # Lint and static typecheck
 ruff check .
-mypy utils
+mypy utils pages app.py scripts
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs three jobs in parallel: `lint-and-types` (`ruff check`, `mypy utils`, `scripts/verify_pipeline.py --check-only`), `tests` (`pytest --cov=utils --cov-report=term-missing --cov-fail-under=75` on Python `3.11` and `3.12` plus demo drift verification), and `docker-build`. Dependabot (`.github/dependabot.yml`) checks `pip` and `github-actions` weekly.
+GitHub Actions (`.github/workflows/ci.yml`) runs three jobs in parallel: `lint-and-types` (`ruff check`, `mypy utils pages app.py scripts`, `scripts/verify_pipeline.py --check-only`), `tests` (`pytest --cov=utils --cov-report=term-missing --cov-fail-under=75` on Python `3.11` and `3.12` plus demo drift verification), and `docker-build`. Dependabot (`.github/dependabot.yml`) checks `pip` and `github-actions` weekly.

@@ -165,8 +165,9 @@ if train_clicked:
             logger.error("ML training unexpected error: %s", e, exc_info=True)
             st.error(f"Training failed: {type(e).__name__}. Check application logs for details.")
 
-results = st.session_state.get("ml_results")
-if results_match_active(results, selected_file, df=df):
+raw_results = st.session_state.get("ml_results")
+if isinstance(raw_results, dict) and results_match_active(raw_results, selected_file, df=df):
+    results = raw_results
     st.markdown("---")
     with st.container(border=True):
         section_card_header(

@@ -56,7 +56,7 @@ Formats and exceptions: `TABULAR_EXTENSIONS`, `TEXT_EXTENSIONS`, `DOCUMENT_EXTEN
 
 ## 7. Machine learning and model security (`utils/ml/`, `utils/model_security.py`)
 
-- `detect_problem_type(df, target_col)` and `is_likely_id_column(df, col)` (`utils/ml/features.py`).
+- `detect_problem_type(df, target_col)`, `is_likely_id_column(df, col)`, and `coerce_and_validate_inference_features(df, bundle, feature_cols=None)` (`utils/ml/features.py`).
 - `train_and_evaluate_model(df, target_col, feature_cols, model_name, problem_type, test_size=0.2, random_state=42, time_series_cv=False) -> dict[str, Any]` (`utils/ml/training.py`): splits first, fits `ColumnTransformer` and estimator `Pipeline` alongside a `Dummy` baseline, runs CV, computes binary OOF probabilities, and extracts importances (`utils/ml/importances.py`).
 - `evaluate_threshold_metrics(y_true, y_proba, classes, threshold=0.50, positive_class=None) -> dict[str, Any]` (`utils/ml/thresholds.py`): returns accuracy, weighted/macro/positive metrics, confusion matrix, and MCC.
 - `predict_with_model(bundle, df, feature_cols=None, threshold_override=None) -> pd.DataFrame` (`utils/ml/inference.py`): validates schema and finiteness, applies threshold, detects unseen categories (`detect_inference_category_drift`), and appends `prediction`.

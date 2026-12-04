@@ -6,7 +6,7 @@ sanitisation.
 """
 
 import json
-from typing import Any
+from typing import Any, overload
 
 import numpy as np
 import pandas as pd
@@ -95,6 +95,14 @@ def _sanitize_formula_val(val: Any) -> Any:
         except ValueError:
             return f"'{val}"
     return val
+
+
+@overload
+def sanitize_for_csv_export(df: None) -> None: ...
+
+
+@overload
+def sanitize_for_csv_export(df: pd.DataFrame) -> pd.DataFrame: ...
 
 
 def sanitize_for_csv_export(df: pd.DataFrame | None) -> pd.DataFrame | None:

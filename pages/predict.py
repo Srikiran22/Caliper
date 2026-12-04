@@ -11,6 +11,7 @@ from utils.dataset_ui import (
 )
 from utils.logsys import get_logger
 from utils.ml import (
+    coerce_and_validate_inference_features,
     generate_standalone_inference_code,
     list_saved_models,
     load_trained_model,
@@ -44,6 +45,17 @@ def _model_fingerprint(model_name: str | None) -> str:
         stat = model_path.stat()
         return f"stat:{stat.st_mtime_ns}:{stat.st_size}"
     return "missing"
+
+
+def _build_scoring_cache_id(
+    model_name: str | None,
+    model_fp: str,
+    source_name: str,
+    data_fp: str,
+    threshold_override: float | None = None,
+) -> str:
+    """Build a cache key capturing model, dataset, and decision cutoff identity."""
+    return f"{model_name}:{model_fp}::{source_name}:{data_fp}:{threshold_override}"
 
 page_header(
     "Batch Scoring & Simulation",
@@ -106,9 +118,10 @@ with st.container(border=True):
         with meta_c4:
             primary_metric = "accuracy" if bundle.get("problem_type") == "Classification" else "r2_score"
             metric_val = bundle.get("metrics", {}).get(primary_metric)
-            if metric_val is not None:
+            if isinstance(metric_val, (int, float)):
                 lbl = "Test Accuracy" if primary_metric == "accuracy" else "Test R²"
-                st.metric(lbl, f"{metric_val * 100:.1f}%" if primary_metric == "accuracy" else f"{metric_val:.3f}")
+                metric_num = float(metric_val)
+                st.metric(lbl, f"{metric_num * 100:.1f}%" if primary_metric == "accuracy" else f"{metric_num:.3f}")
             else:
                 st.metric("Trained Date", bundle.get("created_at", "Saved")[:10])
 
@@ -130,6 +143,7 @@ with st.container(border=True):
 
 score_df = None
 score_source_name = "active_dataset"
+threshold_override: float | None = None
 
 if bundle is not None:
     with st.container(border=True):
@@ -208,10 +222,10 @@ if bundle is not None:
                 "Model evaluation metrics are calculated separately in Model Training."
             )
 
-            threshold_override = None
-            if bundle.get("problem_type") == "Classification" and len(bundle.get("classes", [])) == 2:
+            binary_classes = bundle.get("classes") or []
+            if bundle.get("problem_type") == "Classification" and len(binary_classes) == 2:
                 saved_th = float(bundle.get("decision_threshold", 0.50))
-                pos_cls = resolve_positive_class(bundle["classes"], bundle.get("positive_class"))
+                pos_cls = resolve_positive_class(binary_classes, bundle.get("positive_class"))
                 threshold_override = st.slider(
                     "Inference Decision Cutoff",
                     min_value=0.05,
@@ -238,7 +252,9 @@ if bundle is not None:
 
                         model_fp = _model_fingerprint(chosen_model_file)
                         data_fp = dataframe_fingerprint(score_df)
-                        current_scoring_id = f"{chosen_model_file}:{model_fp}::{score_source_name}:{data_fp}"
+                        current_scoring_id = _build_scoring_cache_id(
+                            chosen_model_file, model_fp, score_source_name, data_fp, threshold_override
+                        )
                         st.session_state["predict_last_preds"] = preds_df
                         st.session_state["predict_last_source"] = score_source_name
                         st.session_state["predict_last_model"] = chosen_model_file
@@ -256,7 +272,9 @@ if bundle is not None:
 
 model_fp = _model_fingerprint(chosen_model_file) if chosen_model_file else "none"
 data_fp = dataframe_fingerprint(score_df) if score_df is not None and not score_df.empty else "none"
-current_scoring_id = f"{chosen_model_file}:{model_fp}::{score_source_name}:{data_fp}"
+current_scoring_id = _build_scoring_cache_id(
+    chosen_model_file, model_fp, score_source_name, data_fp, threshold_override
+)
 scored_results = st.session_state.get("predict_last_preds")
 last_scoring_id = st.session_state.get("predict_last_scoring_id")
 
@@ -282,10 +300,11 @@ if chosen_model_file and scored_results is not None and not scored_results.empty
             st.dataframe(scored_results.head(15), width="stretch", hide_index=True)
 
             pipe = bundle.get("pipeline")
-            req_features = bundle.get("feature_cols", [])
-            if pipe is not None and hasattr(pipe, "predict_proba") and req_features:
+            req_features = bundle.get("feature_cols", []) if bundle is not None else []
+            if pipe is not None and hasattr(pipe, "predict_proba") and req_features and score_df is not None and bundle is not None:
                 try:
-                    probs = pipe.predict_proba(score_df[req_features])
+                    prob_features_df = coerce_and_validate_inference_features(score_df, bundle, req_features)
+                    probs = pipe.predict_proba(prob_features_df)
                     if probs.ndim == 2 and probs.shape[1] > 1:
                         raw_classes = bundle.get("classes")
                         classes_list = list(raw_classes) if raw_classes is not None else list(getattr(pipe, "classes_", []))

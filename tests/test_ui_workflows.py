@@ -765,6 +765,22 @@ class ModelingAndPredictPageAppTests(unittest.TestCase):
         # Holdout accuracy/confusion_matrix must remain untouched while only tuning on OOF validation
         self.assertEqual(results["accuracy"], 0.75)
 
+    def test_cap_hue_column_handles_categorical_dtype_vectorized(self):
+        from utils.charts import _cap_hue_column
+
+        cats = [f"cat_{i}" for i in range(20)]
+        df_cat = pd.DataFrame({"hue": pd.Categorical(cats * 2), "val": range(40)})
+        capped = _cap_hue_column(df_cat, "hue", max_categories=5)
+        self.assertLessEqual(capped["hue"].nunique(), 6)
+        self.assertIn("Other", set(capped["hue"]))
+
+    def test_predict_scoring_cache_id_incorporates_threshold(self):
+        import pages.predict as predict_mod
+
+        id_50 = predict_mod._build_scoring_cache_id("m.joblib", "fp1", "data.csv", "df1", 0.50)
+        id_75 = predict_mod._build_scoring_cache_id("m.joblib", "fp1", "data.csv", "df1", 0.75)
+        self.assertNotEqual(id_50, id_75)
+
 
 if __name__ == '__main__':
     unittest.main()

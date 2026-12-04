@@ -49,7 +49,7 @@ jobs:
         run: ruff check --output-format=github .
 
       - name: Typecheck (mypy)
-        run: mypy utils
+        run: mypy utils pages app.py scripts
 
       - name: Static pipeline & HMAC invariant check
         run: python scripts/verify_pipeline.py --check-only

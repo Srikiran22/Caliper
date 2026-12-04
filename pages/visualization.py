@@ -76,24 +76,28 @@ with tab_dist:
                 hue_choice = st.selectbox("Group by (hue)", ["None"] + cat_ranked_cols + numeric_cols, key="dist_hue")
                 hue = None if hue_choice == "None" else hue_choice
 
+            marginal: str | None = None
+            points_opt: bool | str = "outliers"
+            group_col: str | None = None
+            bins = 30
             if plot_kind == "Histogram":
                 c_bins, c_marg = st.columns(2)
                 with c_bins:
                     bins = st.slider("Number of bins", min_value=5, max_value=100, value=30)
                 with c_marg:
-                    marginal = st.selectbox("Marginal plot", ["box", "violin", "rug", "none"])
-                    marginal = None if marginal == "none" else marginal
+                    marginal_choice = st.selectbox("Marginal plot", ["box", "violin", "rug", "none"])
+                    marginal = None if marginal_choice == "none" else marginal_choice
             else:
                 c_pts, c_grp = st.columns(2)
                 with c_pts:
-                    points_opt = st.selectbox("Points display", ["outliers", "all", "suspectedoutliers", "none"])
-                    points_opt = False if points_opt == "none" else points_opt
+                    points_choice = st.selectbox("Points display", ["outliers", "all", "suspectedoutliers", "none"])
+                    points_opt = False if points_choice == "none" else points_choice
                     if points_opt == "all" and len(df) > 10_000:
                         st.info("Displaying outliers only for large dataset (>10,000 rows) to keep browser responsive.")
                         points_opt = "outliers"
                 with c_grp:
-                    group_col = st.selectbox("Categorical axis (optional)", ["None"] + cat_ranked_cols, key="box_group")
-                    group_col = None if group_col == "None" else group_col
+                    group_choice = st.selectbox("Categorical axis (optional)", ["None"] + cat_ranked_cols, key="box_group")
+                    group_col = None if group_choice == "None" else group_choice
 
         with st.container(border=True):
             if plot_kind == "Histogram":

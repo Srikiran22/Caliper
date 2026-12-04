@@ -72,7 +72,9 @@ def create_hygiene_gauge(value: float, height: int = 230) -> go.Figure:
     return fig
 
 
-def _cap_hue_column(df, hue_col, max_categories=MAX_HUE_CATEGORIES):
+def _cap_hue_column(
+    df: pd.DataFrame, hue_col: str | None, max_categories: int = MAX_HUE_CATEGORIES
+) -> pd.DataFrame:
     """Cap high-cardinality hue column to top N categories plus 'Other' to prevent browser freeze."""
     if not hue_col or hue_col not in df.columns:
         return df
@@ -80,7 +82,9 @@ def _cap_hue_column(df, hue_col, max_categories=MAX_HUE_CATEGORIES):
     if len(counts) > max_categories:
         top_cats = set(counts.head(max_categories).index)
         df_copy = df.copy()
-        df_copy[hue_col] = df_copy[hue_col].apply(lambda v: v if v in top_cats else "Other")
+        if isinstance(df_copy[hue_col].dtype, pd.CategoricalDtype):
+            df_copy[hue_col] = df_copy[hue_col].astype(object)
+        df_copy[hue_col] = df_copy[hue_col].where(df_copy[hue_col].isin(top_cats), other="Other")
         return df_copy
     return df
 
@@ -90,7 +94,7 @@ def create_histogram_plot(
     x_col: str,
     hue_col: str | None = None,
     nbins: int = 30,
-    marginal: str = "box",
+    marginal: str | None = "box",
     color_discrete_sequence: list[str] | None = None,
 ) -> go.Figure:
     df_sample, is_sampled, _ = sample_for_visualization(df)
@@ -127,7 +131,7 @@ def create_box_violin_plot(
     x_col: str | None = None,
     hue_col: str | None = None,
     plot_type: str = "Box",
-    points: str = "outliers",
+    points: bool | str = "outliers",
 ) -> go.Figure:
     df_sample, is_sampled, _ = sample_for_visualization(df)
     assert df_sample is not None

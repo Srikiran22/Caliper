@@ -96,7 +96,8 @@ def _build_ingestion_csv_bytes(n_rows: int, seed: int) -> bytes:
             "label": rng.binomial(1, 0.25, size=n_rows),
         }
     )
-    return df.to_csv(index=False).encode("utf-8")
+    payload: bytes = df.to_csv(index=False).encode("utf-8")
+    return payload
 
 
 def run_ingestion_benchmark(
