@@ -1,6 +1,6 @@
 # System architecture
 
-Presentation views in `app.py` and `pages/` call modules under `utils/` for parsing, statistics, modeling, signing, and PDF rendering.
+Presentation views in `app.py` and `pages/` call modules under `utils/` for parsing, statistics, modeling, signing, and PDF rendering, while `src/caliper/` provides the standalone CLI (`caliper audit`), policy loader (`caliper.toml`), and canonical `CheckResult` SDK with zero Streamlit dependency.
 
 ## 1. Design constraints
 

@@ -16,7 +16,7 @@ lint:
 	ruff check .
 
 typecheck:
-	mypy utils pages app.py scripts
+	mypy utils pages app.py scripts src/caliper
 
 test:
 	pytest --cov=utils --cov-report=term-missing --cov-fail-under=75

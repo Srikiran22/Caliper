@@ -90,3 +90,19 @@ Measured with `utils.compare_logic.column_drift_rows` over `30` Monte Carlo tria
 | 0.25 | 0.2529 | 1.0000 |
 | 0.35 | 0.3574 | 1.0000 |
 
+## 4. Real-dataset fault-injection detection rates (`scripts/evaluate_fault_injection.py`)
+
+Measured across `20` randomized trials on the public UCI Oxford Parkinsons dataset ([`examples/data/parkinsons.csv`](../examples/data/parkinsons.csv), `195` recordings across `32` repeated subjects) using `caliper.run_audit()`:
+
+```bash
+python scripts/evaluate_fault_injection.py --trials 20
+```
+
+| Evaluation scenario | Trials | Outcome metric | Measured rate |
+|---|---:|---|---:|
+| Clean grouped and ordered splits | 20 | False alarm rate (FPR) | 0.0000 (`0 / 20`) |
+| Exact duplicate overlap injected into test | 20 | Detection recall (TPR) | 1.0000 (`20 / 20`) |
+| Group leakage via row-level random split | 20 | Detection recall (TPR) | 1.0000 (`20 / 20`) |
+| Future rows injected into training split | 20 | Detection recall (TPR) | 1.0000 (`20 / 20`) |
+
+
