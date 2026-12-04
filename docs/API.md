@@ -17,6 +17,7 @@ Formats and exceptions: `TABULAR_EXTENSIONS`, `TEXT_EXTENSIONS`, `DOCUMENT_EXTEN
 ## 2. Ingestion, path safety, and normalization
 
 - `read_tabular(source, filename=None, max_rows=None, sep=None) -> pd.DataFrame` (`utils/paths/readers.py`): validates byte, row, column, cell, memory, ZIP-bomb, and XML DTD bounds. Raises `ValueError` on policy violations or `UnstructuredInputError` for unstructured input.
+- `list_sqlite_tables(db_path)` and `read_sqlite_query(db_path, query) -> pd.DataFrame` (`utils/paths/readers.py`): open SQLite files in `?mode=ro` URI mode with a read-only `set_authorizer()` callback and enforce size, row, column, cell, and deep RAM caps.
 - `read_dataset(dataset, max_rows=None) -> pd.DataFrame` (`utils/paths/readers.py`): resolves `dataset` inside `DATASETS_DIR` and calls `read_tabular()`.
 - `resolve_dataset_path(dataset) -> Path` (`utils/paths/resolution.py`): rejects `..`, drive-relative paths, `:` (Windows ADS), and Windows reserved device stems (`CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`).
 - `safe_stem(value, fallback="model", max_len=100) -> str` (`utils/paths/security.py`): restricts stems to `[A-Za-z0-9-_ ]` with reserved-name and length checks.

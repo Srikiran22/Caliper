@@ -1267,6 +1267,73 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
                 fp = predict_mod._model_fingerprint("test_model.joblib")
                 self.assertEqual(fp, "hmac:mock_hmac_abc123")
 
+    def test_verify_model_signature_fails_closed_without_creating_key_file(self):
+        import joblib
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            key_dir = Path(tmpdir) / "empty_keys"
+            key_dir.mkdir()
+            model_file = Path(tmpdir) / "orphan.joblib"
+            joblib.dump({"pipeline": "ok", "bundle_version": 1}, model_file)
+            sig_file = model_file.with_suffix(".joblib.sig")
+            sig_file.write_text(
+                json.dumps({"model_file": model_file.name, "algo": "hmac-sha256", "signature": "a" * 64}),
+                encoding="utf-8",
+            )
+
+            self.assertFalse(verify_model_artifact_signature(model_file, key_dir=key_dir))
+            self.assertFalse((key_dir / ".model_signing_key").exists())
+
+    def test_load_trained_model_stats_size_before_reading_bytes(self):
+        import joblib
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_p = Path(tmpdir)
+            model_file = tmp_p / "big_model.joblib"
+            joblib.dump({"pipeline": "ok", "bundle_version": 1}, model_file)
+            sign_model_artifact(model_file, key_dir=tmp_p)
+
+            from utils.ml import contracts as ml_contracts
+            with patch.object(ml_contracts, "MAX_MODEL_FILE_SIZE", 10), patch.object(
+                Path, "read_bytes", side_effect=AssertionError("read_bytes must not run before stat size check")
+            ):
+                with self.assertRaisesRegex(ValueError, "exceeds maximum allowed size"):
+                    load_trained_model(model_file, allowed_dir=tmp_p)
+
+    def test_sqlite_ingestion_enforces_read_only_authorizer_and_limits(self):
+        import contextlib
+        import sqlite3
+
+        from utils.paths import read_sqlite_query
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_p = Path(tmpdir)
+            db_path = tmp_p / "sample.db"
+            other_db = tmp_p / "other.db"
+            with contextlib.closing(sqlite3.connect(db_path)) as conn:
+                conn.execute("CREATE TABLE items (id INTEGER, label TEXT)")
+                conn.execute("INSERT INTO items VALUES (1, 'a'), (2, 'b')")
+                conn.commit()
+            with contextlib.closing(sqlite3.connect(other_db)) as conn:
+                conn.execute("CREATE TABLE secret (x TEXT)")
+                conn.commit()
+
+            df_ok = read_sqlite_query(db_path, "SELECT id, label FROM items")
+            self.assertEqual(df_ok.shape, (2, 2))
+
+            for blocked_sql in (
+                f"ATTACH DATABASE '{other_db}' AS ext",
+                "PRAGMA table_info(items)",
+                "INSERT INTO items VALUES (3, 'c')",
+                "DROP TABLE items",
+            ):
+                with self.assertRaises(ValueError):
+                    read_sqlite_query(db_path, blocked_sql)
+
+            with patch("utils.limits.MAX_INGESTION_ROWS", 1):
+                with self.assertRaisesRegex(ValueError, "exceeds the maximum supported limit"):
+                    read_sqlite_query(db_path, "SELECT id, label FROM items")
+
 
 if __name__ == '__main__':
     unittest.main()

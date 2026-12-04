@@ -638,6 +638,133 @@ class ModelingAndPredictPageAppTests(unittest.TestCase):
             f"Expected 'Dataset version note' in at.info, got: {info_texts}",
         )
 
+    def test_render_classification_evaluation_escapes_html_in_positive_class(self):
+        from unittest.mock import MagicMock
+
+        from utils import ui_ml_helpers
+
+        fake_st = MagicMock()
+        fake_st.columns.side_effect = lambda n: [MagicMock() for _ in range(n if isinstance(n, int) else len(n))]
+        fake_st.tabs.return_value = [MagicMock(), MagicMock()]
+        fake_st.slider.return_value = 0.50
+
+        results = {
+            "model_name": "Logistic Regression",
+            "accuracy": 0.90,
+            "precision": 0.90,
+            "recall": 0.90,
+            "f1_score": 0.90,
+            "f1_macro": 0.90,
+            "baseline_accuracy": 0.50,
+            "positive_class": '<script>alert("xss")</script>',
+            "positive_precision": 0.90,
+            "positive_recall": 0.90,
+            "positive_f1": 0.90,
+            "positive_support": 10,
+            "classes": ["0", '<script>alert("xss")</script>'],
+            "confusion_matrix": np.array([[5, 0], [0, 5]]),
+            "y_test": [0, 1],
+            "y_pred": [0, 1],
+            "y_test_proba": None,
+        }
+        with patch.object(ui_ml_helpers, "st", fake_st):
+            ui_ml_helpers.render_classification_evaluation(results)
+
+        html_calls = [
+            call.args[0]
+            for call in fake_st.markdown.call_args_list
+            if call.kwargs.get("unsafe_allow_html") and call.args
+        ]
+        joined_html = "\n".join(str(c) for c in html_calls)
+        self.assertNotIn("<script>", joined_html)
+        self.assertIn("&lt;script&gt;", joined_html)
+
+    def test_threshold_tuner_disables_slider_when_oof_missing(self):
+        from unittest.mock import MagicMock
+
+        from utils import ui_ml_helpers
+
+        fake_st = MagicMock()
+        fake_st.columns.side_effect = lambda n: [MagicMock() for _ in range(n if isinstance(n, int) else len(n))]
+        fake_st.tabs.return_value = [MagicMock(), MagicMock()]
+        fake_st.slider.return_value = 0.75
+
+        results = {
+            "model_name": "Logistic Regression",
+            "accuracy": 0.90,
+            "precision": 0.90,
+            "recall": 0.90,
+            "f1_score": 0.90,
+            "f1_macro": 0.90,
+            "baseline_accuracy": 0.50,
+            "positive_class": "1",
+            "positive_precision": 0.90,
+            "positive_recall": 0.90,
+            "positive_f1": 0.90,
+            "positive_support": 2,
+            "classes": [0, 1],
+            "confusion_matrix": np.array([[2, 0], [0, 2]]),
+            "y_test": [0, 0, 1, 1],
+            "y_pred": [0, 0, 1, 1],
+            "y_test_proba": np.array([[0.9, 0.1], [0.8, 0.2], [0.2, 0.8], [0.1, 0.9]]),
+            "y_val_proba": None,
+            "val_metrics": None,
+            "decision_threshold": 0.50,
+        }
+        with patch.object(ui_ml_helpers, "st", fake_st):
+            ui_ml_helpers.render_classification_evaluation(results)
+
+        fake_st.slider.assert_not_called()
+        info_and_warn = [str(c.args[0]) for c in fake_st.info.call_args_list + fake_st.warning.call_args_list if c.args]
+        self.assertTrue(
+            any("out-of-fold" in msg.lower() or "holdout" in msg.lower() for msg in info_and_warn),
+            f"Expected warning/info about missing OOF predictions, got: {info_and_warn}",
+        )
+
+    def test_threshold_slider_tuning_does_not_leak_test_mcc_or_mutate_holdout(self):
+        from unittest.mock import MagicMock
+
+        from utils import ui_ml_helpers
+
+        fake_st = MagicMock()
+        fake_st.columns.side_effect = lambda n: [MagicMock() for _ in range(n if isinstance(n, int) else len(n))]
+        fake_st.tabs.return_value = [MagicMock(), MagicMock()]
+        fake_st.slider.return_value = 0.75
+        fake_st.button.return_value = False
+        fake_st.session_state = {}
+
+        results = {
+            "model_name": "Logistic Regression",
+            "accuracy": 0.75,
+            "precision": 0.75,
+            "recall": 0.75,
+            "f1_score": 0.75,
+            "f1_macro": 0.75,
+            "mcc": 0.50,
+            "baseline_accuracy": 0.50,
+            "positive_class": "1",
+            "positive_precision": 0.75,
+            "positive_recall": 0.75,
+            "positive_f1": 0.75,
+            "positive_support": 2,
+            "classes": [0, 1],
+            "confusion_matrix": np.array([[2, 0], [1, 1]]),
+            "y_test": [0, 0, 1, 1],
+            "y_pred": [0, 0, 0, 1],
+            "y_test_proba": np.array([[0.9, 0.1], [0.8, 0.2], [0.6, 0.4], [0.1, 0.9]]),
+            "y_val": [0, 0, 1, 1],
+            "y_val_proba": np.array([[0.9, 0.1], [0.7, 0.3], [0.2, 0.8], [0.1, 0.9]]),
+            "val_metrics": {"accuracy": 1.0, "mcc": 1.0},
+            "decision_threshold": 0.50,
+        }
+        with patch.object(ui_ml_helpers, "st", fake_st):
+            ui_ml_helpers.render_classification_evaluation(results)
+
+        captions = "\n".join(str(c.args[0]) for c in fake_st.caption.call_args_list if c.args)
+        self.assertNotIn("Test MCC", captions)
+        # Holdout accuracy/confusion_matrix must remain untouched while only tuning on OOF validation
+        self.assertEqual(results["accuracy"], 0.75)
+
 
 if __name__ == '__main__':
     unittest.main()

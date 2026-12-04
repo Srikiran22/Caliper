@@ -57,6 +57,7 @@ flowchart TD
 | ZIP decompression bomb | `.xlsx` archives over `100 MB` uncompressed or over `100:1` ratio above `50 MB` | [`utils/paths/security.py::_check_zip_bomb`](utils/paths/security.py) | `tests/test_ingestion_parsers.py` |
 | CSV formula injection | String cells or headers starting with `=`, `+`, `-`, `@`, `\t`, or `\r` (unless valid numeric literals) | [`utils/frames.py::sanitize_for_csv_export`](utils/frames.py) | `tests/test_security_boundaries.py` |
 | Resource exhaustion | Uploads over `200 MB` (`> 250 MB` or `> 20` files per batch), `> 1,000,000` rows, `> 200` cols, `> 20,000,000` cells, DataFrames `> 400 MB` deep RAM | [`utils/paths/readers.py::read_tabular`](utils/paths/readers.py)<br>[`utils/parsing/bounds.py`](utils/parsing/bounds.py)<br>[`utils/limits.py`](utils/limits.py) | `tests/test_security_boundaries.py`<br>`tests/test_ingestion_parsers.py` |
+| Arbitrary SQLite writes / `ATTACH` / `PRAGMA` | Uploaded `.db`, `.sqlite`, `.sqlite3` databases and user SQL queries | [`utils/paths/readers.py::read_sqlite_query`](utils/paths/readers.py)<br>[`pages/upload.py`](pages/upload.py) | `tests/test_security_boundaries.py` |
 
 ## 5. Implementation details
 

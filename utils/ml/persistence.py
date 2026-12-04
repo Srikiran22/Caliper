@@ -194,9 +194,16 @@ def load_trained_model(
     if not p.exists() or not p.is_file():
         raise ValueError(f"Model file not found: {path}")
 
+    max_file_size = contracts.MAX_MODEL_FILE_SIZE
+    size = p.stat().st_size
+    if size > max_file_size:
+        raise ValueError(
+            f"Model file size ({size / (1024 * 1024):.1f} MB) exceeds maximum allowed size "
+            f"of {max_file_size / (1024 * 1024):.0f} MB."
+        )
+
     content = p.read_bytes()
     size = len(content)
-    max_file_size = contracts.MAX_MODEL_FILE_SIZE
     if size > max_file_size:
         raise ValueError(
             f"Model file size ({size / (1024 * 1024):.1f} MB) exceeds maximum allowed size "

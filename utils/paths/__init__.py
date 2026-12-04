@@ -67,7 +67,9 @@ from utils.paths.io import (
 from utils.paths.readers import (
     _ROW_COUNT_CACHE,
     get_dataset_row_count,
+    list_sqlite_tables,
     read_dataset,
+    read_sqlite_query,
     read_tabular,
 )
 from utils.paths.resolution import (
@@ -152,8 +154,10 @@ __all__ = [
     "get_unique_filename",
     "list_dataset_files",
     "list_ready_datasets",
+    "list_sqlite_tables",
     "normalize_and_deduplicate_columns",
     "read_dataset",
+    "read_sqlite_query",
     "read_tabular",
     "release_filename_reservation",
     "resolve_dataset_path",

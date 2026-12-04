@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from html import escape
 from pathlib import Path
 from typing import Any
 
@@ -145,7 +146,7 @@ def render_classification_evaluation(results: dict[str, Any]) -> None:
             f'<div style="font-size: 0.84rem; color: var(--ci-text-2); margin: 0.6rem 0 0.85rem 0; '
             f'padding: 8px 14px; background: var(--ci-tint); border-radius: var(--ci-radius-sm); '
             f'border: 1px solid var(--ci-border); font-variant-numeric: tabular-nums;">'
-            f'<strong>Positive class {results["positive_class"]}</strong> &nbsp;|&nbsp; '
+            f'<strong>Positive class {escape(str(results["positive_class"]))}</strong> &nbsp;|&nbsp; '
             f'Precision <strong>{results["positive_precision"] * 100:.2f}%</strong> &nbsp;|&nbsp; '
             f'Recall <strong>{results["positive_recall"] * 100:.2f}%</strong> &nbsp;|&nbsp; '
             f'F1 <strong>{results["positive_f1"] * 100:.2f}%</strong> &nbsp;|&nbsp; '
@@ -156,50 +157,60 @@ def render_classification_evaluation(results: dict[str, Any]) -> None:
 
         if results.get("y_test_proba") is not None and len(results.get("classes", [])) == 2:
             st.markdown("##### Decision Cutoff Threshold Tuning (OOF Validation)")
-            col_th1, col_th2 = st.columns([2, 3])
-            current_thresh = float(results.get("decision_threshold", 0.50))
-            with col_th1:
-                new_thresh = st.slider(
-                    "Decision Cutoff Threshold",
-                    min_value=0.05,
-                    max_value=0.95,
-                    value=current_thresh,
-                    step=0.05,
-                    key="ml_decision_threshold_slider",
-                    help="Probability cutoff required to predict the positive class.",
+            if results.get("y_val_proba") is None or results.get("y_val") is None:
+                st.warning(
+                    "Out-of-fold validation probabilities are unavailable for this split strategy "
+                    "(e.g., `TimeSeriesSplit`). Cutoff tuning is disabled here to keep the holdout test set isolated; "
+                    "override `--threshold` during inference on unseen data if needed."
                 )
-            with col_th2:
-                val_mcc_str = (
-                    f" | Val MCC: **{results['val_metrics']['mcc']:.3f}**"
-                    if results.get("val_metrics") and "mcc" in results["val_metrics"]
-                    else ""
-                )
-                test_mcc_str = f" | Test MCC: **{results.get('mcc', 0.0):.3f}**" if "mcc" in results else ""
-                st.caption(
-                    f"Positive class: **{results['positive_class']}** (cutoff: **{current_thresh:.2f}**"
-                    f"{val_mcc_str}{test_mcc_str}). Tuned on out-of-fold validation predictions to keep holdout isolated."
-                )
-            if abs(new_thresh - current_thresh) > 1e-4:
-                val_source_y = results.get("y_val", results["y_test"])
-                val_source_proba = results.get("y_val_proba", results["y_test_proba"])
-                if val_source_proba is not None:
+            else:
+                col_th1, col_th2 = st.columns([2, 3])
+                current_thresh = float(results.get("decision_threshold", 0.50))
+                with col_th1:
+                    new_thresh = st.slider(
+                        "Decision Cutoff Threshold",
+                        min_value=0.05,
+                        max_value=0.95,
+                        value=current_thresh,
+                        step=0.05,
+                        key="ml_decision_threshold_slider",
+                        help="Probability cutoff evaluated strictly on out-of-fold validation predictions.",
+                    )
+                val_metrics = results.get("val_metrics") or {}
+                with col_th2:
+                    val_mcc_str = f" | Val MCC: **{val_metrics['mcc']:.3f}**" if "mcc" in val_metrics else ""
+                    val_f1_str = (
+                        f" | Val F1: **{val_metrics['f1_score'] * 100:.2f}%**"
+                        if "f1_score" in val_metrics
+                        else ""
+                    )
+                    st.caption(
+                        f"Positive class: **{escape(str(results['positive_class']))}** "
+                        f"(cutoff: **{current_thresh:.2f}**{val_mcc_str}{val_f1_str}). "
+                        "Tuned strictly on out-of-fold validation predictions to keep holdout isolated."
+                    )
+                    if st.button("Apply Cutoff to Holdout Test Set", key="btn_apply_threshold_holdout"):
+                        updated_test_metrics = evaluate_threshold_metrics(
+                            results["y_test"],
+                            results["y_test_proba"],
+                            results["classes"],
+                            threshold=new_thresh,
+                            positive_class=results["positive_class"],
+                        )
+                        results.update(updated_test_metrics)
+                        st.session_state["ml_results"] = results
+                        st.rerun()
+                if abs(new_thresh - current_thresh) > 1e-4:
                     results["val_metrics"] = evaluate_threshold_metrics(
-                        val_source_y,
-                        val_source_proba,
+                        results["y_val"],
+                        results["y_val_proba"],
                         results["classes"],
                         threshold=new_thresh,
                         positive_class=results["positive_class"],
                     )
-                updated_test_metrics = evaluate_threshold_metrics(
-                    results["y_test"],
-                    results["y_test_proba"],
-                    results["classes"],
-                    threshold=new_thresh,
-                    positive_class=results["positive_class"],
-                )
-                results.update(updated_test_metrics)
-                st.session_state["ml_results"] = results
-                st.rerun()
+                    results["decision_threshold"] = float(new_thresh)
+                    st.session_state["ml_results"] = results
+                    st.rerun()
 
     if results.get("cv_folds"):
         _render_cv_baseline_row(

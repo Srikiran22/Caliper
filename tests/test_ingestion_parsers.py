@@ -112,12 +112,43 @@ class PathsHardeningTests(unittest.TestCase):
             _check_zip_bomb(buf_ratio, max_uncompressed_bytes=100 * 1024 * 1024, max_ratio=100.0)
         self.assertIn("expansion ratio", str(ctx_ratio.exception).lower())
 
-        # 3. Control case: small normal archive passes without error
+        # 3. Control case: small repetitive archive (< 50 MB) passes without false positive
         buf_control = io.BytesIO()
         with zipfile.ZipFile(buf_control, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            zf.writestr("xl/worksheets/sheet1.xml", b"x" * 1024)
+            zf.writestr("xl/worksheets/sheet1.xml", b"0" * (200 * 1024))
         buf_control.seek(0)
         _check_zip_bomb(buf_control, max_uncompressed_bytes=100 * 1024 * 1024, max_ratio=100.0)
+
+        # 4. Spoofed ZipInfo headers must not defeat streaming decompression cap
+        buf_spoof = io.BytesIO()
+        with zipfile.ZipFile(buf_spoof, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("xl/worksheets/sheet1.xml", b"A" * (600 * 1024))
+        raw = bytearray(buf_spoof.getvalue())
+        orig_len = (600 * 1024).to_bytes(4, "little")
+        spoof_len = (16).to_bytes(4, "little")
+        raw = raw.replace(orig_len, spoof_len)
+        with self.assertRaises(ValueError):
+            _check_zip_bomb(io.BytesIO(bytes(raw)), max_uncompressed_bytes=200 * 1024)
+
+    def test_get_dataset_row_count_checks_zip_bomb_before_openpyxl(self):
+        import zipfile
+        from unittest.mock import patch
+
+        from utils.paths import get_dataset_row_count
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp_p = Path(tmpdir)
+            xlsx_path = tmp_p / "bomb.xlsx"
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("xl/worksheets/sheet1.xml", b"0" * (55 * 1024 * 1024))
+            xlsx_path.write_bytes(buf.getvalue())
+
+            with patch("utils.limits.DATASETS_DIR", tmp_p), patch(
+                "openpyxl.load_workbook", side_effect=AssertionError("openpyxl should not open flagged xlsx")
+            ):
+                with self.assertRaises(ValueError):
+                    get_dataset_row_count("bomb.xlsx")
 
     def test_atomic_write_success_and_cleanup(self):
         """atomic_write safely writes files and cleans up temp files upon failure."""
