@@ -42,7 +42,8 @@ REGION_PROBS = np.array([0.50, 0.30, 0.20])
 def _blend_probs(base: np.ndarray, shifted: np.ndarray, intensity: float) -> np.ndarray:
     alpha = float(np.clip(intensity, 0.0, 1.0))
     mixed = (1.0 - alpha) * base + alpha * shifted
-    return mixed / mixed.sum()
+    blended: np.ndarray = mixed / mixed.sum()
+    return blended
 
 
 def _validate_output_filename(filename: str) -> str:

@@ -8,7 +8,7 @@ Keep changes small, tested, offline, and within existing module boundaries.
 2. Run lint, typecheck, static checks, and tests before pushing:
    ```bash
    ruff check .
-   mypy utils
+   mypy utils pages app.py scripts
    python scripts/verify_pipeline.py --check-only
    pytest --cov=utils --cov-report=term-missing --cov-fail-under=75
    ```

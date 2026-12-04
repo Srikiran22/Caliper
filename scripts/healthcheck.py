@@ -13,7 +13,7 @@ def check_health() -> bool:
     try:
         req = urllib.request.Request(HEALTH_URL, method="GET")
         with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS) as response:
-            return response.status == 200
+            return bool(response.status == 200)
     except (urllib.error.URLError, TimeoutError, OSError):
         return False
 

@@ -104,7 +104,7 @@ with tab_files:
                     if merge_error:
                         st.error(merge_error)
                 else:
-                    seen_names = set()
+                    seen_names: set[str] = set()
                     datasets_dir = limits.DATASETS_DIR
                     for uploaded in uploaded_files:
                         raw_name = Path(uploaded.name).name
@@ -194,10 +194,10 @@ with tab_files:
             f"{len(pending)} file(s) lack a tabular schema: {names_list}. "
             "Upload CSV, TSV, Parquet, Excel, JSON, XML, or HTML files here, or use the SQLite Database Ingest tab."
         )
-        for fname, needed in pending:
+        for fname, pending_err in pending:
             with st.expander(f"Extracted raw text: {fname}"):
-                preview_text = needed.raw_text[:1500]
-                st.text(preview_text + ("..." if len(needed.raw_text) > 1500 else ""))
+                preview_text = pending_err.raw_text[:1500]
+                st.text(preview_text + ("..." if len(pending_err.raw_text) > 1500 else ""))
 
     if parsed_datasets and not merge_error:
         for unique_fname, df_item in parsed_datasets:

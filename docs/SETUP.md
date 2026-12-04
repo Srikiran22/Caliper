@@ -85,7 +85,7 @@ python scripts/verify_pipeline.py
 
 # Lint, typecheck, and pytest with coverage (or run `make lint typecheck verify test`)
 ruff check .
-mypy utils
+mypy utils pages app.py scripts
 pytest --cov=utils --cov-report=term-missing --cov-fail-under=75
 ```
 

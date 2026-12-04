@@ -16,7 +16,7 @@ lint:
 	ruff check .
 
 typecheck:
-	mypy utils
+	mypy utils pages app.py scripts
 
 test:
 	pytest --cov=utils --cov-report=term-missing --cov-fail-under=75

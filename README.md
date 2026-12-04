@@ -43,7 +43,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the component breakdown and
 |---|---|---|
 | Model persistence | Raw `pickle` or `joblib.load` on untrusted files | HMAC-SHA256 `.joblib.sig` verified in memory against `0o600` local key before `joblib.load()` (guards against unsigned or altered `.joblib` files under `Models/.model_signing_key`, not host root compromise) |
 | Preprocessing and leakage | Global `StandardScaler` or imputer before split | `ColumnTransformer` inside `Pipeline`, fitted on training folds, alongside `Dummy` baselines |
-| Threshold evaluation | Fixed `0.50` cutoff accuracy | Out-of-fold cutoff sweep for $\theta \in [0.05, 0.95]$ with MCC and macro/positive F1, without touching holdout `X_test` |
+| Threshold evaluation | Fixed `0.50` cutoff accuracy | Out-of-fold cutoff sweep for $\theta \in [0.05, 0.95]$ with MCC and F1, keeping holdout `X_test` isolated until explicitly applied |
 | Drift monitoring | Visual histograms or raw mean deltas | Two-sample KS with BH-FDR ($Q = 0.05$) and categorical TVD ($\ge 0.20$) |
 | Ingestion and export safety | Unbounded `read_csv` or `read_excel` | 200 MB, 1M row, and 400 MB deep RAM limits, `.xlsx` ZIP-bomb and XML DTD checks, and CSV formula escaping |
 
@@ -55,21 +55,25 @@ Measured throughput, memory limits, and synthetic drift detection power are docu
 
 ### Local setup
 
+Prerequisites: Python `3.11+` and an activated virtual environment (see [docs/SETUP.md](docs/SETUP.md) for OS-specific steps).
+
 ```bash
 pip install -r requirements.txt
 python scripts/generate_demo_data.py
 streamlit run app.py
 ```
 
-Open `http://127.0.0.1:8501`. Running `scripts/generate_demo_data.py` writes baseline and drifted CSVs into `Datasets/`, or you can click Load sample datasets on the home page. On Windows, `scripts/start.bat` activates `.venv` (or `venv`) and starts Streamlit.
+Expected output: Streamlit prints `Local URL: http://127.0.0.1:8501`. Running `scripts/generate_demo_data.py` writes baseline and drifted CSVs into `Datasets/`, or you can click Load sample datasets on the home page. On Windows, `scripts/start.bat` activates `.venv` (or `venv`) and starts Streamlit.
 
 ### Docker quickstart
+
+Prerequisites: Docker Engine and Docker Compose v2.
 
 ```bash
 docker compose up --build
 ```
 
-Builds the two-stage `Dockerfile` as non-root `appuser`, mounts `./Datasets`, `./Models`, and `./Reports`, binds `127.0.0.1:8501:8501`, and checks `/_stcore/health` with `scripts/healthcheck.py`.
+Expected output: container builds cleanly as non-root `appuser`, binds `127.0.0.1:8501:8501`, mounts `./Datasets`, `./Models`, and `./Reports`, and passes `scripts/healthcheck.py` against `/_stcore/health`.
 
 ---
 
@@ -90,7 +94,7 @@ Builds the two-stage `Dockerfile` as non-root `appuser`, mounts `./Datasets`, `.
 | Command | Purpose |
 |---|---|
 | `ruff check .` | Lint codebase per `pyproject.toml` |
-| `mypy utils` | Run static typechecks across `utils/` |
+| `mypy utils pages app.py scripts` | Run static typechecks across `utils/`, `pages/`, `app.py`, and `scripts/` |
 | `pytest --cov=utils --cov-report=term-missing` | Run test suite with `utils/` coverage |
 | `python scripts/verify_pipeline.py` | Run layout, dependency, HMAC tamper-rejection, and unit tests |
 | `python scripts/benchmark.py --suite all` | Reproduce ingestion, training latency, and drift sensitivity benchmarks |
