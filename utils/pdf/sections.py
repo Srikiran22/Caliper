@@ -1,9 +1,8 @@
-"""Charts and AI insights section builders for PDF reports."""
+"""Chart section builders for PDF reports."""
 
 from __future__ import annotations
 
 from typing import Any
-from xml.sax.saxutils import escape
 
 import pandas as pd
 from reportlab.platypus import Image, Paragraph, Spacer, Table, TableStyle
@@ -92,28 +91,3 @@ def append_charts_section(
         story.append(heat_table)
     story.append(Spacer(1, 10))
     return True
-
-
-def append_ai_insights_section(
-    story: list[Any],
-    include_ai_insights: str,
-    charts_shown: bool,
-    styles: dict[str, Any],
-) -> None:
-    section_no = "10" if charts_shown else "9"
-    story.append(Paragraph(f"{section_no}. AI Executive Insights & Strategy", styles["heading2"]))
-    for line in include_ai_insights.split("\n"):
-        clean_line = line.strip()
-        if not clean_line:
-            continue
-        stripped = clean_line.lstrip("#").strip()
-        bold_match = stripped.startswith("**") and "**" in stripped[2:]
-        if clean_line.startswith("#") or bold_match:
-            text = stripped.replace("**", "").replace("#", "").strip()
-            story.append(Paragraph(escape(text), styles["ai_heading"]))
-        elif stripped.startswith(("-", "*")):
-            story.append(Paragraph(f"• {escape(stripped[1:].strip())}", styles["body"]))
-            story.append(Spacer(1, 2))
-        else:
-            story.append(Paragraph(escape(stripped.replace("*", "")), styles["body"]))
-            story.append(Spacer(1, 3))

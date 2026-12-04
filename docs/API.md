@@ -4,7 +4,7 @@ Package `__init__.py` modules (`utils/paths`, `utils/parsing`, `utils/ml`, `util
 
 ## 1. Resource policy and storage roots (`utils/limits.py`)
 
-Storage roots: `PROJECT_ROOT`, `DATASETS_DIR` (`Datasets/`), `REPORTS_DIR` (`Reports/`), `MODELS_DIR` (`Models/`), `REPORT_TEMPLATES_DIR` (`Reports/templates/`), `CONVERSIONS_MANIFEST` (`Datasets/.conversions.json`).
+Storage roots: `PROJECT_ROOT`, `DATASETS_DIR` (`Datasets/`), `REPORTS_DIR` (`Reports/`), `MODELS_DIR` (`Models/`), `REPORT_TEMPLATES_DIR` (`Reports/templates/`).
 
 Limits (`ResourcePolicy` and module constants):
 - `MAX_UPLOAD_BYTES = 200 * 1024 * 1024` (200 MB), `MAX_AGGREGATE_UPLOAD_BYTES = 250 * 1024 * 1024` (250 MB), `MAX_UPLOAD_FILES = 20`
@@ -22,8 +22,7 @@ Formats and exceptions: `TABULAR_EXTENSIONS`, `TEXT_EXTENSIONS`, `DOCUMENT_EXTEN
 - `safe_stem(value, fallback="model", max_len=100) -> str` (`utils/paths/security.py`): restricts stems to `[A-Za-z0-9-_ ]` with reserved-name and length checks.
 - `get_unique_filename(filename, directory=None, extra_names=None) -> str` (`utils/paths/resolution.py`): thread-locked collision-safe allocation (defaults to `DATASETS_DIR` when `directory=None`) with `O_CREAT | O_EXCL` `.reserve` markers; pair with `release_filename_reservation()` on abort.
 - `atomic_write(target_path, content, mode="w", encoding="utf-8") -> None` (`utils/paths/io.py`): writes a temporary file and replaces via `os.replace`, clearing any reservation marker.
-- `cleanup_storage(...) -> list[str]` and `delete_dataset(filename, directory=None) -> bool` (`utils/paths/io.py`; `delete_dataset` defaults to `DATASETS_DIR` when `directory=None`).
-- `cached_load_dataframe(file_payload, file_name) -> pd.DataFrame` (`utils/parsing/cache.py`): `@st.cache_data(ttl=3600, max_entries=50)` parser dispatcher validating upload size, row, column, cell, and `MAX_DATAFRAME_MEMORY_BYTES` limits.
+- `delete_dataset(filename, directory=None) -> bool` (`utils/paths/io.py`; defaults to `DATASETS_DIR` when `directory=None`).
 - `normalize_and_deduplicate_columns(df)` and `sanitize_for_csv_export(df)` (`utils/frames.py`): normalizes headers (`unnamed`, `_2`, ...) and escapes `=`, `+`, `-`, `@`, `\t`, `\r` prefixes on CSV export.
 - `merge_frames(frames) -> pd.DataFrame` (`utils/batch.py`): concatenates `(filename, df)` pairs with a collision-free provenance column.
 
@@ -38,7 +37,7 @@ Formats and exceptions: `TABULAR_EXTENSIONS`, `TEXT_EXTENSIONS`, `DOCUMENT_EXTEN
 ## 4. Quality, privacy, and cleaning (`utils/quality.py`, `utils/privacy.py`, `utils/preprocessing.py`)
 
 - `quality_metrics(df) -> dict[str, Any]` and `quality_index(df) -> float` (`utils/quality.py`): return `rows`, `cols`, `missing_cells`, `duplicate_rows`, `completeness`, `uniqueness`, `index` (`(completeness + uniqueness) / 2`), and `is_empty`.
-- `detect_sensitive_columns(df) -> dict[str, str]`, `apply_exclusions(df, excluded_columns) -> tuple[pd.DataFrame, bool]`, `detect_sensitive_text(raw_text) -> list[str]` (`utils/privacy.py`): heuristic PII and secret checks across column names and up to `SAMPLE_ROWS = 100` rows (or 50,000 chars).
+- `detect_sensitive_columns(df) -> dict[str, str]` (`utils/privacy.py`): heuristic PII and secret checks across column names and up to `SAMPLE_ROWS = 100` rows.
 - `remove_duplicates(df)`, `fill_missing_values(df, numeric_strategy="mean", categorical_strategy="mode", datetime_strategy="ffill")`, `drop_missing_values(df, threshold=None)` (`utils/preprocessing.py`).
 
 ## 5. EDA and feature engineering (`utils/eda_logic.py`, `utils/feature_engineering.py`)
@@ -67,6 +66,6 @@ Formats and exceptions: `TABULAR_EXTENSIONS`, `TEXT_EXTENSIONS`, `DOCUMENT_EXTEN
 
 - `sample_for_visualization(df, max_rows=25_000, random_state=42)` and `sample_for_analysis(df, max_rows=50_000, random_state=42)` (`utils/sampling.py`).
 - `create_hygiene_gauge`, `create_histogram_plot`, `create_box_violin_plot`, `create_scatter_plot`, `create_bar_count_plot`, `downsample_timeseries`, `create_line_chart`, `create_pie_treemap_plot`, `create_correlation_heatmap` (`utils/charts.py`).
-- `generate_pdf_report(df, dataset_name, report_title="Executive Data Analytics Report", author_name="Caliper", include_ai_insights=None, include_charts=True, source_rows=None, analyzed_rows=None, excluded_columns=None) -> bytes` (`utils/pdf/builder.py`) and `validate_report_template(config)` (`utils/pdf/formatting.py`).
+- `generate_pdf_report(df, dataset_name, report_title="Executive Data Analytics Report", author_name="Caliper", include_charts=True, source_rows=None, analyzed_rows=None, excluded_columns=None) -> bytes` (`utils/pdf/builder.py`) and `validate_report_template(config)` (`utils/pdf/formatting.py`).
 - `safe_error_boundary`, `sanitize_error_message`, `page_header`, `section_card_header`, `metric_card`, `style_plotly_fig` (`utils/theme.py`).
 - `get_logger(module)`, `bind_run_context(entry_point, run_id=None)`, `run_context(entry_point, run_id=None)`, `log_event(logger, level, event, **fields)`, `timed_operation(logger, event, level=INFO, **fields)` (`utils/logsys.py`): stderr JSON or text logging with run context, secret/PII redaction, `CALIPER_LOG_LEVEL` (default `WARNING`), and `CALIPER_LOG_FORMAT` (`json` default or `text`).

@@ -1,4 +1,4 @@
-"""Path security, catalog resolution, file I/O, and conversion provenance for Caliper."""
+"""Path security, catalog resolution, and file I/O for Caliper."""
 
 from __future__ import annotations
 
@@ -11,7 +11,6 @@ from utils.frames import (
     sanitize_for_csv_export,
 )
 from utils.limits import (
-    CONVERSIONS_MANIFEST,
     CSV_ENCODINGS,
     DATASETS_DIR,
     DOCUMENT_EXTENSIONS,
@@ -60,19 +59,8 @@ from utils.parsing import (
     _stream_json_from_buffer,
     _TranscodingStream,
 )
-from utils.paths.conversions import (
-    _MANIFEST_LOCK,
-    CONVERSION_MANIFEST_VERSION,
-    PARSER_POLICY_VERSION,
-    PROMPT_POLICY_VERSION,
-    RECONCILIATION_POLICY_VERSION,
-    compute_conversion_provenance,
-    get_valid_conversion,
-    record_conversion,
-)
 from utils.paths.io import (
     atomic_write,
-    cleanup_storage,
     delete_dataset,
     save_and_activate_dataset,
 )
@@ -89,7 +77,6 @@ from utils.paths.resolution import (
     get_unique_filename,
     list_dataset_files,
     list_ready_datasets,
-    list_source_documents,
     release_filename_reservation,
     resolve_dataset_path,
 )
@@ -102,8 +89,6 @@ from utils.paths.security import (
 )
 
 __all__ = [
-    "CONVERSIONS_MANIFEST",
-    "CONVERSION_MANIFEST_VERSION",
     "CSV_ENCODINGS",
     "DATASETS_DIR",
     "DOCUMENT_EXTENSIONS",
@@ -119,10 +104,7 @@ __all__ = [
     "MAX_UPLOAD_FILES",
     "MAX_XML_DEPTH",
     "MODELS_DIR",
-    "PARSER_POLICY_VERSION",
     "PROJECT_ROOT",
-    "PROMPT_POLICY_VERSION",
-    "RECONCILIATION_POLICY_VERSION",
     "REPORTS_DIR",
     "REPORT_TEMPLATES_DIR",
     "ResourcePolicy",
@@ -133,7 +115,6 @@ __all__ = [
     "AIConversionRequired",
     "_FILENAME_LOCK",
     "_HTMLTableParser",
-    "_MANIFEST_LOCK",
     "_RESERVED_FILENAMES",
     "_ROW_COUNT_CACHE",
     "_TranscodingStream",
@@ -163,22 +144,17 @@ __all__ = [
     "_stream_json_array",
     "_stream_json_from_buffer",
     "atomic_write",
-    "cleanup_storage",
-    "compute_conversion_provenance",
     "compute_upload_signature",
     "delete_dataset",
     "enforce_size_limit",
     "ensure_project_directories",
     "get_dataset_row_count",
     "get_unique_filename",
-    "get_valid_conversion",
     "list_dataset_files",
     "list_ready_datasets",
-    "list_source_documents",
     "normalize_and_deduplicate_columns",
     "read_dataset",
     "read_tabular",
-    "record_conversion",
     "release_filename_reservation",
     "resolve_dataset_path",
     "safe_stem",

@@ -12,7 +12,6 @@ DATASETS_DIR = PROJECT_ROOT / "Datasets"
 REPORTS_DIR = PROJECT_ROOT / "Reports"
 MODELS_DIR = PROJECT_ROOT / "Models"
 REPORT_TEMPLATES_DIR = REPORTS_DIR / "templates"
-CONVERSIONS_MANIFEST = DATASETS_DIR / ".conversions.json"
 
 CSV_ENCODINGS = ("utf-8-sig", "utf-8", "cp1252", "latin1")
 

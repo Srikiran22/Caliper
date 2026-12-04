@@ -31,9 +31,7 @@ from utils.paths import (
     enforce_size_limit,
     ensure_project_directories,
     get_unique_filename,
-    get_valid_conversion,
     read_tabular,
-    record_conversion,
 )
 from utils.pdf import generate_pdf_report
 from utils.quality import quality_index, quality_metrics
@@ -58,82 +56,6 @@ class UploadSafetyAndCollisionsTests(unittest.TestCase):
             seen = {"file.csv", "file_1.csv"}
             u = get_unique_filename("file.csv", directory=tmp, extra_names=seen)
             self.assertEqual(u, "file_2.csv")
-
-    def test_conversion_manifest_caching_and_staleness(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            tmp_manifest = tmp_path / ".conversions.json"
-            tmp_datasets = tmp_path / "Datasets"
-            tmp_datasets.mkdir()
-            dummy_file = tmp_datasets / "doc_txt_converted.csv"
-            dummy_file.write_text("dummy", encoding="utf-8")
-
-            text_a = "name,val\nalice,1"
-            text_b = "name,val\nbob,2"
-
-            record_conversion(
-                "doc_txt_converted.csv",
-                "doc.txt",
-                text_a,
-                model_name="local-v1",
-                extra_instructions="clean data",
-                manifest_path=tmp_manifest,
-            )
-
-            # Same text + model + instructions -> valid reuse
-            valid = get_valid_conversion(
-                "doc.txt",
-                text_a,
-                model_name="local-v1",
-                extra_instructions="clean data",
-                manifest_path=tmp_manifest,
-                datasets_dir=tmp_datasets,
-            )
-            self.assertEqual(valid, "doc_txt_converted.csv")
-
-            # Modified text -> stale, returns None
-            stale_text = get_valid_conversion(
-                "doc.txt",
-                text_b,
-                model_name="local-v1",
-                extra_instructions="clean data",
-                manifest_path=tmp_manifest,
-                datasets_dir=tmp_datasets,
-            )
-            self.assertIsNone(stale_text)
-
-            # Modified model -> invalidates reuse
-            diff_model = get_valid_conversion(
-                "doc.txt",
-                text_a,
-                model_name="gemini-2.5-pro",
-                extra_instructions="clean data",
-                manifest_path=tmp_manifest,
-                datasets_dir=tmp_datasets,
-            )
-            self.assertIsNone(diff_model)
-
-            # Modified instructions -> invalidates reuse
-            diff_instr = get_valid_conversion(
-                "doc.txt",
-                text_a,
-                model_name="gemini-3.8-flash",
-                extra_instructions="different prompt",
-                manifest_path=tmp_manifest,
-                datasets_dir=tmp_datasets,
-            )
-            self.assertIsNone(diff_instr)
-
-            # Different extension, same stem -> does not collide
-            diff_ext = get_valid_conversion(
-                "doc.pdf",
-                text_a,
-                model_name="gemini-3.8-flash",
-                extra_instructions="clean data",
-                manifest_path=tmp_manifest,
-                datasets_dir=tmp_datasets,
-            )
-            self.assertIsNone(diff_ext)
 
 
 class ResourceAndMemoryLimitsTests(unittest.TestCase):

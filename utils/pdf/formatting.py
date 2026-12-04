@@ -79,7 +79,6 @@ def validate_report_template(config: dict[str, Any]) -> dict[str, Any]:
         "title": title or "Caliper Executive Analytics Report",
         "author": author or "Caliper Platform",
         "include_charts": parse_bool(config.get("include_charts"), default=True),
-        "include_ai": parse_bool(config.get("include_ai"), default=True),
         "saved_at": config.get("saved_at"),
     }
 

@@ -28,11 +28,9 @@ from utils.ml import (
 )
 from utils.paths import (
     _detect_csv_delimiter,
-    cleanup_storage,
     get_dataset_row_count,
     list_dataset_files,
     list_ready_datasets,
-    list_source_documents,
     read_tabular,
     safe_stem,
     sanitize_for_csv_export,
@@ -279,7 +277,6 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
             report_title="Privacy Test",
             author_name="Auditor",
             include_charts=False,
-            include_ai_insights="Summary findings here.",
             excluded_columns=["name"],
         )
 
@@ -359,10 +356,10 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
             self.assertEqual(get_dataset_row_count("test.csv"), 2)
 
     # -------------------------------------------------------------------------
-    # Finding L: Source documents vs Ready datasets
+    # Finding L: Ready datasets filtering
     # -------------------------------------------------------------------------
-    def test_source_documents_vs_ready_datasets(self):
-        """list_ready_datasets separates tabular data from source documents."""
+    def test_ready_datasets_excludes_unstructured_files(self):
+        """list_ready_datasets returns only structured tabular files."""
         datasets_dir = self.test_path / "Datasets"
         datasets_dir.mkdir()
         (datasets_dir / "table.csv").write_text("a\n1", encoding="utf-8")
@@ -371,42 +368,13 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
 
         with patch("utils.paths.DATASETS_DIR", datasets_dir):
             ready = list_ready_datasets()
-            sources = list_source_documents()
             tabular_files = list_dataset_files(tabular_only=True)
 
             self.assertIn("table.csv", ready)
             self.assertNotIn("document.pdf", ready)
             self.assertNotIn("notes.txt", ready)
 
-            self.assertIn("document.pdf", sources)
-            self.assertIn("notes.txt", sources)
-            self.assertNotIn("table.csv", sources)
-
             self.assertEqual(ready, tabular_files)
-
-    # -------------------------------------------------------------------------
-    # Finding O: Storage cleanup contract
-    # -------------------------------------------------------------------------
-    def test_storage_cleanup_contract(self):
-        """cleanup_storage preserves files containing .tmp. and purges true tmp files."""
-        storage_dir = self.test_path / "storage"
-        storage_dir.mkdir()
-
-        # Legitimate file containing .tmp.
-        legit = storage_dir / "report.tmp.data.csv"
-        legit.write_text("data", encoding="utf-8")
-
-        # True temporary files matching regex contracts
-        temp1 = storage_dir / "dataset.csv.tmp.1234abcd"
-        temp1.write_text("temp", encoding="utf-8")
-        temp2 = storage_dir / ".file.csv.reserve"
-        temp2.write_text("lock", encoding="utf-8")
-
-        cleanup_storage(directory=storage_dir, include_temp_only=True)
-
-        self.assertTrue(legit.exists(), "Legitimate filename containing .tmp. must be preserved")
-        self.assertFalse(temp1.exists(), "True temporary file must be purged")
-        self.assertFalse(temp2.exists(), "True reserve lock file must be purged")
 
     # -------------------------------------------------------------------------
     # Finding P: Safe filename stem
@@ -438,22 +406,18 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
             "title": "Quarterly Report",
             "author": "Analyst",
             "include_charts": "false",
-            "include_ai": "0",
         }
         validated = validate_report_template(config)
         self.assertFalse(validated["include_charts"])
-        self.assertFalse(validated["include_ai"])
 
         # True boolean values
         config_true = {
             "title": "Quarterly Report",
             "author": "Analyst",
             "include_charts": "true",
-            "include_ai": 1,
         }
         validated_true = validate_report_template(config_true)
         self.assertTrue(validated_true["include_charts"])
-        self.assertTrue(validated_true["include_ai"])
 
         # Non-dict rejected
         with self.assertRaises(ValueError):
@@ -732,8 +696,6 @@ from utils.dataset_ui import (
 from utils.paths import (
     delete_dataset,
     get_unique_filename,
-    get_valid_conversion,
-    record_conversion,
     release_filename_reservation,
     resolve_dataset_path,
 )
@@ -770,22 +732,15 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         self.assertEqual(sanitized["col"].iloc[4], "normal text")
 
     # -------------------------------------------------------------------------
-    # Active reservation protection in cleanup_storage
+    # Active filename reservation release
     # -------------------------------------------------------------------------
-    def test_cleanup_storage_protects_active_reservation(self):
+    def test_release_filename_reservation_removes_marker(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
-            # Allocate active reservation
             res_name = get_unique_filename("data.csv", directory=tmp_dir)
             reserve_file = tmp_dir / f".{res_name}.reserve"
             self.assertTrue(reserve_file.exists())
 
-            # Cleanup should NOT delete active reservation
-            removed = cleanup_storage(directory=tmp_dir, include_temp_only=True)
-            self.assertTrue(reserve_file.exists())
-            self.assertNotIn(str(reserve_file), removed)
-
-            # Releasing reservation allows cleanup
             release_filename_reservation(res_name, directory=tmp_dir)
             self.assertFalse(reserve_file.exists())
 
@@ -899,35 +854,6 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         # Both parent features should exist distinctly without cat absorbing category_type
         for k in grouped:
             self.assertIn(k, ["cat", "category_type"])
-
-    # -------------------------------------------------------------------------
-    # AI conversion cache matches content provenance across renamed files
-    # -------------------------------------------------------------------------
-    def test_conversion_cache_matches_across_collision_renamed_files(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            manifest = tmp_path / ".conversions.json"
-            conv_file = tmp_path / "raw_txt_converted.csv"
-            conv_file.write_text("col1,col2\nval1,val2", encoding="utf-8")
-
-            record_conversion(
-                "raw_txt_converted.csv",
-                "raw.txt",
-                "hello world tabular source",
-                model_name="gemini-3.8-flash",
-                manifest_path=manifest,
-                datasets_dir=tmp_path,
-            )
-
-            # Query with collision-renamed file "raw_1.txt" having identical content
-            matched = get_valid_conversion(
-                "raw_1.txt",
-                "hello world tabular source",
-                model_name="gemini-3.8-flash",
-                manifest_path=manifest,
-                datasets_dir=tmp_path,
-            )
-            self.assertEqual(matched, "raw_txt_converted.csv")
 
     # -------------------------------------------------------------------------
     # P-04, P-05, P-11: Chart visualization self-sampling

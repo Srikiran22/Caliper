@@ -142,13 +142,6 @@ def list_ready_datasets(directory: Path | str | None = None) -> list[str]:
     return list_dataset_files(directory=directory, tabular_only=True)
 
 
-def list_source_documents(directory: Path | str | None = None) -> list[str]:
-    """Return unstructured or source documents that require AI extraction before analysis."""
-    all_files = list_dataset_files(directory=directory, tabular_only=False)
-    tabular = set(list_dataset_files(directory=directory, tabular_only=True))
-    return [f for f in all_files if f not in tabular]
-
-
 def resolve_dataset_path(dataset: str) -> Path:
     path = Path(dataset)
     if ".." in path.parts:

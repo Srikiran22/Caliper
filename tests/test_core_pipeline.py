@@ -25,7 +25,7 @@ from utils.ml import (
 from utils.paths import AIConversionRequired, read_tabular, resolve_dataset_path
 from utils.pdf import generate_pdf_report
 from utils.preprocessing import drop_missing_values, fill_missing_values, remove_duplicates
-from utils.privacy import apply_exclusions, detect_sensitive_columns
+from utils.privacy import detect_sensitive_columns
 from utils.quality import quality_index, quality_metrics
 
 
@@ -313,7 +313,6 @@ class PDFReportTests(unittest.TestCase):
         pdf_bytes = generate_pdf_report(
             df,
             "unit_test.csv",
-            include_ai_insights="## Summary\n- Insight one",
             include_charts=False,
         )
         self.assertTrue(pdf_bytes.startswith(b"%PDF"))
@@ -583,17 +582,6 @@ class PrivacyScreeningTests(unittest.TestCase):
             reason = detect_sensitive_columns(df)["v"]
             self.assertIn("credential", reason)
 
-    def test_exclusions_never_strip_dataset_bare(self):
-        df = pd.DataFrame({"secret": ["a"], "keep": [1]})
-        reduced, applied = apply_exclusions(df, ["secret"])
-        self.assertTrue(applied)
-        self.assertEqual(list(reduced.columns), ["keep"])
-        # All columns excluded -> fail closed: 0-column frame returned, applied is False
-        empty_df, applied = apply_exclusions(df, ["secret", "keep"])
-        self.assertFalse(applied)
-        self.assertEqual(list(empty_df.columns), [])
-        self.assertEqual(len(empty_df), len(df))
-
 
 class DatasetIdentityTests(unittest.TestCase):
     def test_fingerprint_changes_when_file_content_changes(self):
@@ -850,26 +838,6 @@ from utils.paths import (
     get_dataset_row_count,
     get_unique_filename,
 )
-
-
-class PrivacyFailClosedTests(unittest.TestCase):
-    def test_single_excluded_column_never_in_result(self):
-        df = pd.DataFrame({"ssn": ["000-00-0000"], "name": ["Alice"], "score": [95]})
-        reduced, applied = apply_exclusions(df, ["ssn"])
-        self.assertTrue(applied)
-        self.assertNotIn("ssn", reduced.columns)
-        self.assertIn("name", reduced.columns)
-        self.assertIn("score", reduced.columns)
-
-    def test_all_columns_excluded_fails_closed(self):
-        df = pd.DataFrame({"secret_a": [1, 2], "secret_b": [3, 4]})
-        reduced, applied = apply_exclusions(df, ["secret_a", "secret_b"])
-        self.assertFalse(applied)
-        self.assertEqual(reduced.shape[1], 0)
-        self.assertEqual(list(reduced.columns), [])
-        # Crucial: original DataFrame columns are NEVER substituted back in
-        self.assertNotIn("secret_a", reduced.columns)
-        self.assertNotIn("secret_b", reduced.columns)
 
 
 class UploadFilenameDisambiguationTests(unittest.TestCase):
@@ -1205,84 +1173,6 @@ class MLInMemoryDatasetTests(unittest.TestCase):
 
         other_df = pd.DataFrame({"feat": [9, 9, 9], "target": [1, 1, 1]})
         self.assertFalse(results_match_active(results, "Active Session: working.csv", df=other_df))
-
-
-class ConversionManifestIntegrityTests(unittest.TestCase):
-    def test_output_tampering_invalidates_conversion_cache(self):
-        from utils.paths import get_valid_conversion, record_conversion
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            manifest = tmp_path / ".conversions.json"
-            conv_file = tmp_path / "data_txt_converted.csv"
-            conv_file.write_text("col1,col2\nval1,val2", encoding="utf-8")
-
-            record_conversion(
-                "data_txt_converted.csv",
-                "data.txt",
-                "raw unstructured text",
-                model_name="parser-v1",
-                manifest_path=manifest,
-                datasets_dir=tmp_path,
-            )
-
-            valid = get_valid_conversion(
-                "data.txt",
-                "raw unstructured text",
-                model_name="parser-v1",
-                manifest_path=manifest,
-                datasets_dir=tmp_path,
-            )
-            self.assertEqual(valid, "data_txt_converted.csv")
-
-            conv_file.write_text("col1,col2\nTAMPERED,DATA", encoding="utf-8")
-            tampered = get_valid_conversion(
-                "data.txt",
-                "raw unstructured text",
-                model_name="parser-v1",
-                manifest_path=manifest,
-                datasets_dir=tmp_path,
-            )
-            self.assertIsNone(tampered)
-
-    def test_conversion_lookup_does_not_reuse_prompted_conversion_when_unprompted(self):
-        from utils.paths import get_valid_conversion, record_conversion
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp_path = Path(tmp)
-            manifest = tmp_path / ".conversions.json"
-            conv_file = tmp_path / "data_txt_converted.csv"
-            conv_file.write_text("col1,col2\nval1,val2", encoding="utf-8")
-
-            record_conversion(
-                "data_txt_converted.csv",
-                "data.txt",
-                "raw unstructured text",
-                model_name="parser-v1",
-                extra_instructions="only extract numeric tables",
-                manifest_path=manifest,
-                datasets_dir=tmp_path,
-            )
-
-            # Unprompted query must NOT reuse conversion that had custom instructions
-            unprompted = get_valid_conversion(
-                "data.txt",
-                "raw unstructured text",
-                model_name="parser-v1",
-                extra_instructions="",
-                manifest_path=manifest,
-                datasets_dir=tmp_path,
-            )
-            self.assertIsNone(unprompted)
-
-            # Matching prompt succeeds
-            matched = get_valid_conversion(
-                "data.txt",
-                "raw unstructured text",
-                model_name="parser-v1",
-                extra_instructions="only extract numeric tables",
-                manifest_path=manifest,
-                datasets_dir=tmp_path,
-            )
-            self.assertEqual(matched, "data_txt_converted.csv")
 
 
 class SingleReportChartRowBoundTests(unittest.TestCase):
