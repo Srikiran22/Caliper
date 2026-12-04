@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ## [Unreleased]
 
 ### Added
+- `src/caliper/` package (`CheckResult`, `CheckStatus`, `AuditPolicy`, `caliper audit` CLI via `[project.scripts]`, and `utils.checks` compatibility shim) enforcing duplicate overlap, group leakage, and temporal lookahead gates with JSON output and exit codes `0`/`1`/`2`.
+- `caliper.toml` release-gate policy file, real UCI Oxford Parkinsons hero demo ([`examples/hero_demo.py`](examples/hero_demo.py)), and fault-injection recall benchmark ([`scripts/evaluate_fault_injection.py`](scripts/evaluate_fault_injection.py)).
+- `[project].dependencies` in `pyproject.toml`.
 - `.env.example` documenting optional logging and signing-key environment variables.
 - `Makefile` command shortcuts and `pythonpath = ["."]` in `pyproject.toml` so `pytest` runs consistently on fresh checkouts.
 - `.github/PULL_REQUEST_TEMPLATE.md`, `.github/ISSUE_TEMPLATE/bug_report.yml`, `.github/ISSUE_TEMPLATE/config.yml`, and `.github/CODEOWNERS`.
@@ -24,6 +27,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 - Resolved `mypy` errors across `utils/`, `pages/`, `app.py`, and `scripts/` and verified clean CI checkouts pass `scripts/verify_pipeline.py --check-only` without pre-existing `Datasets/`, `Models/`, or `Reports/` directories.
 - Vectorized `_cap_hue_column()` in `utils/charts.py` (with `Categorical` dtype support) and bound `pages/predict.py` scoring cache keys to `threshold_override` and validated datetime-converted probability features.
 - Updated `actions/checkout`, `actions/setup-python`, and locked Python dependencies in `requirements-lock.txt`.
+- Replaced the silent `TimeSeriesSplit` `cross_val_predict` fallback with an expanding-window OOF collector (`_collect_expanding_oof_proba()`) and visible warnings in `utils/ml/evaluation.py` and `utils/ui_ml_helpers.py`.
+- Fixed nullable extension dtype (`boolean`, `Int64`, `Float64`) imputation in `fill_missing_values()`, excluded all-`NaN` target groups before group-count filtering in `calculate_anova()`, preserved unrounded BH-FDR $q$-values in `benjamini_hochberg_correction()`, and deduplicated numeric hue dropdown columns in `pages/visualization.py`.
 
 ### Removed
 - Removed unused conversion-manifest helpers (`utils/paths/conversions.py`), unused Streamlit-coupled cache (`utils/parsing/cache.py`), unused PDF AI insight rendering hooks, and package-level `sys.modules.get` monkeypatch shims so core `utils.*` packages import cleanly without Streamlit.

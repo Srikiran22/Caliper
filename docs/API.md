@@ -70,3 +70,10 @@ Formats and exceptions: `TABULAR_EXTENSIONS`, `TEXT_EXTENSIONS`, `DOCUMENT_EXTEN
 - `generate_pdf_report(df, dataset_name, report_title="Executive Data Analytics Report", author_name="Caliper", include_charts=True, source_rows=None, analyzed_rows=None, excluded_columns=None) -> bytes` (`utils/pdf/builder.py`) and `validate_report_template(config)` (`utils/pdf/formatting.py`).
 - `sanitize_error_message`, `page_header`, `section_card_header`, `metric_card`, `style_plotly_fig` (`utils/theme.py`).
 - `get_logger(module)`, `bind_run_context(entry_point, run_id=None)`, `run_context(entry_point, run_id=None)`, `log_event(logger, level, event, **fields)`, `timed_operation(logger, event, level=INFO, **fields)` (`utils/logsys.py`): stderr JSON or text logging with run context, secret/PII redaction, `CALIPER_LOG_LEVEL` (default `WARNING`), and `CALIPER_LOG_FORMAT` (`json` default or `text`).
+
+## 9. Release-gate SDK and CLI (`src/caliper/`, `utils/checks.py`)
+
+- `CheckStatus` (`PASS`, `WARN`, `FAIL`, `SKIPPED`) and frozen `CheckResult(check_id, status, message, metric=None, threshold=None, details=...)` (`src/caliper/results.py`, re-exported via `caliper` and `utils/checks.py`).
+- `AuditPolicy` and `load_policy(path=None)` (`src/caliper/policy.py`): loads `[audit]` thresholds from `caliper.toml` via `tomllib`.
+- `check_exact_duplicate_overlap(...)`, `check_group_leakage(...)`, `check_temporal_leakage(...)`, `run_audit(...)`, `compute_exit_code(...)`, and `audit_to_dict(...)` (`src/caliper/audit.py`).
+- `caliper audit --train <path> --test <path> [--group-col <col>] [--target-col <col>] [--time-col <col>] [--policy <toml>] [--json]` (`src/caliper/cli.py`, `[project.scripts]`): emits human-readable or JSON output with exit codes `0` (pass), `1` (gate failed), and `2` (bad input).

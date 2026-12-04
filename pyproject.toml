@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "caliper"
 version = "2.2.0"
-description = "Local tabular ML app with leak-free pipelines, KS/FDR/TVD drift checks, bounded ingestion, and HMAC-signed model artifacts."
+description = "Catch validation mistakes that make tabular models look better than they are, and enforce pass/fail release gates in CI."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"

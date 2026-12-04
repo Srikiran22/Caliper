@@ -49,7 +49,7 @@ jobs:
         run: ruff check --output-format=github .
 
       - name: Typecheck (mypy)
-        run: mypy utils pages app.py scripts
+        run: mypy utils pages app.py scripts src/caliper
 
       - name: Static pipeline & HMAC invariant check
         run: python scripts/verify_pipeline.py --check-only
@@ -87,8 +87,10 @@ jobs:
       - name: Run test suite with coverage gate
         run: pytest --cov=utils --cov-report=term-missing --cov-fail-under=75
 
-      - name: Smoke-test deterministic demo & drift audit CLI
-        run: python scripts/generate_demo_data.py --output-dir /tmp/caliper-demo --verify-drift
+      - name: Smoke-test deterministic demo, hero demo & drift audit CLI
+        run: |
+          python scripts/generate_demo_data.py --output-dir /tmp/caliper-demo --verify-drift
+          python examples/hero_demo.py
 
   docker-build:
     name: Docker Image Build
