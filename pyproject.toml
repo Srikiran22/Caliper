@@ -41,9 +41,12 @@ dependencies = [
 dev = ["ruff", "mypy", "pytest", "pytest-cov"]
 
 [tool.setuptools.packages.find]
-include = ["utils*", "pages*"]
+where = ["src", "."]
+include = ["caliper*", "utils*", "pages*"]
+namespaces = false
 
 [tool.setuptools]
+package-dir = { "caliper" = "src/caliper" }
 py-modules = ["app"]
 
 [tool.ruff]
@@ -69,13 +72,14 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["utils", "pages"]
+known-first-party = ["caliper", "utils", "pages"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["E402"]
 
 [tool.mypy]
 python_version = "3.11"
+mypy_path = "src"
 explicit_package_bases = true
 warn_return_any = true
 warn_unused_configs = true
@@ -84,7 +88,7 @@ check_untyped_defs = true
 no_implicit_optional = true
 
 [tool.coverage.run]
-source = ["utils", "pages", "app"]
+source = ["caliper", "utils", "pages", "app"]
 omit = ["tests/*", "scratch/*"]
 
 [tool.coverage.report]
@@ -93,7 +97,7 @@ skip_covered = true
 
 [tool.pytest.ini_options]
 minversion = "7.0"
-pythonpath = ["."]
+pythonpath = ["src", "."]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
 addopts = "-v --tb=short"
