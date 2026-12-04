@@ -71,11 +71,11 @@ flowchart TD
 
 Format handlers under `utils/parsing/`, `utils/markup_parsing.py`, and `utils/paths/`:
 - CSV and TSV (`parsing/delimited.py`, `parsing/bounds.py`): header width check, delimiter detection, chunked reads (`chunksize=25_000`), and string-cardinality checks.
-- XLSX and XLS (`paths/security.py`, `paths/readers.py`): `_check_zip_bomb()` checks the 100 MB uncompressed ceiling and `>100:1` compression ratios before calling `pd.read_excel()`.
+- XLSX and XLS (`paths/security.py`, `paths/readers.py`): `_check_zip_bomb()` inspects both headers and streaming decompressed bytes against the 100 MB ceiling and `>100:1` compression ratios above 50 MB before calling `pd.read_excel()` or `openpyxl.load_workbook()`.
 - JSON, JSONL, and NDJSON (`parsing/json_stream.py`, `parsing/structured.py`): row-bounded streaming, 2 MB unstreamable object ceiling, and column count validation.
 - Parquet (`parsing/structured.py`): PyArrow metadata inspection and row-bounded `iter_batches()` reads.
 - XML and HTML (`utils/markup_parsing.py`): SAX DTD and entity rejection (`_reject_dtd`), nesting depth limit (`MAX_XML_DEPTH = 50`), and largest-table HTML extraction.
-- SQLite (`pages/upload.py`): writes uploaded `.db`, `.sqlite`, and `.sqlite3` files to a temporary file, lists user tables via `sqlite3`, runs `pd.read_sql_query`, and saves CSV output into `Datasets/`.
+- SQLite (`pages/upload.py`, `utils/paths/readers.py`): enforces `enforce_size_limit()`, writes uploaded `.db`, `.sqlite`, and `.sqlite3` files to a temporary file, lists user tables and executes queries via `read_sqlite_query()` in `?mode=ro` URI mode under a read-only SQLite authorizer and bounded chunked DataFrame limits, and cleans up the temporary file in `finally`.
 - TXT and PDF (`parsing/delimited.py`, `parsing/structured.py`): delimited sniffing via `csv.Sniffer`; unstructured PDF, TXT, or HTML text (capped at 30 pages / 50,000 chars) raises `UnstructuredInputError` locally.
 
 Path safety and atomic file I/O (`utils/paths/resolution.py`, `utils/paths/security.py`, `utils/paths/io.py`, `utils/frames.py`, `utils/batch.py`): `resolve_dataset_path()` and `safe_stem()` block path traversal, Windows ADS, and reserved device names. `get_unique_filename()` allocates collision-free names with `O_CREAT | O_EXCL` `.reserve` files, `atomic_write()` replaces targets via `os.replace`, `sanitize_for_csv_export()` escapes spreadsheet formula prefixes, and `merge_frames()` prepends provenance columns.

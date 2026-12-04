@@ -18,6 +18,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 - Pinned GitHub Actions in `.github/workflows/ci.yml` to commit SHAs with `persist-credentials: false`, job timeouts, and Dependabot `cooldown` settings.
 
 ### Fixed
+- Hardened SQLite ingestion in `utils/paths/readers.py` and `pages/upload.py` with upload size checks, read-only `?mode=ro` connections, a read-only `set_authorizer()`, bounded row/column/cell/memory limits, and safe temporary-file cleanup.
+- Fixed standalone CLI export (`utils/ml/export.py`) to verify and deserialize in-memory bytes via `io.BytesIO(content)` (eliminating TOCTOU) and stream CSV inputs under size/row/column/cell/RAM caps; checked `stat().st_size` before reading model artifacts in `load_trained_model()`, made `verify_model_artifact_signature()` strictly read-only when `.model_signing_key` is absent, escaped `positive_class` HTML in `utils/ui_ml_helpers.py`, added streaming decompression checks and `.xlsx` row-count protection to `_check_zip_bomb()`, and fixed category schema isolation, `pipe.classes_` alignment, bounded OOF probability estimation, cloned `dummy_pipe` preprocessors, and holdout isolation in threshold tuning.
 - Resolved `mypy utils` type errors across `utils/` and ensured clean CI checkouts pass `scripts/verify_pipeline.py --check-only` without pre-existing `Datasets/`, `Models/`, or `Reports/` directories.
 - Updated `actions/checkout`, `actions/setup-python`, and locked Python dependencies in `requirements-lock.txt`.
 

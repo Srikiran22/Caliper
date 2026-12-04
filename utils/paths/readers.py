@@ -6,6 +6,7 @@ import contextlib
 import csv
 import io
 import os
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -87,6 +88,9 @@ def get_dataset_row_count(dataset: str) -> int | None:
             logger.debug("suppressed error in %s: %s", "get_dataset_row_count", exc)
 
     elif suffix in {".xlsx", ".xls"}:
+        if suffix == ".xlsx":
+            with path.open("rb") as archive_handle:
+                _check_zip_bomb(archive_handle, max_uncompressed_bytes=100 * 1024 * 1024)
         try:
             wb = openpyxl.load_workbook(path, read_only=True)
             sheet = wb.worksheets[0] if wb.worksheets else wb.active
@@ -260,41 +264,147 @@ def read_tabular(
             )
 
         if df is not None:
-            if limit_check and len(df) > max_ing_rows:
-                log_event(logger, "WARNING", "dataset_rejected", reason="row_limit", row_count=len(df))
-                raise ValueError(
-                    f"Dataset contains over {max_ing_rows:,} rows, which exceeds the maximum supported limit "
-                    f"of {max_ing_rows:,} rows. Filter or split the file before ingestion."
-                )
             if not limit_check and max_rows is not None and len(df) > max_rows:
                 df = df.head(max_rows)
-            if df.shape[1] > max_ing_cols:
-                log_event(logger, "WARNING", "dataset_rejected", reason="column_limit", col_count=df.shape[1])
-                raise ValueError(
-                    f"Dataset contains {df.shape[1]:,} columns, which exceeds the maximum supported limit "
-                    f"of {max_ing_cols} columns. Filter or transpose the file before ingestion."
-                )
-            total_cells = len(df) * df.shape[1]
-            if limit_check and total_cells > max_ing_cells:
-                log_event(logger, "WARNING", "dataset_rejected", reason="cell_limit", cell_count=total_cells)
-                raise ValueError(
-                    f"Dataset contains {total_cells:,} cells ({len(df):,} rows × {df.shape[1]:,} columns), "
-                    f"which exceeds the maximum supported limit of {max_ing_cells:,} cells. "
-                    "Filter, sample, or split the dataset before ingestion."
-                )
             df_deep_bytes = int(df.memory_usage(index=True, deep=True).sum())
-            if limit_check and df_deep_bytes > ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES:
-                log_event(logger, "WARNING", "dataset_rejected", reason="memory_limit", deep_bytes=df_deep_bytes)
-                raise ValueError(
-                    f"Dataset in-memory footprint ({df_deep_bytes / (1024 * 1024):.1f} MB) exceeds "
-                    f"the maximum allowed memory budget of {ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES // (1024 * 1024)} MB. "
-                    "Filter, sample, or downcast columns before ingestion."
-                )
+            _enforce_tabular_limits(
+                row_count=len(df),
+                col_count=df.shape[1],
+                deep_bytes=df_deep_bytes,
+                max_rows=max_ing_rows if limit_check else None,
+                max_cols=max_ing_cols,
+                max_cells=max_ing_cells if limit_check else None,
+            )
             op_fields["row_count"] = len(df)
             op_fields["col_count"] = df.shape[1]
             op_fields["deep_bytes"] = df_deep_bytes
             return normalize_and_deduplicate_columns(df)
         raise UnstructuredInputError("Unsupported tabular payload.", raw_text="", filename=name)
+
+
+def _enforce_tabular_limits(
+    *,
+    row_count: int,
+    col_count: int,
+    deep_bytes: int,
+    max_rows: int | None,
+    max_cols: int,
+    max_cells: int | None,
+    max_memory_bytes: int = ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES,
+) -> None:
+    """Enforce row, column, cell, and deep RAM ingestion limits uniformly."""
+    if max_rows is not None and row_count > max_rows:
+        log_event(logger, "WARNING", "dataset_rejected", reason="row_limit", row_count=row_count)
+        raise ValueError(
+            f"Dataset contains over {max_rows:,} rows, which exceeds the maximum supported limit "
+            f"of {max_rows:,} rows. Filter or split the file before ingestion."
+        )
+    if col_count > max_cols:
+        log_event(logger, "WARNING", "dataset_rejected", reason="column_limit", col_count=col_count)
+        raise ValueError(
+            f"Dataset contains {col_count:,} columns, which exceeds the maximum supported limit "
+            f"of {max_cols} columns. Filter or transpose the file before ingestion."
+        )
+    total_cells = row_count * col_count
+    if max_cells is not None and total_cells > max_cells:
+        log_event(logger, "WARNING", "dataset_rejected", reason="cell_limit", cell_count=total_cells)
+        raise ValueError(
+            f"Dataset contains {total_cells:,} cells ({row_count:,} rows × {col_count:,} columns), "
+            f"which exceeds the maximum supported limit of {max_cells:,} cells. "
+            "Filter, sample, or split the dataset before ingestion."
+        )
+    if deep_bytes > max_memory_bytes:
+        log_event(logger, "WARNING", "dataset_rejected", reason="memory_limit", deep_bytes=deep_bytes)
+        raise ValueError(
+            f"Dataset in-memory footprint ({deep_bytes / (1024 * 1024):.1f} MB) exceeds "
+            f"the maximum allowed memory budget of {max_memory_bytes // (1024 * 1024)} MB. "
+            "Filter, sample, or downcast columns before ingestion."
+        )
+
+
+_SQLITE_ALLOWED_ACTIONS = frozenset({
+    sqlite3.SQLITE_SELECT,
+    sqlite3.SQLITE_READ,
+    sqlite3.SQLITE_FUNCTION,
+})
+
+
+def _sqlite_read_only_authorizer(
+    action: int,
+    _arg1: str | None,
+    _arg2: str | None,
+    _db_name: str | None,
+    _trigger_name: str | None,
+) -> int:
+    """Permit strictly read-only SELECT queries; deny PRAGMA, ATTACH, and writes."""
+    return sqlite3.SQLITE_OK if action in _SQLITE_ALLOWED_ACTIONS else sqlite3.SQLITE_DENY
+
+
+def _connect_sqlite_readonly(db_path: Path | str) -> sqlite3.Connection:
+    resolved = Path(db_path).resolve()
+    if not resolved.is_file():
+        raise ValueError(f"SQLite database file not found: {db_path}")
+    enforce_size_limit(resolved.stat().st_size, label=f"SQLite database '{resolved.name}'")
+    conn = sqlite3.connect(f"file:{resolved}?mode=ro", uri=True)
+    conn.set_authorizer(_sqlite_read_only_authorizer)
+    return conn
+
+
+def list_sqlite_tables(db_path: Path | str) -> list[str]:
+    """List user tables in an uploaded SQLite database opened in read-only mode."""
+    conn = _connect_sqlite_readonly(db_path)
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';"
+        )
+        return [str(row[0]) for row in cursor.fetchall()]
+    finally:
+        conn.close()
+
+
+def read_sqlite_query(db_path: Path | str, query: str) -> pd.DataFrame:
+    """Execute a read-only SQLite SELECT query under full row, column, cell, and RAM caps."""
+    if not query or not query.strip():
+        raise ValueError("SQL query must not be empty.")
+    conn = _connect_sqlite_readonly(db_path)
+    try:
+        max_rows = limits.MAX_INGESTION_ROWS
+        max_cols = limits.MAX_INGESTION_COLUMNS
+        max_cells = limits.MAX_INGESTION_CELLS
+
+        chunks: list[pd.DataFrame] = []
+        total_rows = 0
+        running_mem = 0
+        for chunk in pd.read_sql_query(query, conn, chunksize=25_000):
+            total_rows += len(chunk)
+            running_mem += int(chunk.memory_usage(index=True, deep=True).sum())
+            _enforce_tabular_limits(
+                row_count=total_rows,
+                col_count=chunk.shape[1],
+                deep_bytes=running_mem,
+                max_rows=max_rows,
+                max_cols=max_cols,
+                max_cells=max_cells,
+            )
+            chunks.append(chunk)
+
+        if not chunks:
+            return pd.DataFrame()
+        combined = chunks[0] if len(chunks) == 1 else pd.concat(chunks, ignore_index=True)
+        _enforce_tabular_limits(
+            row_count=len(combined),
+            col_count=combined.shape[1],
+            deep_bytes=int(combined.memory_usage(index=True, deep=True).sum()),
+            max_rows=max_rows,
+            max_cols=max_cols,
+            max_cells=max_cells,
+        )
+        return normalize_and_deduplicate_columns(combined)
+    except (sqlite3.Error, pd.errors.DatabaseError) as exc:
+        raise ValueError(f"SQLite query rejected or failed under read-only policy: {exc}") from exc
+    finally:
+        conn.close()
 
 
 def read_dataset(dataset: str | Path, max_rows: int | None = None) -> pd.DataFrame:

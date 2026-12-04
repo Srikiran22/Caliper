@@ -44,6 +44,14 @@ def _read_validated_key(key_path: Path) -> bytes:
     return key
 
 
+def _read_existing_signing_key(directory: Path) -> bytes | None:
+    """Read an existing signing key without creating one as a side effect."""
+    key_path = directory / MODEL_SIGNING_KEY_FILENAME
+    if not key_path.is_file():
+        return None
+    return _read_validated_key(key_path)
+
+
 def _get_or_create_model_signing_key(directory: Path | str | None = None) -> bytes:
     """Thread-safe and cross-process atomic acquisition of the HMAC model signing key.
 
@@ -178,7 +186,17 @@ def verify_model_artifact_signature(
         if not isinstance(expected_sig, str) or not expected_sig:
             return False
         resolved_key_dir = _resolve_signing_key_dir(p, key_dir=key_dir)
-        key = _get_or_create_model_signing_key(directory=resolved_key_dir)
+        key = _read_existing_signing_key(resolved_key_dir)
+        if key is None:
+            log_event(
+                logger,
+                "WARNING",
+                "model_signature_rejected",
+                model_file=p.name,
+                hmac_verified=False,
+                reason="missing_signing_key",
+            )
+            return False
         if content is None:
             content = p.read_bytes()
         actual_sig = hmac.new(key, content, hashlib.sha256).hexdigest()

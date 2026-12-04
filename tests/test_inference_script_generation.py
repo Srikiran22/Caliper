@@ -124,5 +124,11 @@ class TestInferenceScriptGeneration(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0, "Script should fail on threshold > 1.0")
         self.assertIn("must be strictly between", res.stderr)
 
+    def test_standalone_script_deserializes_verified_bytes_and_bounds_csv(self):
+        code = generate_standalone_inference_code(self.bundle, model_rel_path="model.joblib")
+        self.assertIn("joblib.load(io.BytesIO(content))", code)
+        self.assertNotIn("joblib.load(model_path)", code)
+        self.assertIn("chunksize=", code)
+
 if __name__ == "__main__":
     unittest.main()

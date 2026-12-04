@@ -1,5 +1,4 @@
 import io
-import sqlite3
 import tempfile
 from pathlib import Path
 
@@ -27,8 +26,11 @@ from utils.paths import (
     atomic_write,
     compute_upload_signature,
     delete_dataset,
+    enforce_size_limit,
     get_unique_filename,
     list_ready_datasets,
+    list_sqlite_tables,
+    read_sqlite_query,
     read_tabular,
     release_filename_reservation,
     safe_stem,
@@ -234,15 +236,16 @@ with tab_sqlite:
         )
 
         if sqlite_file:
-            with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp_db:
-                tmp_db.write(sqlite_file.getvalue())
-                tmp_db_path = tmp_db.name
-
+            tmp_db_path: Path | None = None
             try:
-                conn = sqlite3.connect(tmp_db_path)
-                cursor = conn.cursor()
-                cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
-                tables = [r[0] for r in cursor.fetchall()]
+                enforce_size_limit(getattr(sqlite_file, "size", None), label=f"SQLite file '{sqlite_file.name}'")
+                payload = sqlite_file.getvalue()
+                enforce_size_limit(len(payload), label=f"SQLite file '{sqlite_file.name}'")
+                with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as tmp_db:
+                    tmp_db.write(payload)
+                    tmp_db_path = Path(tmp_db.name)
+
+                tables = list_sqlite_tables(tmp_db_path)
 
                 if not tables:
                     st.warning("No user tables found in this SQLite database.")
@@ -250,14 +253,18 @@ with tab_sqlite:
                     col_t1, col_t2 = st.columns([1, 2])
                     with col_t1:
                         selected_table = st.selectbox("Select table to extract", tables)
+                    escaped_table = str(selected_table).replace('"', '""')
                     with col_t2:
-                        custom_query = st.text_input("Optional SQL Query override", value=f"SELECT * FROM `{selected_table}` LIMIT 100000")
+                        custom_query = st.text_input(
+                            "Optional SQL Query override",
+                            value=f'SELECT * FROM "{escaped_table}" LIMIT 100000',
+                        )
 
-                    query_to_run = custom_query.strip() if custom_query.strip() else f"SELECT * FROM `{selected_table}`"
+                    query_to_run = custom_query.strip() if custom_query.strip() else f'SELECT * FROM "{escaped_table}"'
 
                     if st.button("Run SQL & Ingest Table", type="primary", key="btn_run_sql"):
                         with st.spinner("Executing SQL extraction query..."):
-                            sql_df = pd.read_sql_query(query_to_run, conn)
+                            sql_df = read_sqlite_query(tmp_db_path, query_to_run)
                             if sql_df.empty:
                                 st.warning("Query returned zero rows.")
                             else:
@@ -266,13 +273,10 @@ with tab_sqlite:
                                 st.success(f"Ingested `{saved_path.name}` ({sql_df.shape[0]:,} rows × {sql_df.shape[1]} columns).")
                                 st.rerun()
             except Exception as e:
-                st.error(f"SQLite error: {e}")
+                st.error(f"SQLite error: {sanitize_error_message(e)}")
             finally:
-                try:
-                    conn.close()
-                    Path(tmp_db_path).unlink(missing_ok=True)
-                except Exception:
-                    pass
+                if tmp_db_path is not None:
+                    tmp_db_path.unlink(missing_ok=True)
 
 
 # -----------------------------------------------------------------------------

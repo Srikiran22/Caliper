@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from sklearn.base import clone
 from sklearn.dummy import DummyClassifier, DummyRegressor
 from sklearn.metrics import (
     accuracy_score,
@@ -80,14 +81,14 @@ def _run_cv_metrics(
     cv_folds: int,
     scoring: dict[str, str],
     min_class_train: int | None = None,
-) -> tuple[dict[str, np.ndarray] | None, Any, bool]:
+) -> tuple[dict[str, np.ndarray] | None, Any, pd.DataFrame, pd.Series, bool]:
     """Execute fold-isolated cross-validation with shared sampling and error handling."""
     if cv_folds < 2:
-        return None, None, False
+        return None, None, X_train, y_train, False
     cv = _build_cv_splitter(cv_folds, time_series_cv, random_state, min_class_train)
     X_cv, y_cv, cv_sampled = _sample_for_cv(X_train, y_train, model_name, random_state, time_series_cv)
     cv_results = cross_validate(pipe, X_cv, y_cv, cv=cv, scoring=scoring)
-    return cv_results, cv, cv_sampled
+    return cv_results, cv, X_cv, y_cv, cv_sampled
 
 
 def evaluate_classification(
@@ -118,10 +119,13 @@ def evaluate_classification(
         except Exception as exc:
             logger.warning("Could not predict probabilities: %s", exc)
 
-    try:
-        classes = sorted(set(y_test).union(set(y_pred)))
-    except TypeError:
-        classes = sorted(set(y_test).union(set(y_pred)), key=str)
+    if hasattr(pipe, "classes_"):
+        classes = pipe.classes_.tolist() if hasattr(pipe.classes_, "tolist") else list(pipe.classes_)
+    else:
+        try:
+            classes = sorted(set(y_test).union(set(y_pred)))
+        except TypeError:
+            classes = sorted(set(y_test).union(set(y_pred)), key=str)
 
     acc = accuracy_score(y_test, y_pred)
     prec = precision_score(y_test, y_pred, average="weighted", zero_division=0)
@@ -146,7 +150,9 @@ def evaluate_classification(
             "positive_support": int((np.asarray(y_test) == pos_label).sum()),
         }
 
-    dummy_pipe = Pipeline(steps=[("preprocessor", preprocessor), ("dummy", DummyClassifier(strategy="most_frequent"))])
+    dummy_pipe = Pipeline(
+        steps=[("preprocessor", clone(preprocessor)), ("dummy", DummyClassifier(strategy="most_frequent"))]
+    )
     dummy_pipe.fit(X_train, y_train)
     dummy_pred = dummy_pipe.predict(X_test)
     base_acc = round(accuracy_score(y_test, dummy_pred), 4)
@@ -164,8 +170,9 @@ def evaluate_classification(
     cv_acc_mean, cv_acc_std, cv_f1_mean, cv_f1_std = None, None, None, None
     cv_sampled = False
     oof_proba = None
+    y_val_source = y_train
     try:
-        cv_results, cv, cv_sampled = _run_cv_metrics(
+        cv_results, cv, X_cv, y_cv, cv_sampled = _run_cv_metrics(
             pipe,
             X_train,
             y_train,
@@ -186,7 +193,8 @@ def evaluate_classification(
 
             if len(classes) == 2 and cv is not None:
                 try:
-                    oof_proba = cross_val_predict(pipe, X_train, y_train, cv=cv, method="predict_proba")
+                    oof_proba = cross_val_predict(pipe, X_cv, y_cv, cv=cv, method="predict_proba")
+                    y_val_source = y_cv
                 except Exception as oof_err:
                     logger.debug("Out-of-fold probability estimation failed: %s", oof_err)
     except Exception as cv_err:
@@ -229,10 +237,10 @@ def evaluate_classification(
         "stratified_split": stratified_succeeded,
         "stratified_warning": stratified_warning,
         "decision_threshold": 0.50,
-        "y_val": y_train.tolist(),
+        "y_val": y_val_source.tolist(),
         "y_val_proba": oof_proba,
         "val_metrics": (
-            evaluate_threshold_metrics(y_train, oof_proba, classes, threshold=0.50, positive_class=pos_label)
+            evaluate_threshold_metrics(y_val_source, oof_proba, classes, threshold=0.50, positive_class=pos_label)
             if (oof_proba is not None and pos_label is not None)
             else None
         ),
@@ -266,7 +274,9 @@ def evaluate_regression(
     mse = mean_squared_error(y_test, y_pred)
     rmse = np.sqrt(mse)
 
-    dummy_pipe = Pipeline(steps=[("preprocessor", preprocessor), ("dummy", DummyRegressor(strategy="mean"))])
+    dummy_pipe = Pipeline(
+        steps=[("preprocessor", clone(preprocessor)), ("dummy", DummyRegressor(strategy="mean"))]
+    )
     dummy_pipe.fit(X_train, y_train)
     dummy_pred = dummy_pipe.predict(X_test)
     base_r2 = round(r2_score(y_test, dummy_pred), 4)
@@ -278,7 +288,7 @@ def evaluate_regression(
     cv_sampled = False
     try:
         y_train_num = pd.to_numeric(y_train, errors="coerce")
-        cv_results, _, cv_sampled = _run_cv_metrics(
+        cv_results, _, _, _, cv_sampled = _run_cv_metrics(
             pipe,
             X_train,
             y_train_num,

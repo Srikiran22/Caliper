@@ -784,6 +784,112 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
             self.assertEqual(bundle.get("target_column"), "churned")
             self.assertEqual(bundle.get("target_col"), "churned")
 
+    def test_schema_extraction_excludes_holdout_only_categories(self):
+        from utils.ml import detect_inference_category_drift
+
+        df = pd.DataFrame({
+            "cat": ["A", "B"] * 8 + ["C", "C", "C", "C"],
+            "num": list(range(20)),
+            "target": [0, 1] * 8 + [0, 1, 0, 1],
+        })
+        res = train_and_evaluate_model(
+            df=df,
+            target_col="target",
+            feature_cols=["cat", "num"],
+            model_name="Logistic Regression",
+            problem_type="Classification",
+            test_size=0.2,
+            time_series_cv=True,
+        )
+        self.assertEqual(sorted(res["categories"]["cat"]), ["A", "B"])
+        drift = detect_inference_category_drift(pd.DataFrame({"cat": ["C"], "num": [99]}), res["categories"])
+        self.assertIn("cat", drift)
+        self.assertIn("C", drift["cat"])
+
+    def test_dummy_baseline_does_not_refit_shared_preprocessor(self):
+        from sklearn.compose import ColumnTransformer
+        from sklearn.impute import SimpleImputer
+        from sklearn.linear_model import LogisticRegression
+        from sklearn.pipeline import Pipeline
+
+        from utils.ml import evaluate_classification
+
+        X_train = pd.DataFrame({"x": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]})
+        X_test = pd.DataFrame({"x": [9.0, 10.0]})
+        y_train = pd.Series([0, 1, 0, 1, 0, 1, 0, 1])
+        y_test = pd.Series([0, 1])
+
+        pre = ColumnTransformer([("num", SimpleImputer(strategy="median"), ["x"])])
+        pipe = Pipeline([("preprocessor", pre), ("clf", LogisticRegression())])
+        with patch.object(pre, "fit", wraps=pre.fit) as spy_fit, patch.object(
+            pre, "fit_transform", wraps=pre.fit_transform
+        ) as spy_fit_tx:
+            evaluate_classification(
+                pipe,
+                pre,
+                X_train,
+                X_test,
+                y_train,
+                y_test,
+                model_name="Logistic Regression",
+                target_col="y",
+                feature_cols=["x"],
+                test_size=0.2,
+                random_state=42,
+                time_series_cv=False,
+                temporal_warning=None,
+                stratified_succeeded=True,
+                stratified_warning=None,
+            )
+        self.assertEqual(spy_fit.call_count + spy_fit_tx.call_count, 1)
+
+    def test_classification_uses_pipe_classes_when_holdout_omits_rare_class(self):
+        df = pd.DataFrame({
+            "x": [0.1 * i for i in range(26)],
+            "target": [2, 2] + [0, 1] * 12,
+        })
+        res = train_and_evaluate_model(
+            df=df,
+            target_col="target",
+            feature_cols=["x"],
+            model_name="Logistic Regression",
+            problem_type="Classification",
+            test_size=0.2,
+            time_series_cv=True,
+        )
+        self.assertEqual(list(res["classes"]), list(res["pipeline"].classes_))
+        self.assertEqual(len(res["classes"]), 3)
+        self.assertEqual(res["y_test_proba"].shape[1], 3)
+        self.assertNotIn("positive_class", res)
+
+    def test_oof_cross_val_predict_respects_cv_sample_cap(self):
+        from utils.ml import evaluation as eval_mod
+
+        rng = np.random.RandomState(42)
+        df = pd.DataFrame({
+            "f1": rng.normal(size=40),
+            "f2": rng.normal(size=40),
+            "target": [0, 1] * 20,
+        })
+        with patch.object(eval_mod, "_CV_MAX_SAMPLE_ROWS", 16), patch.object(
+            eval_mod, "cross_val_predict", wraps=eval_mod.cross_val_predict
+        ) as spy_oof:
+            res = train_and_evaluate_model(
+                df=df,
+                target_col="target",
+                feature_cols=["f1", "f2"],
+                model_name="Random Forest",
+                problem_type="Classification",
+                test_size=0.2,
+                random_state=42,
+            )
+        self.assertTrue(res["cv_sampled"])
+        self.assertEqual(spy_oof.call_count, 1)
+        passed_X = spy_oof.call_args.args[1]
+        self.assertEqual(len(passed_X), 16)
+        self.assertEqual(len(res["y_val"]), 16)
+        self.assertEqual(len(res["y_val_proba"]), 16)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -334,7 +334,7 @@ def train_and_evaluate_model(
                 temporal_warning=temporal_warning,
             )
 
-        res.update(extract_feature_schema(clean_df, feature_cols, numeric_features, categorical_features))
+        res.update(extract_feature_schema(X_train, feature_cols, numeric_features, categorical_features))
         res.update(
             extract_feature_importances(
                 pipe, numeric_features, categorical_features, feature_cols, res.get("problem_type")

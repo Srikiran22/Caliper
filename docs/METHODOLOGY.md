@@ -95,7 +95,7 @@ $$\hat{y}_\theta = \begin{cases} \text{positive\_class} & \text{if } P(y = \text
 
 ### 6.1 Out-of-fold tuning and limitation
 
-`cross_val_predict(pipe, X_train, y_train, cv=cv, method="predict_proba")` computes out-of-fold validation probabilities (`y_val_proba`) so slider tuning evaluates `val_metrics` via `evaluate_threshold_metrics()` without touching `X_test`. When `time_series_cv=True`, `TimeSeriesSplit` has no validation fold for the initial block; `cross_val_predict` fails, the exception is caught (`oof_proba = None`), and `val_metrics` stays unset.
+`cross_val_predict(pipe, X_cv, y_cv, cv=cv, method="predict_proba")` computes out-of-fold validation probabilities (`y_val_proba`) on the same bounded CV split (`<= 10,000` rows for tree ensembles) so interactive slider tuning evaluates `val_metrics` via `evaluate_threshold_metrics()` without touching or exposing `X_test`. When `time_series_cv=True` or OOF probabilities are unavailable, `val_metrics` stays unset and the threshold slider is disabled to prevent holdout overfitting. Holdout scores update only when explicitly applied.
 
 ### 6.2 Vectorized metric recalculation
 
