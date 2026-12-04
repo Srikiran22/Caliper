@@ -9,7 +9,6 @@ import hmac
 import json
 import os
 import secrets
-import sys
 import threading
 import time
 from pathlib import Path
@@ -31,17 +30,7 @@ _CACHED_MODEL_KEY_PATH: Path | None = None
 
 
 def _models_dir() -> Path:
-    """Resolve MODELS_DIR dynamically so monkeypatches on utils.ml, utils.paths, or utils.limits apply."""
-    ml_pkg = sys.modules.get("utils.ml")
-    if ml_pkg is not None and hasattr(ml_pkg, "MODELS_DIR"):
-        ml_dir = Path(ml_pkg.MODELS_DIR)
-        if ml_dir != limits.MODELS_DIR:
-            return ml_dir
-    paths_pkg = sys.modules.get("utils.paths")
-    if paths_pkg is not None and hasattr(paths_pkg, "MODELS_DIR"):
-        paths_dir = Path(paths_pkg.MODELS_DIR)
-        if paths_dir != limits.MODELS_DIR:
-            return paths_dir
+    """Return the configured model artifact directory."""
     return Path(limits.MODELS_DIR)
 
 

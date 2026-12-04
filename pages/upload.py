@@ -6,6 +6,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from utils import limits
 from utils.batch import merge_frames
 from utils.dataset_ui import (
     invalidate_dataset_cache,
@@ -16,15 +17,13 @@ from utils.dataset_ui import (
 )
 from utils.logsys import get_logger
 from utils.paths import (
-    DATASETS_DIR,
-    MAX_AGGREGATE_UPLOAD_BYTES,
     MAX_COMBINED_ROWS,
     MAX_INGESTION_CELLS,
     MAX_INGESTION_COLUMNS,
     MAX_UPLOAD_BYTES,
     MAX_UPLOAD_FILES,
     SUPPORTED_DATASET_EXTENSIONS,
-    AIConversionRequired,
+    UnstructuredInputError,
     atomic_write,
     compute_upload_signature,
     delete_dataset,
@@ -85,8 +84,9 @@ with tab_files:
             st.error(f"Too many files selected ({len(uploaded_files)}). Maximum allowed is {MAX_UPLOAD_FILES} files.")
         else:
             total_bytes = sum(getattr(f, "size", 0) for f in uploaded_files)
-            if total_bytes > MAX_AGGREGATE_UPLOAD_BYTES:
-                st.error(f"Total upload size ({total_bytes / (1024 * 1024):.1f} MB) exceeds aggregate limit of {MAX_AGGREGATE_UPLOAD_BYTES // (1024 * 1024)} MB.")
+            max_aggregate_bytes = limits.MAX_AGGREGATE_UPLOAD_BYTES
+            if total_bytes > max_aggregate_bytes:
+                st.error(f"Total upload size ({total_bytes / (1024 * 1024):.1f} MB) exceeds aggregate limit of {max_aggregate_bytes // (1024 * 1024)} MB.")
             else:
                 current_sig = _compute_upload_signature(uploaded_files)
                 last_sig = st.session_state.get("last_upload_signature")
@@ -103,32 +103,33 @@ with tab_files:
                         st.error(merge_error)
                 else:
                     seen_names = set()
+                    datasets_dir = limits.DATASETS_DIR
                     for uploaded in uploaded_files:
                         raw_name = Path(uploaded.name).name
-                        target_name = get_unique_filename(raw_name, directory=DATASETS_DIR, extra_names=seen_names)
+                        target_name = get_unique_filename(raw_name, directory=datasets_dir, extra_names=seen_names)
                         seen_names.add(target_name)
 
                         try:
                             single_df = read_tabular(uploaded, filename=target_name)
-                            DATASETS_DIR.mkdir(parents=True, exist_ok=True)
+                            datasets_dir.mkdir(parents=True, exist_ok=True)
                             if target_name.lower().endswith(".csv"):
                                 sanitized_csv = sanitize_for_csv_export(single_df).to_csv(index=False)
-                                atomic_write(DATASETS_DIR / target_name, sanitized_csv, mode="w", encoding="utf-8")
+                                atomic_write(datasets_dir / target_name, sanitized_csv, mode="w", encoding="utf-8")
                             elif target_name.lower().endswith(".tsv"):
                                 sanitized_tsv = sanitize_for_csv_export(single_df).to_csv(sep="\t", index=False)
-                                atomic_write(DATASETS_DIR / target_name, sanitized_tsv, mode="w", encoding="utf-8")
+                                atomic_write(datasets_dir / target_name, sanitized_tsv, mode="w", encoding="utf-8")
                             else:
                                 uploaded.seek(0)
-                                atomic_write(DATASETS_DIR / target_name, uploaded.getbuffer(), mode="wb")
+                                atomic_write(datasets_dir / target_name, uploaded.getbuffer(), mode="wb")
                             invalidate_dataset_cache(target_name)
                             parsed_datasets.append((target_name, single_df))
-                        except AIConversionRequired as needed:
+                        except UnstructuredInputError as needed:
                             needed.__traceback__ = None
                             pending.append((target_name, needed))
                         except Exception as read_error:
                             logger.warning("ingest failed for %s: %s: %s", target_name, type(read_error).__name__, read_error)
                             failures.append((target_name, sanitize_error_message(read_error)))
-                            release_filename_reservation(target_name, directory=DATASETS_DIR)
+                            release_filename_reservation(target_name, directory=datasets_dir)
 
                     if parsed_datasets:
                         if len(parsed_datasets) == 1:
@@ -345,7 +346,7 @@ with tab_catalog:
         else:
             cat_rows = []
             for rf in ready_files:
-                fpath = DATASETS_DIR / rf
+                fpath = limits.DATASETS_DIR / rf
                 fsize_kb = fpath.stat().st_size / 1024
                 mtime_str = pd.to_datetime(fpath.stat().st_mtime, unit="s").strftime("%Y-%m-%d %H:%M:%S")
                 cat_rows.append({
@@ -367,7 +368,7 @@ with tab_catalog:
                 target_to_del = st.selectbox("Select dataset to delete", ready_files, key="select_cat_del")
                 if st.button(f"Delete `{target_to_del}`", help="Deletes file from disk", key="btn_cat_delete"):
                     try:
-                        delete_dataset(target_to_del, directory=DATASETS_DIR)
+                        delete_dataset(target_to_del, directory=limits.DATASETS_DIR)
                         invalidate_dataset_cache(target_to_del)
                         if st.session_state.get("dataset_name") == target_to_del:
                             set_active_dataset(None, None)

@@ -1,7 +1,7 @@
 """Caliper UI styling and theme utilities.
 
-Provides geometric brand elements, semantic design tokens, Plotly figure
-styling, and sanitized error boundaries without brittle DOM overrides.
+Provides geometric brand elements, semantic design tokens, and Plotly figure
+styling without brittle DOM overrides.
 """
 
 from __future__ import annotations
@@ -11,10 +11,6 @@ import html
 import re
 
 import streamlit as st
-
-from utils.logsys import get_logger
-
-logger = get_logger("theme")
 
 SEMANTIC_TOKENS = {
     "accent": "#2563EB",
@@ -67,23 +63,6 @@ def sanitize_error_message(raw_msg: object) -> str:
     if not sanitized.strip():
         sanitized = "An unexpected error occurred."
     return sanitized
-
-
-@contextlib.contextmanager
-def safe_error_boundary(title="An error occurred", handler=None):
-    """Context manager to intercept exceptions and display sanitized user-facing alerts."""
-    try:
-        yield
-    except Exception as exc:
-        raw_msg = str(exc)
-        sanitized = sanitize_error_message(raw_msg)
-        display_msg = f"**{title}**: {sanitized}"
-        logger.error(f"UI error boundary caught: {raw_msg}", exc_info=True)
-        if handler is not None:
-            handler(display_msg)
-        else:
-            with contextlib.suppress(Exception):
-                st.error(display_msg)
 
 
 def get_semantic_tokens(dark: bool = False) -> dict:

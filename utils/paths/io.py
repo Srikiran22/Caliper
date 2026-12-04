@@ -9,12 +9,9 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from utils.limits import DATASETS_DIR
-from utils.paths._compat import _limit_attr
+from utils import limits
 from utils.paths.resolution import _FILENAME_LOCK, _RESERVED_FILENAMES
 from utils.paths.security import WINDOWS_RESERVED_NAMES
-
-_ORIG_DATASETS_DIR = DATASETS_DIR
 
 
 def atomic_write(
@@ -53,7 +50,7 @@ def atomic_write(
 
 def delete_dataset(filename: str, directory: Path | str | None = None) -> bool:
     """Safely delete a dataset file."""
-    base_dir = directory if directory is not None else _limit_attr("DATASETS_DIR", _ORIG_DATASETS_DIR)
+    base_dir = directory if directory is not None else limits.DATASETS_DIR
     target_dir = Path(base_dir).resolve()
     fn_path = Path(filename)
     if (

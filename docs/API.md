@@ -12,11 +12,11 @@ Limits (`ResourcePolicy` and module constants):
 - `MAX_DATAFRAME_MEMORY_BYTES = 400 * 1024 * 1024` (400 MB deep RAM), `MAX_HIGH_CARDINALITY_STRING_CELLS = 5_000_000`
 - `MAX_MODEL_FILE_SIZE = 100 * 1024 * 1024` (100 MB), `MAX_VISUALIZATION_ROWS = 25_000`, `MAX_ANALYSIS_ROWS = 50_000`
 
-Formats and exceptions: `TABULAR_EXTENSIONS`, `TEXT_EXTENSIONS`, `DOCUMENT_EXTENSIONS`, `AIConversionRequired(ValueError)` (carries `.raw_text` and `.filename` for unstructured local text, PDF, and HTML bytes).
+Formats and exceptions: `TABULAR_EXTENSIONS`, `TEXT_EXTENSIONS`, `DOCUMENT_EXTENSIONS`, `UnstructuredInputError(ValueError)` (carries `.raw_text` and `.filename` for unstructured local text, PDF, and HTML bytes).
 
 ## 2. Ingestion, path safety, and normalization
 
-- `read_tabular(source, filename=None, max_rows=None, sep=None) -> pd.DataFrame` (`utils/paths/readers.py`): validates byte, row, column, cell, memory, ZIP-bomb, and XML DTD bounds. Raises `ValueError` on policy violations or `AIConversionRequired` for unstructured input.
+- `read_tabular(source, filename=None, max_rows=None, sep=None) -> pd.DataFrame` (`utils/paths/readers.py`): validates byte, row, column, cell, memory, ZIP-bomb, and XML DTD bounds. Raises `ValueError` on policy violations or `UnstructuredInputError` for unstructured input.
 - `read_dataset(dataset, max_rows=None) -> pd.DataFrame` (`utils/paths/readers.py`): resolves `dataset` inside `DATASETS_DIR` and calls `read_tabular()`.
 - `resolve_dataset_path(dataset) -> Path` (`utils/paths/resolution.py`): rejects `..`, drive-relative paths, `:` (Windows ADS), and Windows reserved device stems (`CON`, `PRN`, `AUX`, `NUL`, `COM1-9`, `LPT1-9`).
 - `safe_stem(value, fallback="model", max_len=100) -> str` (`utils/paths/security.py`): restricts stems to `[A-Za-z0-9-_ ]` with reserved-name and length checks.
@@ -67,5 +67,5 @@ Formats and exceptions: `TABULAR_EXTENSIONS`, `TEXT_EXTENSIONS`, `DOCUMENT_EXTEN
 - `sample_for_visualization(df, max_rows=25_000, random_state=42)` and `sample_for_analysis(df, max_rows=50_000, random_state=42)` (`utils/sampling.py`).
 - `create_hygiene_gauge`, `create_histogram_plot`, `create_box_violin_plot`, `create_scatter_plot`, `create_bar_count_plot`, `downsample_timeseries`, `create_line_chart`, `create_pie_treemap_plot`, `create_correlation_heatmap` (`utils/charts.py`).
 - `generate_pdf_report(df, dataset_name, report_title="Executive Data Analytics Report", author_name="Caliper", include_charts=True, source_rows=None, analyzed_rows=None, excluded_columns=None) -> bytes` (`utils/pdf/builder.py`) and `validate_report_template(config)` (`utils/pdf/formatting.py`).
-- `safe_error_boundary`, `sanitize_error_message`, `page_header`, `section_card_header`, `metric_card`, `style_plotly_fig` (`utils/theme.py`).
+- `sanitize_error_message`, `page_header`, `section_card_header`, `metric_card`, `style_plotly_fig` (`utils/theme.py`).
 - `get_logger(module)`, `bind_run_context(entry_point, run_id=None)`, `run_context(entry_point, run_id=None)`, `log_event(logger, level, event, **fields)`, `timed_operation(logger, event, level=INFO, **fields)` (`utils/logsys.py`): stderr JSON or text logging with run context, secret/PII redaction, `CALIPER_LOG_LEVEL` (default `WARNING`), and `CALIPER_LOG_FORMAT` (`json` default or `text`).

@@ -1,10 +1,7 @@
 import tomllib
 import unittest
 
-try:
-    from utils.theme import safe_error_boundary
-except ImportError:
-    safe_error_boundary = None
+from utils.theme import sanitize_error_message
 
 
 class TestUIHardening(unittest.TestCase):
@@ -15,15 +12,10 @@ class TestUIHardening(unittest.TestCase):
         self.assertEqual(cfg["client"].get("toolbarMode"), "minimal")
         self.assertFalse(cfg["client"].get("showErrorDetails", True))
 
-    def test_safe_error_boundary_redacts_internal_paths(self):
-        self.assertIsNotNone(safe_error_boundary, "safe_error_boundary must be defined in utils.theme")
-        captured = []
-        with safe_error_boundary(title="Dataset Ingestion Error", handler=lambda msg: captured.append(msg)):
-            raise FileNotFoundError("C:/Users/Internal/Secret/data.csv not found on system")
-
-        self.assertEqual(len(captured), 1)
-        self.assertIn("Dataset Ingestion Error", captured[0])
-        self.assertNotIn("C:/Users/Internal/Secret", captured[0])
+    def test_sanitize_error_message_redacts_internal_paths(self):
+        sanitized = sanitize_error_message("C:/Users/Internal/Secret/data.csv not found on system")
+        self.assertIn("[path redacted]", sanitized)
+        self.assertNotIn("C:/Users/Internal/Secret", sanitized)
 
 if __name__ == "__main__":
     unittest.main()

@@ -23,7 +23,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
 from utils.logsys import get_logger, timed_operation
-from utils.ml.contracts import ML_MAX_TRAIN_CELLS, resolve_ml_limit
+from utils.ml import contracts
 from utils.ml.evaluation import (
     evaluate_classification,
     evaluate_regression,
@@ -134,7 +134,7 @@ def _enforce_encoded_cell_limit(
     estimated_encoded_columns = len(numeric_features) + sum(
         max(int(X[col].nunique(dropna=True)), 1) for col in categorical_features
     )
-    max_cells = resolve_ml_limit("ML_MAX_TRAIN_CELLS", ML_MAX_TRAIN_CELLS)
+    max_cells = contracts.ML_MAX_TRAIN_CELLS
     if len(clean_df) * estimated_encoded_columns > max_cells:
         high_card = [col for col in categorical_features if X[col].nunique(dropna=True) > 50]
         hint = f" (high-cardinality features: {', '.join(high_card)})" if high_card else ""

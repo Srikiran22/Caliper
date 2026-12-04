@@ -10,7 +10,7 @@ import pandas as pd
 
 from utils import limits
 from utils.frames import _decode_text_buffer, _sanitize_unhashable_cells
-from utils.limits import CSV_ENCODINGS, AIConversionRequired
+from utils.limits import CSV_ENCODINGS, UnstructuredInputError
 from utils.logsys import get_logger
 from utils.parsing.json_stream import _stream_json_array, _stream_json_from_buffer
 
@@ -233,8 +233,8 @@ def _read_pdf_from_buffer(
     if not full_text:
         raise ValueError("No extractable text found in the PDF (it may be scanned images).")
 
-    raise AIConversionRequired(
-        "PDF content requires AI structuring.",
+    raise UnstructuredInputError(
+        "PDF file contains unstructured text rather than a native table.",
         raw_text=full_text,
         filename=filename,
     )

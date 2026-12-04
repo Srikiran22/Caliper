@@ -52,9 +52,10 @@ DOCUMENT_EXTENSIONS = {".pdf"}
 SUPPORTED_DATASET_EXTENSIONS = TABULAR_EXTENSIONS | TEXT_EXTENSIONS | DOCUMENT_EXTENSIONS
 
 
-class AIConversionRequired(ValueError):
-    # a file we can't parse natively; raw_text carries what tabular LLM converters would see
-    def __init__(self, message, raw_text="", filename=""):
+class UnstructuredInputError(ValueError):
+    """Raised when an uploaded or local file has no native tabular structure."""
+
+    def __init__(self, message: str, raw_text: str = "", filename: str = "") -> None:
         super().__init__(message)
         self.raw_text = raw_text
         self.filename = filename

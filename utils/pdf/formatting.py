@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 from typing import Any
 
 import numpy as np
@@ -23,11 +22,6 @@ SECTION_COLORS = {
     "indigo": "#4F46E5",
     "slate": "#475569",
 }
-
-
-def _pdf_pkg_attr(name: str, fallback: Any) -> Any:
-    pkg = sys.modules.get("utils.pdf")
-    return getattr(pkg, name, fallback) if pkg is not None else fallback
 
 
 def _fmt(value: Any, decimals: int = 2) -> str:
@@ -84,8 +78,7 @@ def validate_report_template(config: dict[str, Any]) -> dict[str, Any]:
 
 
 def _style_table(data: list[list[Any]], header_color: str, col_widths: list[float] | None = None) -> Table:
-    resolve_fonts = _pdf_pkg_attr("_resolve_pdf_fonts", _resolve_pdf_fonts)
-    font_reg, font_bold = resolve_fonts()
+    font_reg, font_bold = _resolve_pdf_fonts()
     table = Table(data, colWidths=col_widths, repeatRows=1)
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(header_color)),

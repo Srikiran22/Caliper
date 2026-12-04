@@ -28,8 +28,8 @@ from utils.limits import (
     SUPPORTED_DATASET_EXTENSIONS,
     TABULAR_EXTENSIONS,
     TEXT_EXTENSIONS,
-    AIConversionRequired,
     ResourcePolicy,
+    UnstructuredInputError,
 )
 from utils.parsing import (
     MAX_PDF_EXTRACT_CHARS,
@@ -111,8 +111,8 @@ __all__ = [
     "SUPPORTED_DATASET_EXTENSIONS",
     "TABULAR_EXTENSIONS",
     "TEXT_EXTENSIONS",
+    "UnstructuredInputError",
     "WINDOWS_RESERVED_NAMES",
-    "AIConversionRequired",
     "_FILENAME_LOCK",
     "_HTMLTableParser",
     "_RESERVED_FILENAMES",

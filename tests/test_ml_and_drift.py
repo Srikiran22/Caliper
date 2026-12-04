@@ -214,7 +214,7 @@ class MLPipelineHardeningTests(unittest.TestCase):
             "target": [0, 1] * (n_rows // 2),
             "high_card": [f"cat_{i}" for i in range(n_rows)],
         })
-        with patch("utils.ml.ML_MAX_TRAIN_CELLS", 10_000):
+        with patch("utils.ml.contracts.ML_MAX_TRAIN_CELLS", 10_000):
             with self.assertRaises(ValueError) as ctx:
                 train_and_evaluate_model(
                     df, "target", ["high_card"], "Logistic Regression", "Classification"
@@ -689,6 +689,100 @@ class TestMLFeatureContractAndSemantics(unittest.TestCase):
             bad_test_df = pd.DataFrame({"num_feat": [7.0, "NOT_A_NUMBER"], "cat_feat": ["A", "B"]})
             with self.assertRaisesRegex(ValueError, r"(?i)non-numeric text values"):
                 predict_with_model(bundle, bad_test_df)
+
+
+class TestClassificationMetricsAndMetadata(unittest.TestCase):
+    """Confusion matrix counts, positive-class metrics, and saved target metadata."""
+
+    def test_numeric_target_confusion_matrix_counts(self):
+        """Confusion matrix counts predictions for integer targets (0/1), not all zeros."""
+        np.random.seed(42)
+        n = 100
+        df = pd.DataFrame({
+            "feat1": np.random.normal(0, 1, n),
+            "feat2": np.random.normal(2, 1, n),
+            "churned": np.random.choice([0, 1], size=n, p=[0.7, 0.3]),
+        })
+        results = train_and_evaluate_model(
+            df=df,
+            target_col="churned",
+            feature_cols=["feat1", "feat2"],
+            model_name="Logistic Regression",
+            problem_type="Classification",
+            random_state=42,
+        )
+        cm = results["confusion_matrix"]
+        self.assertIsNotNone(cm)
+        self.assertEqual(cm.sum(), len(results["y_test"]))
+        self.assertGreater(cm.sum(), 0)
+        self.assertTrue((cm > 0).any(), "Confusion matrix for integer targets must contain non-zero counts")
+
+    def test_string_target_confusion_matrix_counts(self):
+        """Confusion matrix counts predictions for string target labels."""
+        np.random.seed(42)
+        n = 100
+        df = pd.DataFrame({
+            "feat1": np.random.normal(0, 1, n),
+            "feat2": np.random.normal(2, 1, n),
+            "status": np.random.choice(["active", "churned"], size=n, p=[0.7, 0.3]),
+        })
+        results = train_and_evaluate_model(
+            df=df,
+            target_col="status",
+            feature_cols=["feat1", "feat2"],
+            model_name="Logistic Regression",
+            problem_type="Classification",
+            random_state=42,
+        )
+        cm = results["confusion_matrix"]
+        self.assertEqual(cm.sum(), len(results["y_test"]))
+        self.assertTrue((cm > 0).any())
+
+    def test_positive_class_metrics_computed_for_binary_classification(self):
+        """Binary classification returns positive-class precision, recall, F1, and support."""
+        np.random.seed(42)
+        n = 100
+        df = pd.DataFrame({
+            "feat1": np.random.normal(0, 1, n),
+            "churned": np.random.choice([0, 1], size=n, p=[0.8, 0.2]),
+        })
+        results = train_and_evaluate_model(
+            df=df,
+            target_col="churned",
+            feature_cols=["feat1"],
+            model_name="Logistic Regression",
+            problem_type="Classification",
+            random_state=42,
+        )
+        self.assertIn("positive_class", results)
+        self.assertEqual(results["positive_class"], "1")
+        self.assertIn("positive_precision", results)
+        self.assertIn("positive_recall", results)
+        self.assertIn("positive_f1", results)
+        self.assertIn("positive_support", results)
+        self.assertGreaterEqual(results["positive_support"], 0)
+
+    def test_saved_model_preserves_target_column_metadata(self):
+        """Target variable metadata is saved as both target_col and target_column."""
+        np.random.seed(42)
+        n = 50
+        df = pd.DataFrame({
+            "feat": np.random.normal(0, 1, n),
+            "churned": np.random.choice([0, 1], size=n),
+        })
+        results = train_and_evaluate_model(
+            df=df,
+            target_col="churned",
+            feature_cols=["feat"],
+            model_name="Decision Tree",
+            problem_type="Classification",
+            random_state=42,
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            model_path = save_trained_model(results, "test_churn_model", directory=tmpdir)
+            bundle = load_trained_model(model_path, allowed_dir=tmpdir)
+            self.assertEqual(bundle.get("target_column"), "churned")
+            self.assertEqual(bundle.get("target_col"), "churned")
 
 
 if __name__ == '__main__':

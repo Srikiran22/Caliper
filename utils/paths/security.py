@@ -8,10 +8,7 @@ import zipfile
 from collections.abc import Iterable
 from typing import Any
 
-from utils.limits import MAX_UPLOAD_BYTES
-from utils.paths._compat import _limit_attr
-
-_ORIG_MAX_UPLOAD_BYTES = MAX_UPLOAD_BYTES
+from utils import limits
 
 WINDOWS_RESERVED_NAMES = {
     "CON", "PRN", "AUX", "NUL",
@@ -63,7 +60,7 @@ def enforce_size_limit(size_in_bytes: int | None, label: str = "File") -> None:
     """Enforce the centralized MAX_UPLOAD_BYTES ceiling."""
     if size_in_bytes is not None and size_in_bytes < 0:
         raise ValueError(f"{label} reported invalid negative size ({size_in_bytes} bytes).")
-    max_bytes = _limit_attr("MAX_UPLOAD_BYTES", _ORIG_MAX_UPLOAD_BYTES)
+    max_bytes = limits.MAX_UPLOAD_BYTES
     if size_in_bytes is not None and size_in_bytes > max_bytes:
         raise ValueError(
             f"{label} is {size_in_bytes / (1024 * 1024):.1f} MB; the limit is "
@@ -77,11 +74,7 @@ def _check_zip_bomb(
     max_ratio: float = 100.0,
 ) -> None:
     """Inspect zip archive members (e.g. XLSX) for dangerous expansion ratios."""
-    limit_bytes = (
-        max_uncompressed_bytes
-        if max_uncompressed_bytes is not None
-        else _limit_attr("MAX_UPLOAD_BYTES", _ORIG_MAX_UPLOAD_BYTES)
-    )
+    limit_bytes = max_uncompressed_bytes if max_uncompressed_bytes is not None else limits.MAX_UPLOAD_BYTES
     try:
         if hasattr(buffer, "seek"):
             buffer.seek(0)

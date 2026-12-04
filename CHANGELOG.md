@@ -21,6 +21,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 - Resolved `mypy utils` type errors across `utils/` and ensured clean CI checkouts pass `scripts/verify_pipeline.py --check-only` without pre-existing `Datasets/`, `Models/`, or `Reports/` directories.
 - Updated `actions/checkout`, `actions/setup-python`, and locked Python dependencies in `requirements-lock.txt`.
 
+### Removed
+- Removed unused conversion-manifest helpers (`utils/paths/conversions.py`), unused Streamlit-coupled cache (`utils/parsing/cache.py`), unused PDF AI insight rendering hooks, and package-level `sys.modules.get` monkeypatch shims so core `utils.*` packages import cleanly without Streamlit.
+- Consolidated regression tests into domain test modules and renamed `AIConversionRequired` to `UnstructuredInputError`.
+
 ## [2.2.0] - 2026-11-25
 
 ### Changed
