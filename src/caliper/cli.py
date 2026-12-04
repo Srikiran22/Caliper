@@ -12,6 +12,7 @@ from typing import Any
 import pandas as pd
 
 from caliper.audit import audit_to_dict, run_audit
+from caliper.policy import load_policy, resolve_policy_path
 from utils.limits import UnstructuredInputError
 from utils.paths.readers import read_tabular
 
@@ -50,6 +51,17 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Optional target column excluded from exact duplicate comparison.",
     )
     audit_parser.add_argument(
+        "--time-col",
+        default=None,
+        help="Optional monotonic timestamp/order column checked for future-row lookahead leakage.",
+    )
+    audit_parser.add_argument(
+        "--policy",
+        type=Path,
+        default=None,
+        help="Optional TOML policy file overriding gate thresholds (defaults to ./caliper.toml if present).",
+    )
+    audit_parser.add_argument(
         "--json",
         action="store_true",
         dest="emit_json",
@@ -69,6 +81,8 @@ def _emit_error(message: str, *, emit_json: bool) -> int:
 
 def _run_audit_command(args: argparse.Namespace) -> int:
     try:
+        policy_path = resolve_policy_path(args.policy)
+        policy = load_policy(policy_path)
         train_df = _load_split_file(args.train)
         test_df = _load_split_file(args.test)
         results = run_audit(
@@ -76,6 +90,8 @@ def _run_audit_command(args: argparse.Namespace) -> int:
             test_df,
             group_col=args.group_col,
             target_col=args.target_col,
+            time_col=args.time_col,
+            policy=policy,
         )
     except (FileNotFoundError, IsADirectoryError, OSError, ValueError, KeyError, UnstructuredInputError) as exc:
         return _emit_error(str(exc), emit_json=bool(args.emit_json))
