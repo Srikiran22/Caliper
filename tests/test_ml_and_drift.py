@@ -890,6 +890,70 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
         self.assertEqual(len(res["y_val"]), 16)
         self.assertEqual(len(res["y_val_proba"]), 16)
 
+    def test_time_series_cv_collects_expanding_window_oof_probabilities(self):
+        rng = np.random.RandomState(42)
+        df = pd.DataFrame({
+            "date": pd.date_range("2025-01-01", periods=60, freq="D"),
+            "f1": rng.normal(size=60),
+            "f2": np.linspace(0.0, 1.0, 60),
+            "target": [0, 1] * 30,
+        })
+        res = train_and_evaluate_model(
+            df=df,
+            target_col="target",
+            feature_cols=["f1", "f2"],
+            model_name="Logistic Regression",
+            problem_type="Classification",
+            test_size=0.2,
+            time_series_cv=True,
+        )
+        self.assertEqual(res["cv_strategy"], "TimeSeriesSplit")
+        self.assertIsNotNone(res["y_val_proba"])
+        self.assertIsNotNone(res["val_metrics"])
+        self.assertEqual(len(res["y_val_proba"]), len(res["y_val"]))
+        # Initial training prefix of TimeSeriesSplit must not appear in validation predictions
+        self.assertGreater(len(res["y_val"]), 0)
+        self.assertLess(len(res["y_val"]), res["train_rows"])
+        self.assertTrue(res.get("oof_warning"))
+
+    def test_time_series_cv_warns_when_expanding_folds_have_single_class(self):
+        # Early TimeSeriesSplit folds are single-class, while later expanding folds see both classes.
+        partial_df = pd.DataFrame({
+            "date": pd.date_range("2025-01-01", periods=60, freq="D"),
+            "f1": np.linspace(0.0, 1.0, 60),
+            "target": [0] * 24 + [1, 0] * 18,
+        })
+        res = train_and_evaluate_model(
+            df=partial_df,
+            target_col="target",
+            feature_cols=["f1"],
+            model_name="Logistic Regression",
+            problem_type="Classification",
+            test_size=0.2,
+            time_series_cv=True,
+        )
+        self.assertEqual(res["cv_strategy"], "TimeSeriesSplit")
+        self.assertIsNotNone(res["y_val_proba"])
+        self.assertIn("skipped", res.get("oof_warning", "").lower())
+
+        # When all expanding training prefixes lack a second class, OOF stays None with a visible warning.
+        all_early_single = pd.DataFrame({
+            "date": pd.date_range("2025-01-01", periods=60, freq="D"),
+            "f1": np.linspace(0.0, 1.0, 60),
+            "target": [0] * 40 + [1, 0] * 10,
+        })
+        res_empty = train_and_evaluate_model(
+            df=all_early_single,
+            target_col="target",
+            feature_cols=["f1"],
+            model_name="Logistic Regression",
+            problem_type="Classification",
+            test_size=0.2,
+            time_series_cv=True,
+        )
+        self.assertIsNone(res_empty["y_val_proba"])
+        self.assertIn("lacked all classes", res_empty.get("oof_warning", "").lower())
+
 
 if __name__ == '__main__':
     unittest.main()
