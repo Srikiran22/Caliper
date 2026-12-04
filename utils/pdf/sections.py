@@ -13,7 +13,6 @@ from utils.pdf.charts import (
     _render_histograms,
     _safe_chart,
 )
-from utils.pdf.formatting import _pdf_pkg_attr
 from utils.sampling import sample_for_visualization
 
 
@@ -31,13 +30,9 @@ def append_charts_section(
     chart_df, chart_sampled, _ = sample_for_visualization(df[safe_chart_cols], max_rows=25_000, random_state=42)
     if chart_df is None:
         return False
-    render_hist = _pdf_pkg_attr("_render_histograms", _render_histograms)
-    render_heat = _pdf_pkg_attr("_render_correlation_heatmap", _render_correlation_heatmap)
-    render_box = _pdf_pkg_attr("_render_boxplots", _render_boxplots)
-
-    chart_images = _safe_chart(render_hist, chart_df, max_charts=4, default=[])
-    heatmap_buffer = _safe_chart(render_heat, chart_df) if len(safe_chart_cols) >= 2 else None
-    box_images = _safe_chart(render_box, chart_df, max_charts=4, default=[])
+    chart_images = _safe_chart(_render_histograms, chart_df, max_charts=4, default=[])
+    heatmap_buffer = _safe_chart(_render_correlation_heatmap, chart_df) if len(safe_chart_cols) >= 2 else None
+    box_images = _safe_chart(_render_boxplots, chart_df, max_charts=4, default=[])
 
     if not (chart_images or heatmap_buffer or box_images):
         return False

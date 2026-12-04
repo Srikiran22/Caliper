@@ -21,7 +21,7 @@ from utils.paths import (
     MAX_INGESTION_COLUMNS,
     MAX_INGESTION_ROWS,
     MAX_TEXT_EXTRACT_CHARS,
-    AIConversionRequired,
+    UnstructuredInputError,
     _check_zip_bomb,
     _read_delimited_text,
     _read_html_from_buffer,
@@ -70,7 +70,7 @@ class PathsHardeningTests(unittest.TestCase):
     def test_max_ingestion_rows_enforced_in_read_tabular(self):
         """read_tabular must reject datasets exceeding MAX_INGESTION_ROWS."""
         # Mock underlying parser returning MAX_INGESTION_ROWS + 1
-        with patch("utils.paths._read_csv_from_buffer") as mock_csv:
+        with patch("utils.paths.readers._read_csv_from_buffer") as mock_csv:
             mock_csv.return_value = pd.DataFrame({"a": range(MAX_INGESTION_ROWS + 1)})
             with self.assertRaises(ValueError) as ctx:
                 read_tabular(b"a\n1", filename="oversized.csv")
@@ -83,10 +83,10 @@ class PathsHardeningTests(unittest.TestCase):
             _read_parquet_from_buffer(buf)
 
     def test_bounded_html_text_extraction(self):
-        """HTML without tables raises AIConversionRequired with text capped at MAX_TEXT_EXTRACT_CHARS."""
+        """HTML without tables raises UnstructuredInputError with text capped at MAX_TEXT_EXTRACT_CHARS."""
         huge_html = "<html><body>" + ("<p>Text segment </p>" * 10000) + "</body></html>"
         buf = io.BytesIO(huge_html.encode("utf-8"))
-        with self.assertRaises(AIConversionRequired) as ctx:
+        with self.assertRaises(UnstructuredInputError) as ctx:
             _read_html_from_buffer(buf)
         self.assertLessEqual(len(ctx.exception.raw_text), MAX_TEXT_EXTRACT_CHARS)
 

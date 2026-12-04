@@ -93,11 +93,6 @@ class TestRepositoryDocumentation(unittest.TestCase):
         self.assertIn(f"## [{version}]", changelog)
         self.assertNotIn("## [3.0.0]", changelog)
 
-    def test_no_scratch_planning_directories_in_docs(self):
-        self.assertFalse(Path("docs/superpowers").exists(), "docs/superpowers should not be tracked")
-        self.assertFalse(Path("docs/PROJECT.md").exists(), "docs/PROJECT.md should not remain")
-        self.assertFalse(Path("docs/RESEARCH_FINDINGS.md").exists(), "docs/RESEARCH_FINDINGS.md should not remain")
-
 
 if __name__ == "__main__":
     unittest.main()

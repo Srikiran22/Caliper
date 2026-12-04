@@ -13,16 +13,14 @@ import openpyxl
 import pandas as pd
 import pyarrow.parquet as pq
 
+from utils import limits
 from utils.frames import _decode_text_buffer, normalize_and_deduplicate_columns
 from utils.limits import (
     CSV_ENCODINGS,
     DOCUMENT_EXTENSIONS,
-    MAX_INGESTION_CELLS,
-    MAX_INGESTION_COLUMNS,
-    MAX_INGESTION_ROWS,
     TEXT_EXTENSIONS,
-    AIConversionRequired,
     ResourcePolicy,
+    UnstructuredInputError,
 )
 from utils.logsys import get_logger, log_event, timed_operation
 from utils.parsing import (
@@ -39,22 +37,17 @@ from utils.parsing import (
     _read_tsv_from_buffer,
     _read_xml_from_buffer,
 )
-from utils.paths._compat import _limit_attr, _paths_attr
 from utils.paths.resolution import resolve_dataset_path
 from utils.paths.security import _check_zip_bomb, enforce_size_limit
 
 logger = get_logger("Paths")
-
-_ORIG_MAX_INGESTION_ROWS = MAX_INGESTION_ROWS
-_ORIG_MAX_INGESTION_COLUMNS = MAX_INGESTION_COLUMNS
-_ORIG_MAX_INGESTION_CELLS = MAX_INGESTION_CELLS
 
 _ROW_COUNT_CACHE: dict[tuple[str, int, int], int] = {}
 
 
 def get_dataset_row_count(dataset: str) -> int | None:
     """Determine source row count without full dataset materialization."""
-    path = _paths_attr("resolve_dataset_path", resolve_dataset_path)(dataset)
+    path = resolve_dataset_path(dataset)
     suffix = path.suffix.lower()
 
     try:
@@ -151,10 +144,9 @@ def _read_delimited_with_width_guard(
     **reader_kwargs: Any,
 ) -> pd.DataFrame:
     num_cols = 1
-    inspect_fn = _paths_attr("_inspect_delimited_header_width", _inspect_delimited_header_width)
     for encoding in CSV_ENCODINGS:
         try:
-            num_cols = inspect_fn(buffer, encoding, sep=delimiter)
+            num_cols = _inspect_delimited_header_width(buffer, encoding, sep=delimiter)
             break
         except UnicodeDecodeError:
             continue
@@ -171,7 +163,7 @@ def read_tabular(
 ) -> pd.DataFrame:
     """Read a supported dataset from a path, file-like object, or bytes.
 
-    Formats without a native tabular structure raise ``AIConversionRequired``
+    Formats without a native tabular structure raise ``UnstructuredInputError``
     carrying bounded extracted raw text.
     """
     if isinstance(source, (str, Path)) and filename is None:
@@ -182,28 +174,31 @@ def read_tabular(
     with timed_operation(logger, "dataset_ingest", extension=suffix or "none") as op_fields:
         buffer = _coerce_source_buffer(source, name)
         if suffix in DOCUMENT_EXTENSIONS:
-            return _paths_attr("_read_pdf_from_buffer", _read_pdf_from_buffer)(buffer, filename=name)
+            return _read_pdf_from_buffer(buffer, filename=name)
 
-        max_ing_rows = _limit_attr("MAX_INGESTION_ROWS", _ORIG_MAX_INGESTION_ROWS)
-        max_ing_cols = _limit_attr("MAX_INGESTION_COLUMNS", _ORIG_MAX_INGESTION_COLUMNS)
-        max_ing_cells = _limit_attr("MAX_INGESTION_CELLS", _ORIG_MAX_INGESTION_CELLS)
+        max_ing_rows = limits.MAX_INGESTION_ROWS
+        max_ing_cols = limits.MAX_INGESTION_COLUMNS
+        max_ing_cells = limits.MAX_INGESTION_CELLS
 
         limit_check = max_rows is None
-        fetch_rows = (max_ing_rows + 1) if limit_check else min(max_rows, max_ing_rows)
+        fetch_rows = (max_ing_rows + 1) if max_rows is None else min(max_rows, max_ing_rows)
 
         df = None
         if sep is not None:
-            reader = _paths_attr("_read_delimited_buffer", _read_delimited_buffer)
-            df = _read_delimited_with_width_guard(buffer, sep, fetch_rows, limit_check, max_ing_cells, reader, sep=sep)
+            df = _read_delimited_with_width_guard(
+                buffer, sep, fetch_rows, limit_check, max_ing_cells, _read_delimited_buffer, sep=sep
+            )
         elif suffix in {".csv", ""}:
-            reader = _paths_attr("_read_csv_from_buffer", _read_csv_from_buffer)
-            df = _read_delimited_with_width_guard(buffer, ",", fetch_rows, limit_check, max_ing_cells, reader)
+            df = _read_delimited_with_width_guard(
+                buffer, ",", fetch_rows, limit_check, max_ing_cells, _read_csv_from_buffer
+            )
         elif suffix == ".tsv":
-            reader = _paths_attr("_read_tsv_from_buffer", _read_tsv_from_buffer)
-            df = _read_delimited_with_width_guard(buffer, "\t", fetch_rows, limit_check, max_ing_cells, reader)
+            df = _read_delimited_with_width_guard(
+                buffer, "\t", fetch_rows, limit_check, max_ing_cells, _read_tsv_from_buffer
+            )
         elif suffix in {".xlsx", ".xls"}:
             if suffix == ".xlsx":
-                _paths_attr("_check_zip_bomb", _check_zip_bomb)(buffer, max_uncompressed_bytes=100 * 1024 * 1024)
+                _check_zip_bomb(buffer, max_uncompressed_bytes=100 * 1024 * 1024)
             if hasattr(buffer, "seek"):
                 buffer.seek(0)
             try:
@@ -216,26 +211,22 @@ def read_tabular(
                     ) from exc
                 raise
         elif suffix == ".json":
-            df = _paths_attr("_read_json_from_buffer", _read_json_from_buffer)(buffer, nrows=fetch_rows)
+            df = _read_json_from_buffer(buffer, nrows=fetch_rows)
         elif suffix in {".jsonl", ".ndjson"}:
-            df = _paths_attr("_read_jsonl_from_buffer", _read_jsonl_from_buffer)(buffer, nrows=fetch_rows)
+            df = _read_jsonl_from_buffer(buffer, nrows=fetch_rows)
         elif suffix == ".parquet":
-            df = _paths_attr("_read_parquet_from_buffer", _read_parquet_from_buffer)(
-                buffer, nrows=fetch_rows if not limit_check else None
-            )
+            df = _read_parquet_from_buffer(buffer, nrows=fetch_rows if not limit_check else None)
         elif suffix == ".xml":
-            df = _paths_attr("_read_xml_from_buffer", _read_xml_from_buffer)(buffer, nrows=fetch_rows)
+            df = _read_xml_from_buffer(buffer, nrows=fetch_rows)
         elif suffix in {".html", ".htm"}:
-            df = _paths_attr("_read_html_from_buffer", _read_html_from_buffer)(buffer, nrows=fetch_rows)
+            df = _read_html_from_buffer(buffer, nrows=fetch_rows)
             if max_rows is not None and len(df) > max_rows:
                 df = df.head(max_rows)
         elif suffix in TEXT_EXTENSIONS:
             buffer.seek(0)
             sample_text = _decode_text_buffer(io.BytesIO(buffer.read(65536)))
 
-            delimited_candidate = _paths_attr("_read_delimited_text", _read_delimited_text)(
-                sample_text, nrows=fetch_rows
-            )
+            delimited_candidate = _read_delimited_text(sample_text, nrows=fetch_rows)
             if delimited_candidate is not None:
                 sample_lines = [line for line in sample_text.splitlines() if line.strip()][:20]
                 try:
@@ -256,13 +247,13 @@ def read_tabular(
             if df is None:
                 buffer.seek(0)
                 extracted = _decode_text_buffer(io.BytesIO(buffer.read(MAX_TEXT_EXTRACT_CHARS * 4)))
-                raise AIConversionRequired(
-                    "Plain text could not be parsed as a table; AI conversion required.",
+                raise UnstructuredInputError(
+                    "Plain text could not be parsed as a tabular dataset.",
                     raw_text=extracted[:MAX_TEXT_EXTRACT_CHARS],
                     filename=name,
                 )
         else:
-            raise AIConversionRequired(
+            raise UnstructuredInputError(
                 f"Unsupported dataset format: {suffix or 'none'}",
                 raw_text="",
                 filename=name,
@@ -303,11 +294,11 @@ def read_tabular(
             op_fields["col_count"] = df.shape[1]
             op_fields["deep_bytes"] = df_deep_bytes
             return normalize_and_deduplicate_columns(df)
-        raise AIConversionRequired("Unsupported tabular payload.", raw_text="", filename=name)
+        raise UnstructuredInputError("Unsupported tabular payload.", raw_text="", filename=name)
 
 
 def read_dataset(dataset: str | Path, max_rows: int | None = None) -> pd.DataFrame:
-    path = _paths_attr("resolve_dataset_path", resolve_dataset_path)(str(dataset))
+    path = resolve_dataset_path(str(dataset))
     enforce_size_limit(path.stat().st_size, label=f"Dataset '{path.name}'")
     with path.open("rb") as handle:
-        return _paths_attr("read_tabular", read_tabular)(handle, filename=path.name, max_rows=max_rows)
+        return read_tabular(handle, filename=path.name, max_rows=max_rows)

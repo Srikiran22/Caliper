@@ -10,9 +10,9 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
+from utils import limits
 from utils.logsys import get_logger
 from utils.paths import (
-    DATASETS_DIR,
     _sanitize_unhashable_cells,
     atomic_write,
     get_unique_filename,
@@ -291,7 +291,7 @@ def render_sidebar() -> None:
         else:
             st.markdown(
                 '<div class="ci-dataset"><div class="ci-dataset-meta">No dataset loaded. Open '
-                '<b>Data Hub &amp; Ingest</b> or load samples on Home.</div></div>',
+                '<b>Data Upload</b> or load samples on Home.</div></div>',
                 unsafe_allow_html=True,
             )
         render_appearance_note()
@@ -311,7 +311,7 @@ def select_working_dataset(
     options.extend(files)
 
     if not options:
-        st.warning("No dataset loaded. Ingest one on the **Data Hub & Ingest** page first.")
+        st.warning("No dataset loaded. Ingest one on the **Data Upload** page first.")
         st.stop()
         return pd.DataFrame(), ""
 
@@ -383,9 +383,10 @@ def save_and_activate_dataset(
     stem = safe_stem(Path(filename).stem if filename else "dataset", fallback="dataset")
     clean_name = f"{stem}.csv"
 
-    DATASETS_DIR.mkdir(parents=True, exist_ok=True)
-    unique_name = get_unique_filename(clean_name, directory=DATASETS_DIR)
-    target_path = DATASETS_DIR / unique_name
+    datasets_dir = limits.DATASETS_DIR
+    datasets_dir.mkdir(parents=True, exist_ok=True)
+    unique_name = get_unique_filename(clean_name, directory=datasets_dir)
+    target_path = datasets_dir / unique_name
 
     out_df = sanitize_for_csv_export(df) if sanitize else df
     assert out_df is not None

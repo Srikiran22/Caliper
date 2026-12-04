@@ -350,7 +350,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
     # -------------------------------------------------------------------------
     def test_get_dataset_row_count_cheap(self):
         """get_dataset_row_count returns cheap line count for CSV, None if not cheap."""
-        with patch("utils.paths.DATASETS_DIR", self.test_path):
+        with patch("utils.limits.DATASETS_DIR", self.test_path):
             csv_path = self.test_path / "test.csv"
             csv_path.write_text("a,b\n1,2\n3,4\n", encoding="utf-8")
             self.assertEqual(get_dataset_row_count("test.csv"), 2)
@@ -366,7 +366,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         (datasets_dir / "document.pdf").write_bytes(b"%PDF-1.4")
         (datasets_dir / "notes.txt").write_text("notes", encoding="utf-8")
 
-        with patch("utils.paths.DATASETS_DIR", datasets_dir):
+        with patch("utils.limits.DATASETS_DIR", datasets_dir):
             ready = list_ready_datasets()
             tabular_files = list_dataset_files(tabular_only=True)
 
@@ -496,7 +496,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
             "formula_col": ["=cmd|' /C calc'!A0", "@SUM(A1:B2)", "-calc()", "+999", "safe_val"],
             "numeric_col": [-42.5, 100, 0, -1, 5],
         })
-        with patch("utils.dataset_ui.DATASETS_DIR", self.test_path):
+        with patch("utils.limits.DATASETS_DIR", self.test_path):
             saved_path = save_and_activate_dataset(df_raw, "test_sanitize.csv", sanitize=True)
             self.assertTrue(saved_path.is_file())
 
@@ -519,7 +519,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
     def test_save_and_activate_dataset_windows_reserved_name(self):
         """save_and_activate_dataset normalizes Windows reserved filenames (e.g., CON.csv -> CON_safe.csv)."""
         df = pd.DataFrame({"a": [1, 2, 3]})
-        with patch("utils.dataset_ui.DATASETS_DIR", self.test_path):
+        with patch("utils.limits.DATASETS_DIR", self.test_path):
             saved_path = save_and_activate_dataset(df, "CON.csv")
             self.assertIn("CON_safe", saved_path.name)
             self.assertTrue(saved_path.is_file())
@@ -944,7 +944,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
             tmp_p = Path(tmp)
             f = tmp_p / "swap.csv"
             f.write_text("A" * 500, encoding="utf-8")
-            with patch("utils.paths.DATASETS_DIR", tmp_p):
+            with patch("utils.limits.DATASETS_DIR", tmp_p):
                 invalidate_dataset_cache("swap.csv")
                 fp1 = dataset_fingerprint("swap.csv")
                 st1 = f.stat()
@@ -1246,6 +1246,26 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         finally:
             if test_file.exists():
                 test_file.unlink()
+
+    def test_csv_export_sanitization_neutralizes_formula_prefixes(self):
+        df = pd.DataFrame({"col": ["=SUM(A1:A2)", "clean_val"]})
+        sanitized = sanitize_for_csv_export(df)
+        csv_text = sanitized.to_csv(index=False)
+        self.assertIn("'=SUM(A1:A2)", csv_text)
+
+    def test_model_fingerprint_incorporates_hmac_signature(self):
+        """Model cache fingerprint binds to HMAC-SHA256 signature when present."""
+        import pages.predict as predict_mod
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            model_file = Path(tmpdir) / "test_model.joblib"
+            model_file.write_bytes(b"dummy_model_bytes")
+            sig_file = model_file.with_suffix(".joblib.sig")
+            sig_file.write_text('{"signature": "mock_hmac_abc123"}', encoding="utf-8")
+
+            with patch.object(predict_mod, "MODELS_DIR", Path(tmpdir)):
+                fp = predict_mod._model_fingerprint("test_model.joblib")
+                self.assertEqual(fp, "hmac:mock_hmac_abc123")
 
 
 if __name__ == '__main__':

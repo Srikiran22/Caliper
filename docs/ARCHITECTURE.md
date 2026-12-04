@@ -76,7 +76,7 @@ Format handlers under `utils/parsing/`, `utils/markup_parsing.py`, and `utils/pa
 - Parquet (`parsing/structured.py`): PyArrow metadata inspection and row-bounded `iter_batches()` reads.
 - XML and HTML (`utils/markup_parsing.py`): SAX DTD and entity rejection (`_reject_dtd`), nesting depth limit (`MAX_XML_DEPTH = 50`), and largest-table HTML extraction.
 - SQLite (`pages/upload.py`): writes uploaded `.db`, `.sqlite`, and `.sqlite3` files to a temporary file, lists user tables via `sqlite3`, runs `pd.read_sql_query`, and saves CSV output into `Datasets/`.
-- TXT and PDF (`parsing/delimited.py`, `parsing/structured.py`): delimited sniffing via `csv.Sniffer`; unstructured PDF, TXT, or HTML text (capped at 30 pages / 50,000 chars) raises `AIConversionRequired` locally.
+- TXT and PDF (`parsing/delimited.py`, `parsing/structured.py`): delimited sniffing via `csv.Sniffer`; unstructured PDF, TXT, or HTML text (capped at 30 pages / 50,000 chars) raises `UnstructuredInputError` locally.
 
 Path safety and atomic file I/O (`utils/paths/resolution.py`, `utils/paths/security.py`, `utils/paths/io.py`, `utils/frames.py`, `utils/batch.py`): `resolve_dataset_path()` and `safe_stem()` block path traversal, Windows ADS, and reserved device names. `get_unique_filename()` allocates collision-free names with `O_CREAT | O_EXCL` `.reserve` files, `atomic_write()` replaces targets via `os.replace`, `sanitize_for_csv_export()` escapes spreadsheet formula prefixes, and `merge_frames()` prepends provenance columns.
 
@@ -95,4 +95,4 @@ Path safety and atomic file I/O (`utils/paths/resolution.py`, `utils/paths/secur
 - `utils/ml/`: `features.py`, `training.py`, `evaluation.py`, `thresholds.py`, `importances.py`, `inference.py`, `persistence.py`, and `export.py`.
 - `utils/model_security.py`: `0o600` key initialization (`O_CREAT | O_EXCL`), `.joblib.sig` creation, and `hmac.compare_digest` verification prior to `joblib.load(io.BytesIO(content))`.
 - `utils/pdf/`: ReportLab builder (`builder.py`, `sections.py`, `tables.py`), font lookup (`fonts.py`), Matplotlib charts (`charts.py`), and PII column redaction.
-- `utils/theme.py` and `utils/logsys.py`: error path redaction (`sanitize_error_message()`, `safe_error_boundary()`) and structured stderr logging (`CALIPER_LOG_LEVEL`, `CALIPER_LOG_FORMAT`, `bind_run_context()`, `log_event()`, `timed_operation()`).
+- `utils/theme.py` and `utils/logsys.py`: error path redaction (`sanitize_error_message()`) and structured stderr logging (`CALIPER_LOG_LEVEL`, `CALIPER_LOG_FORMAT`, `bind_run_context()`, `log_event()`, `timed_operation()`).

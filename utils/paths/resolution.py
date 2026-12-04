@@ -9,33 +9,26 @@ import time
 from collections.abc import Iterable
 from pathlib import Path
 
+from utils import limits
 from utils.limits import (
-    DATASETS_DIR,
-    MODELS_DIR,
-    REPORTS_DIR,
     SUPPORTED_DATASET_EXTENSIONS,
     TABULAR_EXTENSIONS,
 )
-from utils.paths._compat import _limit_attr, _paths_attr
 from utils.paths.security import WINDOWS_RESERVED_NAMES
-
-_ORIG_DATASETS_DIR = DATASETS_DIR
-_ORIG_REPORTS_DIR = REPORTS_DIR
-_ORIG_MODELS_DIR = MODELS_DIR
 
 _FILENAME_LOCK = threading.Lock()
 _RESERVED_FILENAMES: dict[tuple[str, str], float] = {}
 
 
 def ensure_project_directories() -> None:
-    Path(_limit_attr("DATASETS_DIR", _ORIG_DATASETS_DIR)).mkdir(parents=True, exist_ok=True)
-    Path(_limit_attr("REPORTS_DIR", _ORIG_REPORTS_DIR)).mkdir(parents=True, exist_ok=True)
-    Path(_limit_attr("MODELS_DIR", _ORIG_MODELS_DIR)).mkdir(parents=True, exist_ok=True)
+    Path(limits.DATASETS_DIR).mkdir(parents=True, exist_ok=True)
+    Path(limits.REPORTS_DIR).mkdir(parents=True, exist_ok=True)
+    Path(limits.MODELS_DIR).mkdir(parents=True, exist_ok=True)
 
 
 def release_filename_reservation(filename: str, directory: Path | str | None = None) -> None:
     """Explicitly release an in-flight filename reservation."""
-    base_dir = directory if directory is not None else _limit_attr("DATASETS_DIR", _ORIG_DATASETS_DIR)
+    base_dir = directory if directory is not None else limits.DATASETS_DIR
     with _FILENAME_LOCK:
         target_dir = Path(base_dir)
         dir_key = str(target_dir.resolve()) if target_dir.exists() else str(target_dir)
@@ -51,7 +44,7 @@ def get_unique_filename(
     extra_names: Iterable[str] | None = None,
 ) -> str:
     """Allocate a non-colliding filename using in-memory and atomic filesystem reservations."""
-    base_dir = directory if directory is not None else _limit_attr("DATASETS_DIR", _ORIG_DATASETS_DIR)
+    base_dir = directory if directory is not None else limits.DATASETS_DIR
     with _FILENAME_LOCK:
         now = time.monotonic()
         epoch_now = time.time()
@@ -119,8 +112,8 @@ def list_dataset_files(
     directory: Path | str | None = None, tabular_only: bool = False
 ) -> list[str]:
     if directory is None:
-        _paths_attr("ensure_project_directories", ensure_project_directories)()
-        target_dir = Path(_limit_attr("DATASETS_DIR", _ORIG_DATASETS_DIR))
+        ensure_project_directories()
+        target_dir = Path(limits.DATASETS_DIR)
     else:
         target_dir = Path(directory)
     datasets_root = target_dir.resolve()
@@ -158,7 +151,7 @@ def resolve_dataset_path(dataset: str) -> Path:
     if Path(path.name).stem.upper() in WINDOWS_RESERVED_NAMES:
         raise ValueError(f"Security boundary rejection: Windows reserved device name in dataset filename: {dataset}")
 
-    datasets_root = Path(_limit_attr("DATASETS_DIR", _ORIG_DATASETS_DIR)).resolve()
+    datasets_root = Path(limits.DATASETS_DIR).resolve()
     candidate = path.resolve() if path.is_absolute() else (datasets_root / path).resolve()
 
     if not candidate.is_relative_to(datasets_root) or candidate == datasets_root or candidate.parent != datasets_root:

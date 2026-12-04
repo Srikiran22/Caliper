@@ -22,7 +22,7 @@ from utils.ml import (
     save_trained_model,
     train_and_evaluate_model,
 )
-from utils.paths import AIConversionRequired, read_tabular, resolve_dataset_path
+from utils.paths import UnstructuredInputError, read_tabular, resolve_dataset_path
 from utils.pdf import generate_pdf_report
 from utils.preprocessing import drop_missing_values, fill_missing_values, remove_duplicates
 from utils.privacy import detect_sensitive_columns
@@ -141,53 +141,53 @@ class UniversalIngestionTests(unittest.TestCase):
         df = read_tabular(payload, filename="pipe.txt")
         self.assertEqual(df.shape, (2, 2))
 
-    def test_unstructured_text_requests_ai_conversion(self):
+    def test_unstructured_text_raises_unstructured_input_error(self):
         payload = b"The quick brown fox jumps over the lazy dog.\n"
-        with self.assertRaises(AIConversionRequired) as ctx:
+        with self.assertRaises(UnstructuredInputError) as ctx:
             read_tabular(payload, filename="notes.txt")
         self.assertIn("fox", ctx.exception.raw_text)
 
 
 class TextIngestionPolicyTests(unittest.TestCase):
-    """Whitespace must never act as a delimiter: prose reaches AI conversion."""
+    """Whitespace must never act as a delimiter: prose raises UnstructuredInputError."""
 
     def _txt(self, text):
         return read_tabular(text.encode("utf-8"), filename="notes.txt")
 
-    def test_multiline_prose_raises_ai_conversion(self):
+    def test_multiline_prose_raises_unstructured_input_error(self):
         prose = (
             "totally unparseable narrative text without commas\n"
             "and more plain sentences follow here\n"
             "a third line of ordinary words\n"
         )
-        with self.assertRaises(AIConversionRequired) as ctx:
+        with self.assertRaises(UnstructuredInputError) as ctx:
             self._txt(prose)
         self.assertIn("narrative", ctx.exception.raw_text)
 
-    def test_prose_with_commas_still_reaches_ai_conversion(self):
+    def test_prose_with_commas_still_raises_unstructured_input_error(self):
         prose = (
             "Dear reviewer, I write regarding the audit.\n"
             "Findings were many, varied, and occasionally, confusing.\n"
         )
-        with self.assertRaises(AIConversionRequired):
+        with self.assertRaises(UnstructuredInputError):
             self._txt(prose)
 
     def test_markdown_prose_is_not_a_table(self):
         markdown = "# Title, a subtitle\nSome sentence, with commas, galore.\n"
-        with self.assertRaises(AIConversionRequired):
+        with self.assertRaises(UnstructuredInputError):
             self._txt(markdown)
 
     def test_varied_sql_is_not_a_table(self):
         sql = "SELECT id, name FROM users;\nSELECT x FROM orders;\n"
-        with self.assertRaises(AIConversionRequired):
+        with self.assertRaises(UnstructuredInputError):
             self._txt(sql)
 
     def test_single_line_text_never_parses(self):
-        with self.assertRaises(AIConversionRequired):
+        with self.assertRaises(UnstructuredInputError):
             self._txt("just one line of plain text\n")
 
-    def test_empty_text_requests_conversion(self):
-        with self.assertRaises(AIConversionRequired):
+    def test_empty_text_raises_unstructured_input_error(self):
+        with self.assertRaises(UnstructuredInputError):
             self._txt("")
 
     def test_comma_delimited_text_still_parses(self):
@@ -640,13 +640,14 @@ class DatasetIdentityTests(unittest.TestCase):
 class MLResourceGuardTests(unittest.TestCase):
     def test_training_refuses_oversized_workloads_with_advice(self):
         from utils import ml as ML
-        rows = int(ML.ML_MAX_TRAIN_CELLS / 2) + 10     # half the limit, one feature
+        from utils.ml import contracts as ml_contracts
+        rows = int(ml_contracts.ML_MAX_TRAIN_CELLS / 2) + 10     # half the limit, one feature
         df = pd.DataFrame({
             "f": range(rows),
             "bin": [i % 2 for i in range(rows)],
         })
         with (
-            patch.object(ML, "ML_MAX_TRAIN_CELLS", rows // 2),
+            patch.object(ml_contracts, "ML_MAX_TRAIN_CELLS", rows // 2),
             self.assertRaisesRegex(ValueError, "safety limit"),
         ):
             ML.train_and_evaluate_model(
@@ -719,9 +720,9 @@ class PDFEdgeCaseTests(unittest.TestCase):
         self.assertTrue(pdf_bytes.startswith(b"%PDF"))
 
     def test_chart_failure_does_not_destroy_the_report(self):
-        with patch("utils.pdf._render_histograms", side_effect=RuntimeError("boom")), \
-             patch("utils.pdf._render_boxplots", side_effect=RuntimeError("boom")), \
-             patch("utils.pdf._render_correlation_heatmap", side_effect=RuntimeError("boom")):
+        with patch("utils.pdf.sections._render_histograms", side_effect=RuntimeError("boom")), \
+             patch("utils.pdf.sections._render_boxplots", side_effect=RuntimeError("boom")), \
+             patch("utils.pdf.sections._render_correlation_heatmap", side_effect=RuntimeError("boom")):
             pdf_bytes = generate_pdf_report(
                 pd.DataFrame({"value": [1, 2, 3, 4]}), "chartfail.csv", include_charts=True
             )
@@ -998,7 +999,7 @@ class BoundedBatchReportTests(unittest.TestCase):
             lines = ["id,val\n"] + [f"{i},{i*2}\n" for i in range(500)]
             csv_path.write_text("".join(lines), encoding="utf-8")
 
-            with patch("utils.paths.DATASETS_DIR", tmp_path):
+            with patch("utils.limits.DATASETS_DIR", tmp_path):
                 total_rows = get_dataset_row_count("large.csv")
                 self.assertEqual(total_rows, 500)
 
@@ -1012,7 +1013,7 @@ class BoundedTextReadingTests(unittest.TestCase):
         payload = huge_text.encode("utf-8")
         self.assertGreater(len(huge_text), MAX_TEXT_EXTRACT_CHARS)
 
-        with self.assertRaises(AIConversionRequired) as ctx:
+        with self.assertRaises(UnstructuredInputError) as ctx:
             read_tabular(payload, filename="big_prose.txt")
 
         extracted = ctx.exception.raw_text
@@ -1047,7 +1048,7 @@ class RowCountEdgeCaseTests(unittest.TestCase):
             tmp_path = Path(tmp)
             csv_path = tmp_path / "single_row.csv"
             csv_path.write_text("col_a,col_b\nval1,val2", encoding="utf-8")
-            with patch("utils.paths.DATASETS_DIR", tmp_path):
+            with patch("utils.limits.DATASETS_DIR", tmp_path):
                 self.assertEqual(get_dataset_row_count("single_row.csv"), 1)
 
     def test_csv_header_only_without_newline_returns_zero(self):
@@ -1055,7 +1056,7 @@ class RowCountEdgeCaseTests(unittest.TestCase):
             tmp_path = Path(tmp)
             csv_path = tmp_path / "header_only.csv"
             csv_path.write_text("col_a,col_b", encoding="utf-8")
-            with patch("utils.paths.DATASETS_DIR", tmp_path):
+            with patch("utils.limits.DATASETS_DIR", tmp_path):
                 self.assertEqual(get_dataset_row_count("header_only.csv"), 0)
 
     def test_csv_with_multiline_quoted_fields_counts_logical_records(self):
@@ -1064,7 +1065,7 @@ class RowCountEdgeCaseTests(unittest.TestCase):
             csv_path = tmp_path / "multiline.csv"
             content = 'id,comment\n1,"first line\nsecond line\nthird line"\n2,"single line"'
             csv_path.write_text(content, encoding="utf-8")
-            with patch("utils.paths.DATASETS_DIR", tmp_path):
+            with patch("utils.limits.DATASETS_DIR", tmp_path):
                 self.assertEqual(get_dataset_row_count("multiline.csv"), 2)
 
     def test_jsonl_without_trailing_newline_returns_correct_count(self):
@@ -1073,7 +1074,7 @@ class RowCountEdgeCaseTests(unittest.TestCase):
             jsonl_path = tmp_path / "data.jsonl"
             content = '{"id": 1, "name": "a"}\n{"id": 2, "name": "b"}'
             jsonl_path.write_text(content, encoding="utf-8")
-            with patch("utils.paths.DATASETS_DIR", tmp_path):
+            with patch("utils.limits.DATASETS_DIR", tmp_path):
                 self.assertEqual(get_dataset_row_count("data.jsonl"), 2)
 
 
@@ -1085,7 +1086,7 @@ class FingerprintCacheRealLookupTests(unittest.TestCase):
             fpath = tmp_path / "probe.csv"
             fpath.write_text("a,b\n1,2", encoding="utf-8")
 
-            with patch("utils.paths.DATASETS_DIR", tmp_path):
+            with patch("utils.limits.DATASETS_DIR", tmp_path):
                 invalidate_dataset_cache("probe.csv")
                 fp1 = dataset_fingerprint("probe.csv")
 
@@ -1103,7 +1104,7 @@ class FingerprintCacheRealLookupTests(unittest.TestCase):
             fpath = tmp_path / "probe_mod.csv"
             fpath.write_text("a,b\n1,2", encoding="utf-8")
 
-            with patch("utils.paths.DATASETS_DIR", tmp_path):
+            with patch("utils.limits.DATASETS_DIR", tmp_path):
                 invalidate_dataset_cache("probe_mod.csv")
                 fp1 = dataset_fingerprint("probe_mod.csv")
 
@@ -1119,7 +1120,7 @@ class FingerprintCacheRealLookupTests(unittest.TestCase):
             fpath.write_text("a,b\n1,2", encoding="utf-8")
             orig_stat = fpath.stat()
 
-            with patch("utils.paths.DATASETS_DIR", tmp_path):
+            with patch("utils.limits.DATASETS_DIR", tmp_path):
                 invalidate_dataset_cache("probe_same.csv")
                 fp1 = dataset_fingerprint("probe_same.csv")
                 self.assertEqual(len(fp1), 64)
@@ -1154,7 +1155,7 @@ class CleaningUploadDiskCollisionTests(unittest.TestCase):
 
             uploaded_df = pd.DataFrame({"a": [99, 100], "b": [200, 300]})
 
-            with patch("utils.paths.DATASETS_DIR", tmp_path):
+            with patch("utils.limits.DATASETS_DIR", tmp_path):
                 disk_fp = dataset_fingerprint("data.csv")
                 upload_fp = dataframe_fingerprint(uploaded_df)
                 self.assertNotEqual(disk_fp, upload_fp)
@@ -1278,7 +1279,7 @@ class HTMLSpanHandlingTests(unittest.TestCase):
           <tr><td>Q2</td><td>120</td></tr>
         </table>
         """
-        with self.assertRaises(AIConversionRequired):
+        with self.assertRaises(UnstructuredInputError):
             read_tabular(html.encode("utf-8"), filename="complex_table.html")
 
 

@@ -13,7 +13,7 @@ import pandas as pd
 
 from utils import limits
 from utils.frames import _decode_text_buffer, _sanitize_unhashable_cells, normalize_and_deduplicate_columns
-from utils.limits import AIConversionRequired
+from utils.limits import UnstructuredInputError
 from utils.logsys import get_logger
 
 logger = get_logger("markup_parsing")
@@ -317,14 +317,14 @@ def _read_html_from_buffer(
     parser.feed(html_text)
 
     if parser.has_rowspan:
-        raise AIConversionRequired(
-            "HTML table contains complex rowspan spans; AI conversion required.",
+        raise UnstructuredInputError(
+            "HTML table contains complex rowspan spans and cannot be parsed as a simple grid.",
             raw_text=html_text[:MAX_TEXT_EXTRACT_CHARS],
         )
 
     if not parser.tables:
-        raise AIConversionRequired(
-            "No HTML table found; AI conversion required.",
+        raise UnstructuredInputError(
+            "No HTML table found in input.",
             raw_text=html_text[:MAX_TEXT_EXTRACT_CHARS],
         )
 

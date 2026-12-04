@@ -14,11 +14,10 @@ import pandas as pd
 import sklearn
 
 from utils.logsys import get_logger, log_event, timed_operation
+from utils.ml import contracts
 from utils.ml.contracts import (
-    MAX_MODEL_FILE_SIZE,
     MODEL_BUNDLE_VERSION,
     ModelArtifactBundle,
-    resolve_ml_limit,
 )
 from utils.model_security import (
     MODEL_SIGNING_KEY_FILENAME,
@@ -197,7 +196,7 @@ def load_trained_model(
 
     content = p.read_bytes()
     size = len(content)
-    max_file_size = resolve_ml_limit("MAX_MODEL_FILE_SIZE", MAX_MODEL_FILE_SIZE)
+    max_file_size = contracts.MAX_MODEL_FILE_SIZE
     if size > max_file_size:
         raise ValueError(
             f"Model file size ({size / (1024 * 1024):.1f} MB) exceeds maximum allowed size "

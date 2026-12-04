@@ -134,7 +134,6 @@ from streamlit.testing.v1 import AppTest
 from utils.charts import create_scatter_plot
 from utils.logsys import get_logger
 from utils.paths import (
-    DATASETS_DIR,
     MAX_INGESTION_ROWS,
     get_dataset_row_count,
     sanitize_for_csv_export,
@@ -145,14 +144,14 @@ class StreamlitUploadWorkflowTests(unittest.TestCase):
     """Workflow and AppTest tests for pages/upload.py."""
 
     def setUp(self):
+        from utils import limits
         self.temp_dir = tempfile.mkdtemp()
-        self.orig_datasets_dir = DATASETS_DIR
-        import utils.paths as paths
-        paths.DATASETS_DIR = Path(self.temp_dir)
+        self.orig_datasets_dir = limits.DATASETS_DIR
+        limits.DATASETS_DIR = Path(self.temp_dir)
 
     def tearDown(self):
-        import utils.paths as paths
-        paths.DATASETS_DIR = self.orig_datasets_dir
+        from utils import limits
+        limits.DATASETS_DIR = self.orig_datasets_dir
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def test_upload_rerun_deduplication(self):
@@ -214,7 +213,7 @@ class StreamlitUploadWorkflowTests(unittest.TestCase):
 
     def test_upload_aggregate_byte_limit(self):
         """Exceeding MAX_AGGREGATE_UPLOAD_BYTES triggers an error."""
-        with patch("utils.paths.MAX_AGGREGATE_UPLOAD_BYTES", 5):
+        with patch("utils.limits.MAX_AGGREGATE_UPLOAD_BYTES", 5):
             upload_script = str(Path(__file__).resolve().parent.parent / "pages" / "upload.py")
             at = AppTest.from_file(upload_script, default_timeout=15)
             at.run()
@@ -373,6 +372,19 @@ class PrivacyScreeningTests(unittest.TestCase):
         self.assertIn("contact", sensitive)
         self.assertIn("phone-number-like numeric values", sensitive["contact"])
 
+    def test_privacy_flags_customer_id_and_other_identifiers(self):
+        df = pd.DataFrame({
+            "customer_id": ["CUST-001", "CUST-002"],
+            "user_id": [101, 102],
+            "client_uuid": ["abc-123", "def-456"],
+            "monthly_spend": [100.5, 200.0],
+        })
+        flags = detect_sensitive_columns(df)
+        self.assertIn("customer_id", flags)
+        self.assertIn("user_id", flags)
+        self.assertIn("client_uuid", flags)
+        self.assertNotIn("monthly_spend", flags)
+
 
 class VisualizationRobustnessTests(unittest.TestCase):
     """Visualization safety on edge cases."""
@@ -423,14 +435,14 @@ class DatasetRowCountConsistencyTests(unittest.TestCase):
     """Row count consistency ignoring trailing blank records."""
 
     def setUp(self):
+        from utils import limits
         self.temp_dir = tempfile.mkdtemp()
-        self.orig_datasets_dir = DATASETS_DIR
-        import utils.paths as paths
-        paths.DATASETS_DIR = Path(self.temp_dir)
+        self.orig_datasets_dir = limits.DATASETS_DIR
+        limits.DATASETS_DIR = Path(self.temp_dir)
 
     def tearDown(self):
-        import utils.paths as paths
-        paths.DATASETS_DIR = self.orig_datasets_dir
+        from utils import limits
+        limits.DATASETS_DIR = self.orig_datasets_dir
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 
     def test_row_count_ignores_trailing_blanks(self):
@@ -474,6 +486,157 @@ class UploadPageAppTests(unittest.TestCase):
         at.run()
         self.assertEqual(len(at.exception), 0)
         self.assertEqual(len(at.tabs), 4)
+
+
+class ModelingAndPredictPageAppTests(unittest.TestCase):
+    """AppTest workflow tests for pages/ml.py and pages/predict.py."""
+
+    def test_below_baseline_verdict_rendered_in_ml_page(self):
+        from streamlit.testing.v1 import AppTest
+
+        from utils.dataset_ui import dataframe_fingerprint
+
+        ml_script = str(Path(__file__).resolve().parent.parent / "pages" / "ml.py")
+        at = AppTest.from_file(ml_script, default_timeout=30)
+        df = pd.DataFrame({
+            "feat": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+            "churned": [0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+        })
+        at.session_state["dataset_name"] = "test_churn.csv"
+        at.session_state["current_df"] = df
+        at.session_state["ml_results"] = {
+            "model_name": "Random Forest",
+            "problem_type": "Classification",
+            "target_column": "churned",
+            "dataset_name": "test_churn.csv",
+            "dataset_fingerprint": dataframe_fingerprint(df),
+            "source_type": "session",
+            "feature_cols": ["feat"],
+            "accuracy": 0.65,
+            "baseline_accuracy": 0.80,
+            "precision": 0.60,
+            "recall": 0.65,
+            "f1_score": 0.62,
+            "classes": ["0", "1"],
+            "confusion_matrix": np.array([[6, 2], [1, 1]]),
+        }
+        at.run()
+        self.assertEqual(len(at.exception), 0)
+        warning_texts = [w.value for w in at.warning]
+        self.assertTrue(
+            any("Below baseline performance" in t for t in warning_texts),
+            f"Expected 'Below baseline performance' warning, got: {warning_texts}",
+        )
+
+    @patch("utils.ml.list_saved_models")
+    @patch("utils.ml.load_trained_model")
+    def test_predict_displays_actual_target_column(self, mock_load, mock_list):
+        from streamlit.testing.v1 import AppTest
+
+        mock_list.return_value = [("test_model.joblib", "Trusted")]
+        mock_load.return_value = {
+            "model_name": "Random Forest",
+            "problem_type": "Classification",
+            "target_col": "churned",
+            "target_column": "churned",
+            "feature_cols": ["feat"],
+            "metrics": {"accuracy": 0.85},
+            "created_at": "2026-10-16",
+        }
+        predict_script = str(Path(__file__).resolve().parent.parent / "pages" / "predict.py")
+        at = AppTest.from_file(predict_script, default_timeout=30)
+        at.session_state["dataset_name"] = "test.csv"
+        at.session_state["current_df"] = pd.DataFrame({"feat": [1, 2], "churned": [0, 1]})
+        at.run()
+        self.assertEqual(len(at.exception), 0)
+        target_metrics = [m for m in at.metric if getattr(m, "label", "") == "Target Variable"]
+        self.assertTrue(len(target_metrics) > 0, "Target Variable metric not found")
+        self.assertEqual(target_metrics[0].value, "churned")
+
+    def test_prediction_invalidation_on_content_change_without_shape_change(self):
+        from utils.dataset_ui import dataframe_fingerprint
+
+        df_orig = pd.DataFrame({"feat": [1.0, 2.0, 3.0, 4.0], "label": [0, 1, 0, 1]})
+        fp_orig = dataframe_fingerprint(df_orig)
+
+        df_mutated = df_orig.copy()
+        df_mutated.loc[0, "feat"] = 999.0
+        self.assertEqual(df_orig.shape, df_mutated.shape)
+        self.assertEqual(list(df_orig.columns), list(df_mutated.columns))
+
+        fp_mutated = dataframe_fingerprint(df_mutated)
+        self.assertNotEqual(fp_orig, fp_mutated)
+
+        scoring_id_orig = f"test_model.joblib:fp::active_dataset:{fp_orig}"
+        scoring_id_mutated = f"test_model.joblib:fp::active_dataset:{fp_mutated}"
+        self.assertNotEqual(scoring_id_orig, scoring_id_mutated)
+
+    @patch("utils.ml.list_saved_models")
+    @patch("utils.ml.load_trained_model")
+    def test_predict_apptest_renders_overlap_warning(self, mock_load, mock_list):
+        from streamlit.testing.v1 import AppTest
+
+        from utils.dataset_ui import dataframe_fingerprint
+
+        mock_list.return_value = [("test_model.joblib", "Trusted")]
+        scoring_df = pd.DataFrame({"feat": [1, 2, 3], "churned": [0, 1, 0]})
+        df_fp = dataframe_fingerprint(scoring_df)
+
+        mock_load.return_value = {
+            "model_name": "Random Forest",
+            "problem_type": "Classification",
+            "target_col": "churned",
+            "target_column": "churned",
+            "feature_cols": ["feat"],
+            "dataset_name": "train_data.csv",
+            "dataset_fingerprint": df_fp,
+            "metrics": {"accuracy": 0.85},
+            "created_at": "2026-10-16",
+        }
+        predict_script = str(Path(__file__).resolve().parent.parent / "pages" / "predict.py")
+        at = AppTest.from_file(predict_script, default_timeout=30)
+        at.session_state["dataset_name"] = "train_data.csv"
+        at.session_state["current_df"] = scoring_df
+        at.run()
+        self.assertEqual(len(at.exception), 0)
+        warning_texts = [w.value for w in at.warning]
+        self.assertTrue(
+            any("Training-data overlap detected" in wt for wt in warning_texts),
+            f"Expected overlap warning in at.warning, got: {warning_texts}",
+        )
+
+    @patch("utils.ml.list_saved_models")
+    @patch("utils.ml.load_trained_model")
+    def test_predict_apptest_different_fingerprint_same_filename_renders_version_note(self, mock_load, mock_list):
+        from streamlit.testing.v1 import AppTest
+
+        mock_list.return_value = [("test_model.joblib", "Trusted")]
+        scoring_df = pd.DataFrame({"feat": [10, 20, 30], "churned": [1, 0, 1]})
+
+        mock_load.return_value = {
+            "model_name": "Random Forest",
+            "problem_type": "Classification",
+            "target_col": "churned",
+            "target_column": "churned",
+            "feature_cols": ["feat"],
+            "dataset_name": "train_data.csv",
+            "dataset_fingerprint": "different_hash_from_original_training_run",
+            "metrics": {"accuracy": 0.85},
+            "created_at": "2026-10-16",
+        }
+        predict_script = str(Path(__file__).resolve().parent.parent / "pages" / "predict.py")
+        at = AppTest.from_file(predict_script, default_timeout=30)
+        at.session_state["dataset_name"] = "train_data.csv"
+        at.session_state["current_df"] = scoring_df
+        at.run()
+        self.assertEqual(len(at.exception), 0)
+        warning_texts = [w.value for w in at.warning]
+        self.assertFalse(any("Training-data overlap detected" in wt for wt in warning_texts))
+        info_texts = [i.value for i in at.info]
+        self.assertTrue(
+            any("Dataset version note" in it for it in info_texts),
+            f"Expected 'Dataset version note' in at.info, got: {info_texts}",
+        )
 
 
 if __name__ == '__main__':

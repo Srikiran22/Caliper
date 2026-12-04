@@ -1,5 +1,7 @@
 import unittest
+from pathlib import Path
 
+import plotly.express as px
 import plotly.graph_objects as go
 
 from utils.theme import (
@@ -9,7 +11,6 @@ from utils.theme import (
     current_theme_base,
     get_semantic_tokens,
     is_dark,
-    safe_error_boundary,
     sanitize_error_message,
     style_plotly_fig,
 )
@@ -32,14 +33,6 @@ class TestThemeAndBoundaries(unittest.TestCase):
         self.assertNotIn("Users", clean)
         self.assertIn("[path redacted]", clean)
 
-    def test_safe_error_boundary_catches(self):
-        caught = []
-        with safe_error_boundary("Test Failure", handler=lambda msg: caught.append(msg)):
-            raise ValueError("Something broke at /home/user/file.py")
-        self.assertEqual(len(caught), 1)
-        self.assertIn("Test Failure", caught[0])
-        self.assertNotIn("/home/user", caught[0])
-
     def test_style_plotly_fig(self):
         fig = go.Figure(data=go.Scatter(x=[1, 2], y=[3, 4]))
         styled = style_plotly_fig(fig)
@@ -50,3 +43,19 @@ class TestThemeAndBoundaries(unittest.TestCase):
         self.assertIn("<svg", brand_logo_svg())
         self.assertTrue(is_dark())
         self.assertEqual(current_theme_base(), "dark")
+
+    def test_style_plotly_fig_dark_theme(self):
+        fig = px.scatter(x=[1, 2], y=[3, 4])
+        styled = style_plotly_fig(fig)
+        self.assertEqual(styled.layout.paper_bgcolor, "rgba(0,0,0,0)")
+        self.assertEqual(styled.layout.plot_bgcolor, "rgba(0,0,0,0)")
+        self.assertIsNotNone(styled.layout.template)
+
+    def test_theme_defaults_to_dark_base(self):
+        self.assertEqual(current_theme_base(), "dark")
+        self.assertTrue(is_dark())
+
+    def test_semantic_alert_styling_rules(self):
+        p = Path(__file__).resolve().parent.parent / "utils" / "theme.py"
+        content = p.read_text(encoding="utf-8")
+        self.assertIn("SEMANTIC_TOKENS", content)

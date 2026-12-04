@@ -14,7 +14,6 @@ from utils.pdf.formatting import (
     SECTION_COLORS,
     USABLE_WIDTH,
     _fmt,
-    _pdf_pkg_attr,
     _quality_flags_for_column,
     _style_table,
     select_top_variance_numeric,
@@ -53,7 +52,7 @@ def append_summary_section(
             ["Numeric Columns", f"{len(num_df.columns)}", "Categorical Columns", f"{len(cat_df.columns)}"],
             ["Memory Footprint", f"{memory_mb:.2f} MB", "Data Hygiene Index", f"{quality_index:.1f} / 100"],
         ]
-    _, font_bold = _pdf_pkg_attr("_resolve_pdf_fonts", _resolve_pdf_fonts)()
+    _, font_bold = _resolve_pdf_fonts()
     summary_table = Table(summary_data, colWidths=[150, 120, 150, 120])
     summary_table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F3F4F6")),
@@ -239,7 +238,6 @@ def append_quality_and_sample_sections(
     styles: dict[str, Any],
 ) -> None:
     cols = df.shape[1]
-    quality_flag_fn = _pdf_pkg_attr("_quality_flags_for_column", _quality_flags_for_column)
     display_quality_cols = list(df.columns[:100])
     qual_capped_note = f" (First 100 of {len(df.columns)} Columns)" if len(df.columns) > 100 else ""
     story.append(Paragraph(f"7. Data Quality Assessment{qual_capped_note}", styles["heading2"]))
@@ -247,7 +245,7 @@ def append_quality_and_sample_sections(
     flags_by_column = {}
     for col in display_quality_cols:
         s = df[col]
-        flags = quality_flag_fn(s)
+        flags = _quality_flags_for_column(s)
         col_missing_pct = s.isnull().mean() * 100
         flags_by_column[col] = ", ".join(flags) if flags else "OK"
         completeness_col = 100 - col_missing_pct

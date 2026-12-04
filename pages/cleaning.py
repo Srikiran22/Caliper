@@ -15,7 +15,7 @@ from utils.dataset_ui import (
 from utils.paths import (
     DATASETS_DIR,
     SUPPORTED_DATASET_EXTENSIONS,
-    AIConversionRequired,
+    UnstructuredInputError,
     atomic_write,
     get_unique_filename,
     list_ready_datasets,
@@ -47,7 +47,7 @@ with st.container(border=True):
 
     if source_option == "Select from datasets folder":
         if not available_files:
-            st.info("No datasets found in `Datasets/`. Ingest one on the Data Hub & Ingest page first.")
+            st.info("No datasets found in `Datasets/`. Ingest one on the Data Upload page first.")
         else:
             selected_filename = st.selectbox("Select dataset to clean", available_files)
             try:
@@ -63,10 +63,10 @@ with st.container(border=True):
             selected_filename = uploaded_file.name
             try:
                 df = read_tabular(uploaded_file, filename=selected_filename)
-            except AIConversionRequired:
+            except UnstructuredInputError:
                 st.warning(
                     f"`{selected_filename}` does not contain a tabular schema. "
-                    "Ingest a valid CSV, TSV, Parquet, Excel, or JSON dataset on Data Hub & Ingest."
+                    "Ingest a valid CSV, TSV, Parquet, Excel, or JSON dataset on Data Upload."
                 )
             except Exception as e:
                 st.error(f"Error reading file: {e}")

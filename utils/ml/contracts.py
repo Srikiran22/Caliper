@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 from typing import Any, Literal, TypedDict
 
 # joblib bundles unpickle arbitrary Python -- only ever load files you (or a
@@ -96,11 +95,3 @@ class ModelArtifactBundle(TypedDict, total=False):
     dataset_fingerprint: str | None
     hyperparameters: dict[str, Any]
     training_config: dict[str, Any]
-
-
-def resolve_ml_limit(attr: str, default: int) -> int:
-    """Read an ML limit from the `utils.ml` package namespace when monkeypatched."""
-    pkg = sys.modules.get("utils.ml")
-    if pkg is not None and hasattr(pkg, attr):
-        return int(getattr(pkg, attr))
-    return default

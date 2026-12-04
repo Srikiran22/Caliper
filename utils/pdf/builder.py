@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import datetime
 import io
-import sys
 from typing import Any
 from xml.sax.saxutils import escape
 
@@ -96,9 +95,7 @@ def generate_pdf_report(
             author=str(author_name),
         )
 
-        pkg = sys.modules.get("utils.pdf")
-        resolve_fonts = getattr(pkg, "_resolve_pdf_fonts", _resolve_pdf_fonts) if pkg is not None else _resolve_pdf_fonts
-        font_reg, font_bold = resolve_fonts()
+        font_reg, font_bold = _resolve_pdf_fonts()
         styles = _build_styles(font_reg, font_bold)
 
         def footer(canvas: Any, doc_ref: Any) -> None:
