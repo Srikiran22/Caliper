@@ -425,6 +425,23 @@ class PreprocessingTests(unittest.TestCase):
         self.assertEqual(len(dropped), 3)  # only the row with NaNs disappears
         self.assertEqual(list(dropped["num"]), [1.0, 3.0, 4.0])
 
+    def test_fill_missing_values_handles_nullable_extension_dtypes(self):
+        df = pd.DataFrame(
+            {
+                "flag": pd.Series([True, pd.NA, True, False], dtype="boolean"),
+                "count": pd.Series([1, 2, pd.NA, 3], dtype="Int64"),
+                "score": pd.Series([1.5, pd.NA, 2.5, 4.0], dtype="Float64"),
+            }
+        )
+        filled = fill_missing_values(df, numeric_strategy="mean", categorical_strategy="mode")
+        self.assertFalse(filled.isna().any().any())
+        self.assertEqual(bool(filled["flag"].iloc[1]), True)
+        self.assertAlmostEqual(float(filled["count"].iloc[2]), 2.0)
+
+        frac_int_df = pd.DataFrame({"count": pd.Series([1, 2, pd.NA], dtype="Int64")})
+        frac_filled = fill_missing_values(frac_int_df, numeric_strategy="mean")
+        self.assertAlmostEqual(float(frac_filled["count"].iloc[2]), 1.5)
+
     def test_noop_on_empty_frame(self):
         empty = pd.DataFrame()
         self.assertTrue(fill_missing_values(empty).empty)

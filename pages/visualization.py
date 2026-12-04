@@ -73,7 +73,7 @@ with tab_dist:
             with c2:
                 target_col = st.selectbox("Feature to inspect", numeric_cols, key="dist_target")
             with c3:
-                hue_choice = st.selectbox("Group by (hue)", ["None"] + cat_ranked_cols + numeric_cols, key="dist_hue")
+                hue_choice = st.selectbox("Group by (hue)", ["None"] + cat_ranked_cols, key="dist_hue")
                 hue = None if hue_choice == "None" else hue_choice
 
             marginal: str | None = None
@@ -129,7 +129,7 @@ with tab_rel:
             with r2:
                 y_axis = st.selectbox("Y-axis feature", numeric_cols, index=min(1, len(numeric_cols) - 1), key="rel_y")
             with r3:
-                color_by = st.selectbox("Color by (hue)", ["None"] + cat_ranked_cols + numeric_cols, key="rel_color")
+                color_by = st.selectbox("Color by (hue)", ["None"] + cat_ranked_cols, key="rel_color")
                 color_by = None if color_by == "None" else color_by
             with r4:
                 size_by = None

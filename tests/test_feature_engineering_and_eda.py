@@ -143,3 +143,24 @@ class EDAVIFAndAnovaTests(unittest.TestCase):
             calculate_anova(df, "missing", "spend")
         with self.assertRaises(ValueError):
             calculate_anova(pd.DataFrame({"segment": ["A", "A", "B"], "spend": [1.0, 2.0, 3.0]}), "segment", "spend")
+
+    def test_calculate_anova_excludes_all_nan_target_groups(self):
+        df = pd.DataFrame(
+            {
+                "segment": ["A", "A", "A", "B", "B", "B", "C", "C", "C"],
+                "spend": [10.0, 12.0, 11.0, 40.0, 42.0, 41.0, float("nan"), float("nan"), float("nan")],
+            }
+        )
+        f_stat, p_val, _p_fmt, summary = calculate_anova(df, "segment", "spend")
+        self.assertFalse(pd.isna(f_stat))
+        self.assertFalse(pd.isna(p_val))
+        self.assertEqual(set(summary["segment"]), {"A", "B"})
+
+        only_one_valid = pd.DataFrame(
+            {
+                "segment": ["A", "A", "A", "B", "B", "B"],
+                "spend": [10.0, 12.0, 11.0, float("nan"), float("nan"), float("nan")],
+            }
+        )
+        with self.assertRaises(ValueError):
+            calculate_anova(only_one_valid, "segment", "spend")
