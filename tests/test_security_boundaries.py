@@ -615,6 +615,11 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         sorted_q = [q for _, q in sorted_pairs]
         self.assertTrue(all(sorted_q[i] <= sorted_q[i + 1] for i in range(len(sorted_q) - 1)))
 
+    def test_benjamini_hochberg_preserves_sub_threshold_precision(self):
+        """FDR adjustment does not round q=0.04996 up to 0.05 before significance checks."""
+        adj = benjamini_hochberg_correction([0.04996])
+        self.assertLess(adj[0], 0.05)
+
     def test_compare_drift_rows_includes_fdr_qval(self):
         """column_drift_rows includes KS p-adj (FDR) field."""
         df_a = pd.DataFrame({"feat": np.random.RandomState(42).normal(0, 1, 50)})

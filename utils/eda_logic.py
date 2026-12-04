@@ -265,15 +265,16 @@ def calculate_anova(
     if group_col not in df.columns or num_target not in df.columns:
         raise KeyError(f"Columns '{group_col}' and '{num_target}' must exist in DataFrame.")
 
-    group_counts = df[group_col].value_counts()
+    valid_df = df[[group_col, num_target]].dropna()
+    group_counts = valid_df[group_col].value_counts()
     valid_groups = group_counts[group_counts >= 3].index.tolist()
 
     if len(valid_groups) < 2:
         raise ValueError(
-            f"Categorical variable '{group_col}' needs at least 2 distinct groups with ≥ 3 records each."
+            f"Categorical variable '{group_col}' needs at least 2 distinct groups with ≥ 3 non-null records each."
         )
 
-    group_data = [df[df[group_col] == g][num_target].dropna().values for g in valid_groups]
+    group_data = [valid_df[valid_df[group_col] == g][num_target].values for g in valid_groups]
     f_stat, p_val = stats.f_oneway(*group_data)
     p_formatted = "< 0.001" if p_val < 0.001 else f"{p_val:.4f}"
 

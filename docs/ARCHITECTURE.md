@@ -86,7 +86,7 @@ Path safety and atomic file I/O (`utils/paths/resolution.py`, `utils/paths/secur
 - `utils/privacy.py` and `utils/preprocessing.py` screen 100-row samples for PII/IDs and handle deduplication, imputation, and row drops.
 
 ### 3.4 EDA, feature engineering, visualization, and drift
-- `utils/eda_logic.py`: `calculate_vif`, `detect_tukey_outliers`, `audit_outliers`, `compute_outlier_summary`, and `calculate_anova`.
+- `utils/eda_logic.py`: `calculate_vif`, `detect_tukey_outliers`, `compute_outlier_summary`, and `calculate_anova`.
 - `utils/feature_engineering.py`: scaling, encoding, power transforms, interaction features, and Mutual Information on the active DataFrame.
 - `utils/sampling.py` and `utils/charts.py`: cap plots at 25,000 rows (`downsample_timeseries` keeps bucket min/max/endpoints) and statistical audits at 50,000 rows.
 - `utils/compare_logic.py`: `schema_diff()`, `benjamini_hochberg_correction()`, and `column_drift_rows()`.

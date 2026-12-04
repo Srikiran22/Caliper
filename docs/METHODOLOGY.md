@@ -52,7 +52,7 @@ Guards:
 
 ## 3. Outlier and distribution diagnostics (`utils/eda_logic.py`)
 
-Evaluated per numeric column with $\ge 4$ non-null observations (`detect_tukey_outliers`, `audit_outliers`, `compute_outlier_summary`):
+Evaluated per numeric column with $\ge 4$ non-null observations (`detect_tukey_outliers`, `compute_outlier_summary`):
 
 - Tukey IQR fences compute $\text{IQR} = Q_3 - Q_1$, $\text{Lower} = Q_1 - k \cdot \text{IQR}$, and $\text{Upper} = Q_3 + k \cdot \text{IQR}$, with UI multiplier $k \in \{1.5, 2.0, 2.5, 3.0\}$.
 - When sample std $s > 10^{-9}$ (`compute_outlier_summary`) or $s > 0$ (`detect_tukey_outliers`), counts $|(x_i - \bar{x})/s| \ge 3.0$ via `scipy.stats.zscore`. Shape labels use `scipy.stats.skew` and excess `scipy.stats.kurtosis`:

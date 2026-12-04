@@ -95,7 +95,7 @@ def benjamini_hochberg_correction(p_values: Sequence[float]) -> list[float]:
     for rank, (orig_idx, p) in reversed(list(enumerate(indexed, 1))):
         q = min(1.0, (n / rank) * p)
         min_q = min(min_q, q)
-        q_values[orig_idx] = round(float(min_q), 4)
+        q_values[orig_idx] = float(min_q)
     return q_values
 
 
@@ -234,8 +234,8 @@ def column_drift_rows(
             raw_pvals = [item[2] for item in ks_tests]
             adj_pvals = benjamini_hochberg_correction(raw_pvals)
             for (r_idx, k_stat, _), adj_p in zip(ks_tests, adj_pvals):
-                rows[r_idx]["KS p-adj (FDR)"] = adj_p
-                # Consistent FDR alpha = 0.05 policy across single and multiple tests
+                rows[r_idx]["KS p-adj (FDR)"] = round(adj_p, 4)
+                # Consistent FDR alpha = 0.05 policy across single and multiple tests (compare unrounded q)
                 if adj_p < 0.05:
                     curr_flags = rows[r_idx]["Flags"]
                     flag_list = [f for f in curr_flags.split("; ") if f != "OK"]
