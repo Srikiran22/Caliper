@@ -10,6 +10,7 @@ HEADLESS_MODULES = (
     "caliper",
     "caliper.audit",
     "caliper.cli",
+    "caliper.policy",
     "caliper.results",
     "utils.checks",
     "utils.limits",

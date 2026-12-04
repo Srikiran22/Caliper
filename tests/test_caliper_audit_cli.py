@@ -97,7 +97,7 @@ class AuditCliSubprocessTests(unittest.TestCase):
             payload = json.loads(proc.stdout)
             self.assertTrue(payload["passed"])
             self.assertEqual(payload["exit_code"], 0)
-            self.assertEqual([c["status"] for c in payload["checks"]], ["PASS", "PASS"])
+            self.assertEqual([c["status"] for c in payload["checks"]], ["PASS", "PASS", "SKIPPED"])
 
     def test_cli_exits_1_on_group_leakage_or_duplicate_overlap(self):
         with tempfile.TemporaryDirectory() as tmp:

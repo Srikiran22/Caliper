@@ -1,0 +1,5 @@
+# Caliper release-gate policy thresholds
+[audit]
+max_duplicate_overlap_rate = 0.0
+max_shared_groups = 0
+max_future_leak_rows = 0

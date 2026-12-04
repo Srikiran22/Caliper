@@ -6,7 +6,9 @@ from collections.abc import Sequence
 from typing import Any
 
 import pandas as pd
+from pandas.api.types import is_numeric_dtype
 
+from caliper.policy import AuditPolicy
 from caliper.results import CheckResult, CheckStatus
 
 _NAN_SENTINEL = object()
@@ -174,30 +176,108 @@ def check_group_leakage(
     )
 
 
+def check_temporal_leakage(
+    train_df: pd.DataFrame,
+    test_df: pd.DataFrame,
+    *,
+    time_col: str | None = None,
+    max_future_leak_rows: int = 0,
+) -> CheckResult:
+    """Detect training rows strictly newer than the earliest test observation."""
+    if max_future_leak_rows < 0:
+        raise ValueError(f"max_future_leak_rows must be >= 0; got {max_future_leak_rows!r}")
+
+    _validate_split_frames(train_df, test_df)
+
+    if time_col is None:
+        return CheckResult(
+            check_id="temporal_leakage",
+            status=CheckStatus.SKIPPED,
+            message="Temporal leakage check skipped: no --time-col supplied.",
+            metric=None,
+            threshold=max_future_leak_rows,
+        )
+
+    if time_col not in train_df.columns or time_col not in test_df.columns:
+        raise ValueError(f"Time column {time_col!r} not found in both train and test datasets.")
+
+    train_raw = train_df[time_col].dropna()
+    test_raw = test_df[time_col].dropna()
+    if train_raw.empty or test_raw.empty:
+        raise ValueError(f"Time column {time_col!r} contains no non-null values in train or test.")
+
+    if is_numeric_dtype(train_raw) and is_numeric_dtype(test_raw):
+        train_times = pd.to_numeric(train_raw, errors="coerce")
+        test_times = pd.to_numeric(test_raw, errors="coerce")
+    else:
+        train_times = pd.to_datetime(train_raw, errors="coerce", format="mixed")
+        test_times = pd.to_datetime(test_raw, errors="coerce", format="mixed")
+
+    if train_times.isna().any() or test_times.isna().any():
+        raise ValueError(f"Time column {time_col!r} contains unparseable timestamps or numeric order values.")
+
+    test_cutoff = test_times.min()
+    future_rows = int((train_times > test_cutoff).sum())
+    failed = future_rows > max_future_leak_rows
+    status = CheckStatus.FAIL if failed else CheckStatus.PASS
+    message = (
+        f"Detected {future_rows} training row(s) after earliest test timestamp {test_cutoff} in '{time_col}' "
+        f"(max allowed {max_future_leak_rows})."
+        if failed
+        else f"No disallowed temporal leakage in '{time_col}' ({future_rows} future training rows)."
+    )
+    return CheckResult(
+        check_id="temporal_leakage",
+        status=status,
+        message=message,
+        metric=future_rows,
+        threshold=max_future_leak_rows,
+        details={
+            "time_col": time_col,
+            "future_train_rows": future_rows,
+            "train_max": str(train_times.max()),
+            "test_min": str(test_cutoff),
+        },
+    )
+
+
 def run_audit(
     train_df: pd.DataFrame,
     test_df: pd.DataFrame,
     *,
     group_col: str | None = None,
     target_col: str | None = None,
+    time_col: str | None = None,
     feature_cols: Sequence[str] | None = None,
-    max_overlap_rate: float = 0.0,
-    max_shared_groups: int = 0,
+    max_overlap_rate: float | None = None,
+    max_shared_groups: int | None = None,
+    max_future_leak_rows: int | None = None,
+    policy: AuditPolicy | None = None,
 ) -> list[CheckResult]:
     """Execute Caliper leakage audit gates on a train/test split."""
+    active_policy = policy or AuditPolicy()
+    eff_overlap_rate = active_policy.max_duplicate_overlap_rate if max_overlap_rate is None else max_overlap_rate
+    eff_shared_groups = active_policy.max_shared_groups if max_shared_groups is None else max_shared_groups
+    eff_future_rows = active_policy.max_future_leak_rows if max_future_leak_rows is None else max_future_leak_rows
     return [
         check_exact_duplicate_overlap(
             train_df,
             test_df,
             feature_cols=feature_cols,
             target_col=target_col,
-            max_overlap_rate=max_overlap_rate,
+            max_overlap_rate=eff_overlap_rate,
         ),
         check_group_leakage(
             train_df,
             test_df,
             group_col=group_col,
-            max_shared_groups=max_shared_groups,
+            max_shared_groups=eff_shared_groups,
+        ),
+        check_temporal_leakage(
+            train_df,
+            test_df,
+            time_col=time_col,
+            max_future_leak_rows=eff_future_rows,
         ),
     ]
 
