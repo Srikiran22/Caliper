@@ -8,6 +8,8 @@ import unittest
 
 HEADLESS_MODULES = (
     "caliper",
+    "caliper.audit",
+    "caliper.cli",
     "caliper.results",
     "utils.checks",
     "utils.limits",

@@ -40,6 +40,9 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["ruff", "mypy", "pytest", "pytest-cov"]
 
+[project.scripts]
+caliper = "caliper.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src", "."]
 include = ["caliper*", "utils*", "pages*"]
