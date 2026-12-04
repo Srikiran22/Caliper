@@ -7,6 +7,9 @@ import sys
 import unittest
 
 HEADLESS_MODULES = (
+    "caliper",
+    "caliper.results",
+    "utils.checks",
     "utils.limits",
     "utils.paths",
     "utils.parsing",
