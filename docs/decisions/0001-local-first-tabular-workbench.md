@@ -12,9 +12,7 @@ Earlier versions included `google-genai` integration, LLM-based unstructured-to-
 Caliper focuses on deterministic local tabular analysis: multi-format ingestion, hygiene checks, statistical diagnostics, drift checks, scikit-learn training, and batch inference.
 
 ## Decision
-Remove all external LLM API dependencies (`google-genai`), `pypdf` conversion flows, and the AST execution sandbox (`dd76917`). Standardize the application as Caliper (`pyproject.toml`, `app.py`, `pages/`, `utils/`), an offline local app built on Python, Streamlit, pandas, SciPy, scikit-learn, Plotly, and ReportLab.
-
-Compatibility shims (`AIConversionRequired` in `utils/limits.py`, `.conversions.json` helpers in `utils/paths/conversions.py`, and the optional `include_ai_insights` parameter in `utils/pdf/builder.py`) stay in place where existing helpers and tests rely on them. All live UI pages operate strictly on structured local files.
+Remove all external LLM API dependencies (`google-genai`), `pypdf` conversion flows, and the AST execution sandbox (`dd76917`). Standardize the application as Caliper (`pyproject.toml`, `app.py`, `pages/`, `utils/`), an offline local app built on Python, Streamlit, pandas, SciPy, scikit-learn, Plotly, and ReportLab. Keep only structured text-preview exceptions for non-tabular inputs (`AIConversionRequired` in `utils/limits.py`) while all live UI pages and PDF reports operate strictly on structured local files.
 
 ## Alternatives considered
 
@@ -27,7 +25,6 @@ Splitting the UI and backend would support async job queues and independent scal
 ## Consequences
 - Every workflow in `app.py` and `pages/*.py` runs locally with no internet access or API keys.
 - Non-tabular text and PDF uploads show a raw text preview through `AIConversionRequired` instead of converting automatically.
-- `generate_pdf_report` keeps `include_ai_insights: str | None = None` for signature compatibility while `pages/report.py` passes `None`.
 
 ## Verification
 - Modules: [app.py](../../app.py), [utils/limits.py](../../utils/limits.py), [requirements.txt](../../requirements.txt)

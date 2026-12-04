@@ -102,7 +102,6 @@ def _build_report(
     title: str,
     prepared_by: str,
     with_charts: bool,
-    ai_insights: str | None = None,
     source_rows: int | None = None,
     analyzed_rows: int | None = None,
     excluded_columns: list[str] | None = None,
@@ -112,7 +111,6 @@ def _build_report(
         dataset_name=dataset_name,
         report_title=title,
         author_name=prepared_by,
-        include_ai_insights=ai_insights,
         include_charts=with_charts,
         source_rows=source_rows,
         analyzed_rows=analyzed_rows,
@@ -139,7 +137,6 @@ with col_right, st.container(border=True):
                         total_source = None
                 pdf_filename, pdf_bytes = _build_report(
                     selected_file, df, rep_title, author, include_charts,
-                    ai_insights=None,
                     source_rows=total_source or df.shape[0],
                     analyzed_rows=df.shape[0],
                     excluded_columns=excluded_cols,
@@ -196,7 +193,6 @@ with col_right, st.container(border=True):
                 "title": str(rep_title).strip() or default_title,
                 "author": str(author).strip() or default_author,
                 "include_charts": bool(include_charts),
-                "include_ai": False,
                 "saved_at": datetime.datetime.now().isoformat(timespec="seconds"),
             }
             atomic_write(
@@ -244,7 +240,6 @@ with st.container(border=True):
                     rep_title,
                     author,
                     include_charts,
-                    ai_insights=None,
                     source_rows=total_source_rows,
                     analyzed_rows=analyzed_rows,
                     excluded_columns=batch_excluded,

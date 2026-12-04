@@ -14,7 +14,6 @@
 | `tests/test_app_version.py` | Package version lookup (`importlib.metadata` and `pyproject.toml` fallback) |
 | `tests/test_audit_regressions.py` | Confusion matrices, positive-class metrics, metadata preservation, PII/ID screening, CSV sanitization, overlap warnings, HMAC cache keys |
 | `tests/test_benchmarks_and_demo.py` | Deterministic demo dataset generator and benchmark suite |
-| `tests/test_caching_and_performance.py` | `cached_load_dataframe` limits and cache attributes |
 | `tests/test_core_pipeline.py` | Problem-type detection, model round-trips, multi-format parsing, `quality_metrics`, preprocessing, `schema_diff`, PDF generation |
 | `tests/test_decision_threshold.py` | Threshold override behavior in `predict_with_model` and `evaluate_threshold_metrics` |
 | `tests/test_deployment_config.py` | Multi-stage `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.github/workflows/ci.yml` |

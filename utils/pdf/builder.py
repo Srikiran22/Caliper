@@ -16,7 +16,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate
 
 from utils.logsys import get_logger, timed_operation
 from utils.pdf.fonts import _resolve_pdf_fonts
-from utils.pdf.sections import append_ai_insights_section, append_charts_section
+from utils.pdf.sections import append_charts_section
 from utils.pdf.tables import (
     append_categorical_and_correlation_sections,
     append_column_structure_section,
@@ -53,11 +53,6 @@ def _build_styles(font_reg: str, font_bold: str) -> dict[str, Any]:
             fontName=font_reg, fontSize=9, leading=13,
             textColor=colors.HexColor("#1F2937"),
         ),
-        "ai_heading": ParagraphStyle(
-            "AIHeading", parent=styles["Heading3"],
-            fontName=font_bold, fontSize=11, leading=15,
-            textColor=colors.HexColor("#1E3A8A"), spaceBefore=10, spaceAfter=4,
-        ),
         "cell": ParagraphStyle(
             "Cell", parent=styles["Normal"],
             fontName=font_reg, fontSize=7.5, leading=9.5,
@@ -76,7 +71,6 @@ def generate_pdf_report(
     dataset_name: str,
     report_title: str = "Executive Data Analytics Report",
     author_name: str = "Caliper",
-    include_ai_insights: str | None = None,
     include_charts: bool = True,
     source_rows: int | None = None,
     analyzed_rows: int | None = None,
@@ -151,12 +145,8 @@ def generate_pdf_report(
         append_categorical_and_correlation_sections(story, df, num_df, cat_df, sensitive_cols, styles)
         append_quality_and_sample_sections(story, df, sensitive_cols, is_sampled, source_rows, analyzed_rows, styles)
 
-        charts_shown = False
         if include_charts:
-            charts_shown = append_charts_section(story, df, num_df, sensitive_cols, styles)
-
-        if include_ai_insights:
-            append_ai_insights_section(story, include_ai_insights, charts_shown, styles)
+            append_charts_section(story, df, num_df, sensitive_cols, styles)
 
         doc.build(story, onFirstPage=footer, onLaterPages=footer)
         buffer.seek(0)

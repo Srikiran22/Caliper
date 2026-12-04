@@ -22,7 +22,6 @@ from utils.parsing.bounds import (
     _inspect_delimited_header_width,
     _read_chunked_delimited_buffer,
 )
-from utils.parsing.cache import cached_load_dataframe
 from utils.parsing.delimited import (
     _detect_csv_delimiter,
     _read_csv_buffer,
@@ -75,7 +74,6 @@ __all__ = [
     "_reject_dtd",
     "_stream_json_array",
     "_stream_json_from_buffer",
-    "cached_load_dataframe",
     "limits",
     "pd",
 ]

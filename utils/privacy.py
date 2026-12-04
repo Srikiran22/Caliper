@@ -4,7 +4,6 @@
 # it produces fast warnings with few false positives, not replacing human audit.
 
 import re
-from collections.abc import Iterable
 
 import pandas as pd
 
@@ -151,46 +150,3 @@ def detect_sensitive_columns(df: pd.DataFrame) -> dict[str, str]:
         if reason:
             flags[column] = reason
     return flags
-
-
-def apply_exclusions(
-    df: pd.DataFrame, excluded_columns: Iterable[str] | None
-) -> tuple[pd.DataFrame, bool]:
-    """Drop excluded columns. Fails closed with an empty frame if all columns are excluded."""
-    excluded_set = set(excluded_columns or [])
-    remaining = [c for c in df.columns if c not in excluded_set]
-    if not remaining:
-        return df.iloc[:, 0:0].copy(), False
-    return df[remaining], True
-
-
-def detect_sensitive_text(raw_text: str | None) -> list[str]:
-    """Scan raw text for likely-sensitive patterns (emails, tokens, cards, phones)."""
-    if not raw_text or not isinstance(raw_text, str):
-        return []
-    findings = []
-    sample = raw_text[:50_000]
-    if _EMAIL_RE.search(sample):
-        findings.append("email-like values")
-    for pattern in _TOKEN_RES:
-        if pattern.search(sample):
-            findings.append("credential/token-like values")
-            break
-    if _IBAN_RE.search(sample):
-        findings.append("IBAN-like values")
-    for match in _CARD_RE.finditer(sample):
-        digits = re.sub(r"\D", "", match.group(0))
-        if len(digits) in range(13, 20) and _luhn_ok(digits):
-            findings.append("credit-card-like values")
-            break
-    sample_no_timestamps = _TIMESTAMP_RE.sub(" ", sample)
-    for m in _PHONE_RE.finditer(sample_no_timestamps):
-        digits = re.sub(r"\D", "", m.group(0))
-        if 9 <= len(digits) <= 15:
-            if len(digits) == 10 and digits.isdigit():
-                val = int(digits)
-                if 1_000_000_000 <= val <= 2_150_000_000:
-                    continue
-            findings.append("phone-number-like values")
-            break
-    return findings

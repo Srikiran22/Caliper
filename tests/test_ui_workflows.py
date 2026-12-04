@@ -106,7 +106,6 @@ class IngestionValidationTests(unittest.TestCase):
             dataset_name="测试.csv",
             report_title="测试报告",
             author_name="审计员",
-            include_ai_insights="分析完成",
             include_charts=False
         )
         self.assertGreater(len(pdf_bytes), 1000)
@@ -138,12 +137,7 @@ from utils.paths import (
     DATASETS_DIR,
     MAX_INGESTION_ROWS,
     get_dataset_row_count,
-    get_valid_conversion,
-    record_conversion,
     sanitize_for_csv_export,
-)
-from utils.privacy import (
-    detect_sensitive_text,
 )
 
 
@@ -379,12 +373,6 @@ class PrivacyScreeningTests(unittest.TestCase):
         self.assertIn("contact", sensitive)
         self.assertIn("phone-number-like numeric values", sensitive["contact"])
 
-    def test_detect_sensitive_text_in_raw_text(self):
-        text_with_creds = "Here is my secret token: sk-12345678901234567890123456 and email me@domain.com"
-        findings = detect_sensitive_text(text_with_creds)
-        self.assertIn("credential/token-like values", findings)
-        self.assertIn("email-like values", findings)
-
 
 class VisualizationRobustnessTests(unittest.TestCase):
     """Visualization safety on edge cases."""
@@ -429,35 +417,6 @@ class MLFeatureImportanceAlignmentTests(unittest.TestCase):
         self.assertTrue(any("category_" in k for k in importances))
         self.assertIn("numeric1", importances)
         self.assertIn("numeric2", importances)
-
-
-class ConversionManifestRobustnessTests(unittest.TestCase):
-    """Corrupted manifest recovery and atomic manifest writes."""
-
-    def setUp(self):
-        self.temp_dir = tempfile.mkdtemp()
-        self.orig_datasets_dir = DATASETS_DIR
-        import utils.paths as paths
-        paths.DATASETS_DIR = Path(self.temp_dir)
-
-    def tearDown(self):
-        import utils.paths as paths
-        paths.DATASETS_DIR = self.orig_datasets_dir
-        shutil.rmtree(self.temp_dir, ignore_errors=True)
-
-    def test_non_dict_manifest_recovery(self):
-        manifest_path = Path(self.temp_dir) / ".conversions.json"
-        manifest_path.write_text("[]", encoding="utf-8")  # Non-dict JSON
-
-        res = get_valid_conversion("source.txt", "raw text")
-        self.assertIsNone(res)
-
-    def test_atomic_manifest_recording(self):
-        target_path = Path(self.temp_dir) / "target.csv"
-        target_path.write_text("a,b\n1,2\n", encoding="utf-8")
-        record_conversion("target.csv", "source.txt", "raw text", model_name="test-model")
-        res = get_valid_conversion("source.txt", "raw text", model_name="test-model")
-        self.assertEqual(res, "target.csv")
 
 
 class DatasetRowCountConsistencyTests(unittest.TestCase):

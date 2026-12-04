@@ -82,6 +82,7 @@ scratch/
 .vscode/
 .serena/
 .semble/
+.codegraph/
 *.swp
 *.swo
 *~

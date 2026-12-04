@@ -12,10 +12,7 @@ from utils.ml import (
     save_trained_model,
     train_and_evaluate_model,
 )
-from utils.privacy import (
-    detect_sensitive_columns,
-    detect_sensitive_text,
-)
+from utils.privacy import detect_sensitive_columns
 
 
 class TestAuditRegressions(unittest.TestCase):
@@ -126,19 +123,6 @@ class TestAuditRegressions(unittest.TestCase):
         self.assertIn("user_id", flags)
         self.assertIn("client_uuid", flags)
         self.assertNotIn("monthly_spend", flags)
-
-    def test_privacy_ignores_timestamps_in_free_text(self):
-        """P1: Free-text phone detector excludes timestamps from triggering false positives."""
-        sample_log = (
-            "[2026-03-01 10:14:22] Host: srv-app-01 | Tier: Enterprise | Event: CPU_SPIKE\n"
-            "[2026-03-01 10:15:08] Host: srv-db-04  | Tier: Enterprise | Event: IO_LATENCY\n"
-        )
-        findings = detect_sensitive_text(sample_log)
-        self.assertEqual(findings, [], "Timestamps in server logs must not trigger phone number warnings")
-
-        text_with_phone = "Contact customer support at +1 (555) 234-5678 immediately."
-        findings_phone = detect_sensitive_text(text_with_phone)
-        self.assertIn("phone-number-like values", findings_phone)
 
     def test_csv_export_sanitization(self):
         """P1 & P2: sanitize_for_csv_export neutralizes formula injection for exports."""
