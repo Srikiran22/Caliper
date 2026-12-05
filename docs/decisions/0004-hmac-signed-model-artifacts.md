@@ -31,4 +31,4 @@ Alternative formats avoid pickle for supported estimators, yet cannot serialize 
 
 ## Verification
 - Modules: [utils/model_security.py](../../utils/model_security.py), [utils/ml/persistence.py](../../utils/ml/persistence.py), [utils/ml/export.py](../../utils/ml/export.py)
-- Tests: [tests/test_security_boundaries.py](../../tests/test_security_boundaries.py), [tests/test_inference_script_generation.py](../../tests/test_inference_script_generation.py), [tests/test_ml_and_drift.py](../../tests/test_ml_and_drift.py)
+- Tests: [tests/test_model_security_boundaries.py](../../tests/test_model_security_boundaries.py), [tests/test_inference_script_generation.py](../../tests/test_inference_script_generation.py), [tests/test_ml_and_drift.py](../../tests/test_ml_and_drift.py)
