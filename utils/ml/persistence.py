@@ -13,8 +13,8 @@ import numpy as np
 import pandas as pd
 import sklearn
 
+import utils.ml.contracts as contracts
 from utils.logsys import get_logger, log_event, timed_operation
-from utils.ml import contracts
 from utils.ml.contracts import (
     MODEL_BUNDLE_VERSION,
     ModelArtifactBundle,
