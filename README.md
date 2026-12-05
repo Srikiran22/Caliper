@@ -1,12 +1,12 @@
 # Caliper
 
-Caliper catches the validation mistakes that make tabular models look better than they are, and turns the result into a pass/fail release decision you can run in CI.
+Caliper catches the validation mistakes that make tabular models look better than they are, and turns the evidence into an `APPROVED`, `REJECTED`, or `INCONCLUSIVE` release decision you can enforce in CI.
 
 [![CI](https://github.com/Srikiran22/Caliper/actions/workflows/ci.yml/badge.svg)](https://github.com/Srikiran22/Caliper/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Row-level random splits silently leak repeated entities, duplicate records, and future observations across train and test partitions. Caliper gives CI pipelines a deterministic `caliper audit` release gate (`0` pass, `1` gate failed, `2` bad input) alongside a local-first tabular ML workbench built on leak-free `Pipeline` transforms, expanding-window/OOF threshold tuning, KS/BH-FDR + TVD drift checks, and HMAC-signed model artifacts.
+Row-level random splits leak repeated entities, duplicate records, and future observations across train and test partitions. Caliper gives CI pipelines a lightweight, offline-first tabular validation toolkit and CLI (`src/caliper/`) combining split auditing, cross-fitted calibration and worst-slice evaluation, evidence-first drift checks, and Ed25519-signed release bundles, alongside an optional local Streamlit workbench at the repository root (`app.py`, `pages/`, `utils/`).
 
 ---
 
@@ -68,21 +68,30 @@ See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for measured multi-dataset recall (
 
 ## System architecture
 
+Caliper has two clearly separated layers ([ADR-007](docs/decisions/0007-sdk-and-thin-ui-boundary.md)):
+
+1. **Standalone SDK & CLI (`src/caliper/`, shipped in the `caliper` wheel/sdist):** zero Streamlit/Plotly runtime dependencies. Handles bounded tabular I/O (`caliper.io`), split audits (`caliper audit`), evaluation (`caliper evaluate`, `caliper compare-splits`), drift checks (`caliper drift`), Ed25519 release bundling (`caliper package`, `caliper verify`), and release gating (`caliper release check`).
+2. **Optional Streamlit Workbench (repository root: `app.py`, `pages/`, `utils/`):** local interactive exploration, training, and PDF reporting backed by `caliper.io`, `caliper.drift`, and single-host `HMAC-SHA256` convenience signing in `Models/`.
+
 ```mermaid
 flowchart LR
-    Ingest["Bounded Ingestion\n(utils/paths/, utils/parsing/,\n200 MB / 1M rows / 400 MB RAM)"]
-    Gate["CLI Audit Gate\n(caliper audit + caliper.toml\nDuplicate / Group / Temporal)"]
-    Drift["Dataset Drift Checks\n(KS + BH-FDR, categorical TVD)"]
-    Pipeline["Leak-free Pipeline\n(Train split -> ColumnTransformer\n-> KFold / Expanding OOF)"]
-    Signing["HMAC-SHA256 Signing\n(Models/.model_signing_key\n.joblib + .joblib.sig)"]
+    Ingest["Bounded I/O\n(caliper.io: 200 MB / 1M rows)"]
+    Audit["Split & Contract Audit\n(caliper audit)"]
+    Eval["CV, Calibration & Slices\n(caliper evaluate / compare-splits)"]
+    Drift["Distribution Shift\n(caliper drift: WARN default)"]
+    Bundle["Signed Release Bundle\n(caliper package + Ed25519)"]
+    Gate["Release Gate\n(caliper verify + release check)"]
 
-    Ingest --> Gate
+    Ingest --> Audit
+    Ingest --> Eval
     Ingest --> Drift
-    Ingest --> Pipeline
-    Pipeline --> Signing
+    Audit --> Bundle
+    Eval --> Bundle
+    Drift --> Bundle
+    Bundle --> Gate
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the component breakdown and [docs/decisions/README.md](docs/decisions/README.md) for `ADR-001` through `ADR-005`.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module boundaries and [docs/decisions/README.md](docs/decisions/README.md) for `ADR-001` through `ADR-009`.
 
 ---
 
@@ -90,28 +99,43 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the component breakdown and
 
 | Concern | Typical tabular demo | Caliper |
 |---|---|---|
-| Train/test leakage gates | Unchecked `train_test_split` | `caliper audit` CLI checking exact duplicate overlap, shared `--group-col` groups, and future `--time-col` rows with `0`/`1`/`2` CI exit codes |
-| Preprocessing and thresholds | Global `StandardScaler` and fixed `0.50` cutoff | `ColumnTransformer` inside `Pipeline` + `Dummy` baselines, OOF cutoff tuning (with expanding-window collector for `TimeSeriesSplit`) isolating `X_test` |
-| Model persistence | Raw `pickle` or `joblib.load` on untrusted files | HMAC-SHA256 `.joblib.sig` verified in memory against `0o600` local key before `joblib.load()` (guards against unsigned/altered `.joblib` files under `Models/.model_signing_key`, not host root compromise) |
-| Drift monitoring | Visual histograms or raw mean deltas | Two-sample KS with BH-FDR ($Q = 0.05$) and categorical TVD ($\ge 0.20$) |
+| Train/test leakage gates | Unchecked `train_test_split` | `caliper audit` CLI checking canonical BLAKE2b duplicate overlap, shared `--group-col` / `--folds` entities, and `--time-col` / window lookahead (`0`/`1`/`2` CI exit codes) |
+| Preprocessing and thresholds | Global `StandardScaler` and fixed `0.50` cutoff | `ColumnTransformer` inside `Pipeline` + `Dummy` baselines, OOF cutoff tuning (expanding-window collector for `TimeSeriesSplit`), cross-fitted calibration, and bounded worst-slice bootstrap CIs |
+| Release bundle provenance | Raw `pickle` or `joblib.load` on untrusted files | `caliper package` writes canonical RFC 8785 `manifest.json` + detached Ed25519 `manifest.sig`; `caliper.load_model()` atomically verifies bounds, pinned keyring, and SHA-256 digests on the exact in-memory buffer before `joblib.load()`. Note: Ed25519 proves integrity and signer provenance, not sandboxed execution of arbitrary pickle types. |
+| Local UI model signing | Unsigned local saves | Symmetric `HMAC-SHA256` `.joblib.sig` verified in memory against `0o600` `Models/.model_signing_key` (single-host convenience only) |
+| Drift monitoring | Visual histograms or raw mean deltas | Two-sample KS with BH-FDR ($Q = 0.05$), IQR-normalized Wasserstein-1, categorical TVD ($\ge 0.20$), and unseen-category rates (`WARN` by default unless `fail_on_drift` or `critical_features`) |
 | Ingestion and export safety | Unbounded `read_csv` or `read_excel` | 200 MB, 1M row, and 400 MB deep RAM limits, `.xlsx` ZIP-bomb and XML DTD checks, read-only SQLite authorizer, and CSV formula escaping |
 
 ---
 
 ## Quickstart
 
-### Local setup
+### SDK & CLI install (`src/caliper` only)
+
+```bash
+pip install .                  # core headless CLI (numpy, pandas, scipy, scikit-learn, joblib)
+pip install ".[security]"      # adds cryptography for Ed25519 keygen, package, verify, release check
+```
+
+> **Distribution boundary:** Installing `caliper` (even with `caliper[ui]`) ships the headless `src/caliper` SDK and CLI, not the root Streamlit workbench (`app.py`, `pages/`, `utils/`). To run the optional UI, run from a Caliper source checkout or set `CALIPER_APP_PATH`.
+
+### Full end-to-end CI release gate (source checkout)
 
 Prerequisites: Python `3.11+` and an activated virtual environment (see [docs/SETUP.md](docs/SETUP.md) for OS-specific steps).
 
 ```bash
-pip install -r requirements.txt
-pip install -e .
+pip install -e ".[all,dev]"
 python examples/hero_demo.py
-streamlit run app.py
+python examples/ci_release_gate/run_release_gate.py
 ```
 
-Expected output: `examples/hero_demo.py` demonstrates the random-split vs grouped-split leakage gate in under 5 seconds; `streamlit run app.py` launches the optional interactive UI at `Local URL: http://127.0.0.1:8501`.
+`examples/ci_release_gate/run_release_gate.py` runs the full group-aware workflow (`caliper audit -> evaluate -> drift -> keygen -> package -> release check`) and outputs `APPROVED` (exit `0`). See [examples/ci_release_gate/README.md](examples/ci_release_gate/README.md) and [examples/ci_release_gate/workflow.yml](examples/ci_release_gate/workflow.yml) for copy-paste GitHub Actions setup.
+
+### Optional Streamlit workbench launch
+
+```bash
+streamlit run app.py
+```
 
 ### Docker quickstart
 
@@ -148,26 +172,30 @@ Expected output: container builds cleanly as non-root `appuser`, binds `127.0.0.
 | Command | Purpose |
 |---|---|
 | `caliper audit --train a.csv --test b.csv --group-col id --json` | Enforce release gates on train/test splits |
-| `python scripts/evaluate_fault_injection.py --trials 20` | Reproduce leakage detection recall and false-alarm rates |
+| `python examples/ci_release_gate/run_release_gate.py` | Run complete `audit -> evaluate -> drift -> package -> release check` CI example |
+| `python benchmarks/run.py --tier pr` | Reproduce fast multi-dataset fault-injection & negative-control benchmark |
 | `ruff check .` | Lint codebase per `pyproject.toml` |
-| `mypy utils pages app.py scripts src/caliper` | Run static typechecks across core SDK, UI, and scripts |
-| `pytest --cov=utils --cov-report=term-missing` | Run full test suite with `utils/` coverage |
+| `mypy utils pages app.py scripts src/caliper benchmarks` | Run static typechecks across core SDK, UI, scripts, and benchmarks |
+| `pytest --cov=utils --cov=src/caliper --cov-report=term-missing --cov-fail-under=80` | Run full test suite with 80% coverage gate |
 | `python scripts/verify_pipeline.py` | Run layout, dependency, HMAC tamper-rejection, and unit tests |
 
 ---
 
 ## Documentation
 
-- [5-Minute Quickstart](docs/QUICKSTART.md)
+Start with the [Documentation Index](docs/README.md):
+
+- [5-Minute Quickstart](docs/QUICKSTART.md) & [CI Release Gate Example](examples/ci_release_gate/README.md)
 - [Policy Reference (`caliper.toml`)](docs/POLICY.md)
 - [Checks & Failure Modes](docs/CHECKS.md)
 - [CI/CD Integration Guide](docs/CI.md)
+- [Domain Glossary](docs/GLOSSARY.md)
 - [Security Model Summary](docs/SECURITY_MODEL.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Statistical and ML methodology](docs/METHODOLOGY.md)
 - [Utility API reference](docs/API.md)
 - [Benchmarks](docs/BENCHMARKS.md)
-- [Architecture decision records](docs/decisions/README.md)
+- [Architecture decision records](docs/decisions/README.md) (`ADR-001` through `ADR-009`)
 - [Security policy](SECURITY.md)
 - [Setup and troubleshooting](docs/SETUP.md)
 - [Testing strategy](docs/TESTING.md)

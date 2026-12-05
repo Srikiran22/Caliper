@@ -21,6 +21,17 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Information Analysis",
     "Security :: Security Evaluation",
 ]
+keywords = [
+    "machine-learning",
+    "tabular",
+    "data-leakage",
+    "validation",
+    "release-gate",
+    "mlops",
+    "drift-detection",
+    "calibration",
+    "ed25519",
+]
 dependencies = [
     "numpy>=1.24.0",
     "pandas>=2.0.0",
@@ -47,6 +58,13 @@ all = [
     "cryptography>=42.0.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Srikiran22/Caliper"
+Repository = "https://github.com/Srikiran22/Caliper"
+Documentation = "https://github.com/Srikiran22/Caliper/tree/main/docs"
+Changelog = "https://github.com/Srikiran22/Caliper/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Srikiran22/Caliper/issues"
+
 [project.scripts]
 caliper = "caliper.cli:main"
 caliper-ui = "caliper.cli:launch_ui"
@@ -60,7 +78,7 @@ namespaces = false
 package-dir = { "" = "src" }
 
 [tool.setuptools.package-data]
-caliper = ["schemas/*.json"]
+caliper = ["schemas/*.json", "py.typed"]
 
 [tool.ruff]
 line-length = 120

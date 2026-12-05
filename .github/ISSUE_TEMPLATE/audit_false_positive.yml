@@ -1,0 +1,31 @@
+name: Audit False Positive / False Negative
+description: Report a misleading check result, threshold edge case, or missed leakage pattern in Caliper.
+title: "[Audit Finding]: "
+labels: ["audit-quality"]
+body:
+  - type: input
+    id: check_id
+    attributes:
+      label: Check ID
+      description: e.g. exact_duplicate_overlap, group_leakage, temporal_leakage, target_proxy, feature_drift
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Split & Deployment Scenario
+      description: Describe the real-world entity/time structure, policy settings, and whether this was a false positive or missed fault.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal synthetic reproduction
+      description: Synthetic pandas snippet or CLI invocation + caliper.toml (do not paste private/PII datasets).
+    validations:
+      required: true
+  - type: textarea
+    id: actual_output
+    attributes:
+      label: Caliper JSON output
+      description: Paste relevant check entry from `caliper audit --json`.

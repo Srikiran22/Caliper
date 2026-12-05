@@ -6,8 +6,7 @@ help:
 	@echo "Targets: install, install-lock, lint, typecheck, test, verify, demo, benchmark, run, lock"
 
 install:
-	$(PYTHON) -m pip install -r requirements.txt
-	$(PYTHON) -m pip install -e ".[dev]"
+	$(PYTHON) -m pip install -e ".[all,dev]"
 
 install-lock:
 	$(PYTHON) -m pip install -r requirements-lock.txt
@@ -16,14 +15,14 @@ lint:
 	ruff check .
 
 typecheck:
-	mypy utils pages app.py scripts src/caliper
+	mypy utils pages app.py scripts src/caliper benchmarks
 
 test:
 	pytest --cov=utils --cov=src/caliper --cov-report=term-missing --cov-fail-under=80
 
 gate:
 	ruff check .
-	mypy utils pages app.py scripts src/caliper
+	mypy utils pages app.py scripts src/caliper benchmarks
 	$(PYTHON) scripts/verify_pipeline.py --check-only
 	pytest -q --cov=utils --cov=src/caliper --cov-fail-under=80
 	$(PYTHON) examples/hero_demo.py
@@ -42,4 +41,4 @@ run:
 	$(PYTHON) -m streamlit run app.py
 
 lock:
-	uv pip compile --upgrade --python-version 3.11 requirements.txt -o requirements-lock.txt
+	uv pip compile --upgrade --python-version 3.11 --extra all pyproject.toml -o requirements-lock.txt

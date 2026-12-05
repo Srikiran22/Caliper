@@ -2,7 +2,7 @@
 
 ## 1. Prerequisites
 
-Caliper targets Windows 10/11, macOS 13+, or Linux on Python 3.11 or newer (CI tests run on 3.11 and 3.12). Docker Engine and Docker Compose v2 are optional for containerized runs.
+Caliper targets Windows 10/11, macOS 13+, or Linux on Python 3.11 or newer (CI tests run on 3.11, 3.12, and 3.13). Docker Engine and Docker Compose v2 are optional for containerized runs.
 
 ## 2. Local installation
 
@@ -31,16 +31,23 @@ In Windows PowerShell, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy 
 
 ### 2.2 Install dependencies
 
+`pyproject.toml` is the canonical source of dependency declarations.
+
+- **Headless SDK and CLI only:** `pip install .` (or `pip install ".[security]"` to enable Ed25519 `keygen`, `package`, `verify`, and `release check`).
+- **Full contributor environment (SDK + Streamlit UI + data/report/security extras + dev tools):**
+
 ```bash
 python -m pip install --upgrade pip
-pip install -r requirements.txt
+pip install -e ".[all,dev]"
 ```
 
-To pin the exact locked transitive versions instead:
+If deploying via exported `requirements.txt` (generated from `pyproject.toml`) or pinned lock versions:
 
 ```bash
 pip install -r requirements-lock.txt
 ```
+
+> **Distribution boundary:** Installing `caliper` (including `caliper[ui]`) installs the `src/caliper` SDK and CLI package. The optional Streamlit workbench (`app.py`, `pages/`, `utils/`) lives at the repository root and runs from a source checkout (or when `CALIPER_APP_PATH` points to `app.py`).
 
 ## 3. Running Caliper
 
@@ -83,10 +90,10 @@ python scripts/verify_pipeline.py --check-only
 # Full static checks and unit tests
 python scripts/verify_pipeline.py
 
-# Lint, typecheck, and pytest with coverage (or run `make lint typecheck verify test`)
+# Lint, typecheck, and pytest with 80% coverage gate (or run `make gate`)
 ruff check .
-mypy utils pages app.py scripts
-pytest --cov=utils --cov-report=term-missing --cov-fail-under=75
+mypy utils pages app.py scripts src/caliper benchmarks
+pytest --cov=utils --cov=src/caliper --cov-report=term-missing --cov-fail-under=80
 ```
 
 ## 5. Troubleshooting
