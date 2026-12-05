@@ -2,12 +2,87 @@
   "schema_version": "1.0",
   "tier": "full",
   "seeds_per_dataset": 20,
+  "reproducibility": {
+    "trial_seeds": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+    ],
+    "optimism_seed": 42,
+    "optimism_repeats": 10,
+    "throughput_seed": 7,
+    "wilson_z": 1.959963984540054,
+    "policy_defaults": {
+      "audit": {
+        "max_duplicate_overlap_rate": 0.0,
+        "max_conflicting_label_rows": null,
+        "max_shared_groups": 0,
+        "max_future_leak_rows": 0,
+        "min_time_gap": null,
+        "promote_warnings": [],
+        "max_null_rate": 0.5,
+        "allow_boundary_ties": false,
+        "forbidden_columns": []
+      },
+      "evaluation": {
+        "metric": null,
+        "min_holdout_f1": null,
+        "min_holdout_metric": null,
+        "max_holdout_rmse": null,
+        "max_holdout_mae": null,
+        "min_holdout_r2": null,
+        "max_ece": 0.08,
+        "calibration_method": "sigmoid",
+        "calibration_binning": "uniform",
+        "calibration_bins": 10,
+        "min_calibration_positives": 50,
+        "max_worst_slice_gap": 0.15,
+        "min_slice_rows": 50,
+        "min_slice_fraction": 0.01,
+        "max_slices": 20,
+        "slice_cols": [],
+        "slice_metric": null,
+        "slice_bootstrap_samples": 200,
+        "min_lift_over_baseline": 0.0,
+        "threshold_metric": "f1",
+        "positive_class": null
+      },
+      "drift": {
+        "max_unseen_category_rate": 0.02,
+        "max_tvd": 0.2,
+        "max_wasserstein_iqr": 0.5,
+        "max_missingness_shift": 0.1,
+        "fdr_alpha": 0.05,
+        "min_samples_for_significance": 30,
+        "fail_on_drift": false,
+        "critical_features": [],
+        "max_sample_rows": 50000
+      }
+    }
+  },
   "environment": {
     "python": "3.15.2",
     "os": "Windows 11",
     "architecture": "AMD64",
     "cpu_count_logical": 12,
-    "git_commit": "0653a5a",
+    "git_commit": "a2d3174",
     "git_dirty": false,
     "caliper_source_version": "3.0.0",
     "caliper_installed_version": "3.0.0",
@@ -24,6 +99,7 @@
       "name": "bank_marketing_temporal",
       "title": "Bank Marketing Temporal Cohort Simulation",
       "problem_type": "Classification",
+      "dataset_kind": "synthetic",
       "rows": 600,
       "cols": 10,
       "source_url": "https://archive.ics.uci.edu/dataset/222/bank+marketing",
@@ -32,7 +108,7 @@
       "feature_source": "frozen_synthetic_panel",
       "metadata_source": "synthetic_account_and_timestamps",
       "sha256": "3fd4a5d208ea6e49a6232022d5051b135ce806173253a1ba8d4c371a86650d98",
-      "elapsed_seconds": 14.5036,
+      "elapsed_seconds": 14.2858,
       "peak_traced_mb": 0.44,
       "faults": {
         "F1_exact_duplicate_overlap": {
@@ -161,6 +237,7 @@
       "name": "breast_cancer",
       "title": "UCI Wisconsin Diagnostic Breast Cancer",
       "problem_type": "Classification",
+      "dataset_kind": "real_features_synthetic_metadata",
       "rows": 569,
       "cols": 34,
       "source_url": "https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic",
@@ -169,7 +246,7 @@
       "feature_source": "frozen_real_uci_breast_cancer_features",
       "metadata_source": "generated_clinic_group_and_timestamps",
       "sha256": "5413f0169ef6a7745448203744de6e690a40bd6b48a336392aa44d06dd4415f7",
-      "elapsed_seconds": 50.4197,
+      "elapsed_seconds": 50.0454,
       "peak_traced_mb": 1.39,
       "faults": {
         "F1_exact_duplicate_overlap": {
@@ -298,6 +375,7 @@
       "name": "diabetes",
       "title": "Diabetes Disease Progression Regression",
       "problem_type": "Regression",
+      "dataset_kind": "real_features_synthetic_metadata",
       "rows": 442,
       "cols": 14,
       "source_url": "https://www4.stat.ncsu.edu/~boos/var.select/diabetes.html",
@@ -306,7 +384,7 @@
       "feature_source": "frozen_real_diabetes_features",
       "metadata_source": "generated_cohort_and_timestamps",
       "sha256": "540e4b03027ca7a9341f6bb82c9c3c58e6de03dff17e9a0d57c6bf18d81559b8",
-      "elapsed_seconds": 12.3169,
+      "elapsed_seconds": 11.8894,
       "peak_traced_mb": 0.43,
       "faults": {
         "F1_exact_duplicate_overlap": {
@@ -435,6 +513,7 @@
       "name": "parkinsons",
       "title": "UCI Oxford Parkinsons Voice Recordings",
       "problem_type": "Classification",
+      "dataset_kind": "real_features_synthetic_metadata",
       "rows": 195,
       "cols": 26,
       "source_url": "https://archive.ics.uci.edu/dataset/174/parkinsons",
@@ -443,7 +522,7 @@
       "feature_source": "real_uci_recordings",
       "metadata_source": "real_subject_id_with_generated_timestamps",
       "sha256": "00d791aa615e21f0acdede48319eb314ce3dce549ae20a708127a05cb2bbdbae",
-      "elapsed_seconds": 33.9431,
+      "elapsed_seconds": 31.7546,
       "peak_traced_mb": 0.38,
       "faults": {
         "F1_exact_duplicate_overlap": {
@@ -1532,8 +1611,8 @@
   "audit_throughput_probe": {
     "train_rows": 10000,
     "test_rows": 2500,
-    "elapsed_seconds": 0.2933,
-    "rows_per_second": 42624
+    "elapsed_seconds": 0.2704,
+    "rows_per_second": 46229
   },
-  "generated_at": "2026-12-05T12:51:18Z"
+  "generated_at": "2026-12-05T17:52:51Z"
 }
