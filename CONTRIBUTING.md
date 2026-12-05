@@ -23,8 +23,9 @@ Keep changes small, tested, offline, and within existing module boundaries.
 
 ## Conventions
 
-- Keep standalone SDK/CLI logic (`audit`, `evaluation`, `drift`, `bundle`, `release`, `io`, `splitting`, `policy`) inside `src/caliper/` with zero Streamlit/Plotly imports; keep legacy workbench wrappers in `utils/` and Streamlit UI wrappers in `app.py` and `pages/`.
-- Keep file, row, column, and memory limits in `src/caliper/io/limits.py` (mirrored by `utils/limits.py`) and path containment in `utils/paths/`.
+- Keep standalone SDK/CLI logic (`audit`, `evaluation`, `drift`, `bundle`, `release`, `io`, `splitting`, `policy`) inside `src/caliper/` with zero `utils`, `pages`, `app`, Streamlit, or Plotly imports (`Workbench -> SDK` dependency direction only).
+- Classify modules in `utils/` cleanly: internal workbench services (`utils/ml/`, `utils/pdf/`, `utils/charts.py`, `utils/dataset_ui.py`, `utils/eda_logic.py`, `utils/feature_engineering.py`, `utils/privacy.py`, `utils/preprocessing.py`, `utils/quality.py`, `utils/sampling.py`, `utils/theme.py`, `utils/logsys.py`, `utils/batch.py`, `utils/markup_parsing.py`, `utils/paths/`) implement local Streamlit app behavior, whereas pure SDK compatibility shims (`utils/checks.py`, `utils/frames.py`, `utils/parsing/{bounds,delimited,json_stream}.py`, plus canonical limits re-exports in `utils/limits.py`) bridge callers to `caliper.*` during migration. New SDK/CLI or external code must import from `caliper`, never `utils`; do not add new catch-all modules to `utils/`.
+- Keep canonical file, row, column, and memory limits in `src/caliper/io/limits.py` (`utils/limits.py` re-exports those limits and defines workbench workspace roots `Datasets/`, `Models/`, `Reports/`) and path containment in `utils/paths/`.
 - Keep ML preprocessing inside scikit-learn `Pipeline` and `ColumnTransformer` objects instead of fitting transforms before the train/test split.
 - Keep Ed25519 manifest signing and single-read in-memory verification for release bundles (`src/caliper/bundle/`) and HMAC-SHA256 verification for local workbench artifacts (`utils/model_security.py`, `utils/ml/`).
 - Update `pyproject.toml` as the canonical source of dependencies and keep `requirements.txt` synchronized (`tests/test_deployment_config.py` verifies parity).

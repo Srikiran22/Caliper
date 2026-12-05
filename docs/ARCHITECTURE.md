@@ -16,48 +16,43 @@ Caliper separates two distribution and runtime layers ([ADR-007](decisions/0007-
 
 ## 2. System diagram
 
+One unified view covering both the wheel-distributed headless SDK/CLI (`src/caliper/`) and the optional source-checkout Streamlit workbench (`app.py`, `pages/`, `utils/`), showing allowed dependency direction (**Workbench -> SDK only**; SDK never imports Workbench or UI packages) and cryptographic/I/O trust boundaries:
+
 ```mermaid
-flowchart TD
-    User["User Browser\n(127.0.0.1:8501)"]
-
-    subgraph Runtime ["Local Workstation or Non-Root Docker Container"]
-        subgraph UI ["Streamlit Layer (app.py, pages/*.py)"]
-            Nav["st.navigation (5 groups, 13 views)"]
-            Theme["Tokens, error boundary, and Plotly styling\n(utils/theme.py, utils/ui_ml_helpers.py)"]
-            State["Session state, fingerprints, and 256 MB LRU cache\n(utils/dataset_ui.py)"]
-        end
-
-        subgraph Engine ["Domain and Security Modules (utils/)"]
-            Ingest["Bounded parsing and path safety\n(limits.py, parsing/*, paths/*, markup_parsing.py, frames.py, batch.py)"]
-            Privacy["PII and ID screening\n(privacy.py)"]
-            Cleaning["Deduplication and imputation\n(preprocessing.py, quality.py)"]
-            Analytics["EDA, feature transforms, and drift\n(eda_logic.py, feature_engineering.py, compare_logic.py, sampling.py, charts.py)"]
-            ML["Training, thresholds, and signing\n(ml/*, model_security.py)"]
-            PDF["PDF builder\n(pdf/*)"]
-            Log["JSON and text logging\n(logsys.py)"]
-        end
-
-        subgraph Storage ["Local Storage Roots (utils/limits.py)"]
-            DatasetsDir[("Datasets/\n(.csv, .tsv, .parquet, .xlsx, .json, .xml)")]
-            ModelsDir[("Models/\n(.joblib, .joblib.sig, .model_signing_key)")]
-            ReportsDir[("Reports/\n(.pdf, templates/*.json)")]
-        end
+flowchart LR
+    Inputs["Untrusted Inputs\n(CSV, TSV, JSON/L, Parquet, XLSX, XML, SQLite)"]
+    subgraph SDK ["Standalone Headless SDK & CLI (src/caliper/ — shipped in wheel/sdist)"]
+        IO["caliper.io\n(canonical limits.py: 200 MB / 1M rows / 400 MB RAM)"]
+        Audit["caliper.audit & splitting\n(duplicates, groups, time, proxies, schema)"]
+        Eval["caliper.evaluation\n(OOF, calibration, slices, compare-splits)"]
+        Drift["caliper.drift\n(KS + BH-FDR, W1/IQR, TVD, profiles)"]
+        Bundle["caliper.bundle & release\n(RFC 8785 manifest + Ed25519 verify before joblib.load)"]
     end
 
-    User -->|"HTTP / WebSocket"| Nav
-    Nav --> Theme
-    Nav --> State
-    Nav --> Ingest
-    Nav --> Privacy
-    Nav --> Cleaning
-    Nav --> Analytics
-    Nav --> ML
-    Nav --> PDF
-    Nav --> Log
+    subgraph Workbench ["Optional Source-Checkout Workbench (app.py, pages/*.py, utils/)"]
+        UI["Streamlit UI\n(st.navigation, utils/theme.py, dataset_ui.py)"]
+        Services["Workbench Services & Compatibility Shims\n(ml/, pdf/, charts.py, eda_logic.py, utils/checks|limits shims)"]
+        Storage[("Local Storage Roots\n(Datasets/, Models/ HMAC-SHA256, Reports/ PDF)")]
+    end
 
-    Ingest <-->|"resolve_dataset_path() + read/atomic_write()"| DatasetsDir
-    ML <-->|"HMAC-SHA256 sign/verify"| ModelsDir
-    PDF -->|"atomic_write()"| ReportsDir
+    Keyring[("External Pinned Keyring\n(trusted-keys.json + off-bundle .pem)")]
+
+    Inputs -->|"Bounded read_tabular()"| IO
+    IO --> Audit
+    IO --> Eval
+    IO --> Drift
+    Audit --> Bundle
+    Eval --> Bundle
+    Drift --> Bundle
+    Keyring -.->|"Verify signature + SHA-256 digests"| Bundle
+
+    UI --> Services
+    Services -->|"Allowed: Workbench -> SDK"| IO
+    Services -->|"Allowed: Workbench -> SDK"| Audit
+    Services -->|"Allowed: Workbench -> SDK"| Drift
+    UI -->|"Optional thin views"| Audit
+    UI -->|"Optional thin views"| Bundle
+    Services <-->|"resolve_dataset_path / HMAC / atomic_write"| Storage
 ```
 
 ## 3. Component breakdown
@@ -70,8 +65,8 @@ flowchart TD
 - Machine Learning: Model Training (`pages/ml.py`, backed by `utils/ui_ml_helpers.py`), Batch Prediction (`pages/predict.py`).
 - Audit & Reports: Audit & Optimism Gap (`pages/audit.py`), Release Gate (`pages/release.py`), PDF Report (`pages/report.py`).
 
-### 3.2 Ingestion, parsing, and storage (`utils/limits.py`, `utils/parsing/`, `utils/paths/`, `utils/markup_parsing.py`, `utils/frames.py`, `utils/batch.py`)
-`utils/limits.py` sets upload and memory limits (`MAX_UPLOAD_BYTES = 200 MB`, `MAX_AGGREGATE_UPLOAD_BYTES = 250 MB`, `MAX_UPLOAD_FILES = 20`, `MAX_INGESTION_ROWS = 1_000_000`, `MAX_INGESTION_COLUMNS = 200`, `MAX_INGESTION_CELLS = 20_000_000`, `MAX_DATAFRAME_MEMORY_BYTES = 400 MB`, `MAX_HIGH_CARDINALITY_STRING_CELLS = 5_000_000`) and storage roots.
+### 3.2 Canonical limits, ingestion, parsing, and storage (`src/caliper/io/limits.py`, `utils/limits.py`, `utils/parsing/`, `utils/paths/`, `utils/markup_parsing.py`, `utils/frames.py`, `utils/batch.py`)
+`src/caliper/io/limits.py` is the canonical owner of ingestion and memory limits (`MAX_UPLOAD_BYTES = 200 MB`, `MAX_AGGREGATE_UPLOAD_BYTES = 250 MB`, `MAX_UPLOAD_FILES = 20`, `MAX_INGESTION_ROWS = 1_000_000`, `MAX_INGESTION_COLUMNS = 200`, `MAX_INGESTION_CELLS = 20_000_000`, `ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES = 400 MB`, `ResourcePolicy.MAX_HIGH_CARDINALITY_STRING_CELLS = 5_000_000`, `ResourcePolicy.MAX_MODEL_FILE_SIZE = 100 MB`). `utils/limits.py` re-exports those canonical limits for workbench callers and defines the local workbench storage directories (`Datasets/`, `Models/`, `Reports/`).
 
 Format handlers under `utils/parsing/`, `utils/markup_parsing.py`, and `utils/paths/`:
 - CSV and TSV (`parsing/delimited.py`, `parsing/bounds.py`): header width check, delimiter detection, chunked reads (`chunksize=25_000`), and string-cardinality checks.

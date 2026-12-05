@@ -17,8 +17,14 @@ class TestRepositoryDocumentation(unittest.TestCase):
         self.assertIn("### Docker quickstart", content)
         self.assertIn("docs/ARCHITECTURE.md", content)
         self.assertIn("docs/METHODOLOGY.md", content)
+        self.assertIn("docs/reference/python-api.md", content)
+        self.assertIn("docs/reference/cli.md", content)
+        self.assertIn("docs/workbench/internal-api.md", content)
         self.assertIn("docs/API.md", content)
         self.assertIn("docs/BENCHMARKS.md", content)
+        self.assertIn("overlap_hac_t", content)
+        self.assertIn("29/80", content)
+        self.assertIn("0/80", content)
         self.assertIn("docs/decisions/README.md", content)
         self.assertIn("SECURITY.md", content)
         for asset in (
@@ -92,6 +98,25 @@ class TestRepositoryDocumentation(unittest.TestCase):
         changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertEqual(version, "3.0.0")
         self.assertIn(f"## [{version}]", changelog)
+
+    def test_split_api_and_architecture_ownership_docs_stay_aligned(self):
+        root = Path(__file__).resolve().parent.parent
+        arch = (root / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+        self.assertIn("src/caliper/io/limits.py", arch)
+        self.assertIn("Standalone Headless SDK & CLI", arch)
+        self.assertIn("Optional Source-Checkout Workbench", arch)
+
+        sdk_api = (root / "docs" / "reference" / "python-api.md").read_text(encoding="utf-8")
+        self.assertNotIn("utils/limits.py", sdk_api)
+        self.assertIn("caliper.audit", sdk_api)
+
+        wb_api = (root / "docs" / "workbench" / "internal-api.md").read_text(encoding="utf-8")
+        self.assertIn("Internal / Unsupported Outside Workbench", wb_api)
+        self.assertIn("utils/ml/", wb_api)
+
+        cli_ref = (root / "docs" / "reference" / "cli.md").read_text(encoding="utf-8")
+        self.assertIn("overlap_hac_t", cli_ref)
+        self.assertIn("caliper-ui", cli_ref)
 
 
 if __name__ == "__main__":
