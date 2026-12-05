@@ -4,6 +4,8 @@ from collections.abc import Sequence
 
 import pandas as pd
 
+from utils.frames import normalize_and_deduplicate_columns
+
 
 def merge_frames(frames: Sequence[tuple[str, pd.DataFrame]]) -> pd.DataFrame:
     """Merge (filename, DataFrame) pairs into one dataset.
@@ -16,8 +18,12 @@ def merge_frames(frames: Sequence[tuple[str, pd.DataFrame]]) -> pd.DataFrame:
     if not frames:
         raise ValueError("No data was extracted from the uploaded files.")
 
-    existing = set()
-    for _, df in frames:
+    normalized_frames: list[tuple[str, pd.DataFrame]] = [
+        (name, normalize_and_deduplicate_columns(df)) for name, df in frames
+    ]
+
+    existing: set[str] = set()
+    for _, df in normalized_frames:
         existing.update(df.columns)
 
     base_names = ["source_file", "uploaded_file"]
@@ -32,7 +38,7 @@ def merge_frames(frames: Sequence[tuple[str, pd.DataFrame]]) -> pd.DataFrame:
         provenance_column = f"source_file_{counter}"
 
     parts = []
-    for name, df in frames:
+    for name, df in normalized_frames:
         part = df.copy()
         part.insert(0, provenance_column, str(name))
         parts.append(part)

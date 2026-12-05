@@ -12,6 +12,7 @@ import contextvars
 import datetime
 import json
 import logging
+import math
 import os
 import re
 import sys
@@ -90,8 +91,18 @@ def _is_sensitive_key(key: str, val: Any = None) -> bool:
     return any(tok in _SENSITIVE_KEY_TOKENS for tok in tokens)
 
 
+def _sanitize_scalar(val: Any) -> Any:
+    if val is None or isinstance(val, (bool, int)):
+        return val
+    if isinstance(val, float):
+        return val if math.isfinite(val) else None
+    if isinstance(val, str):
+        return val[:200] if len(val) > 200 else val
+    return None
+
+
 def _sanitize_fields(fields: dict[str, Any]) -> dict[str, Any]:
-    """Allowlist scalar values and redact sensitive keys to prevent secret/PII leakage."""
+    """Allowlist scalar values and bounded scalar lists; redact sensitive keys."""
     clean: dict[str, Any] = {}
     for raw_key, val in fields.items():
         key = str(raw_key)
@@ -100,10 +111,14 @@ def _sanitize_fields(fields: dict[str, Any]) -> dict[str, Any]:
         if _is_sensitive_key(key, val):
             clean[key] = "[REDACTED]"
             continue
-        if val is None or isinstance(val, (bool, int, float)):
-            clean[key] = val
-        elif isinstance(val, str):
-            clean[key] = val[:200] if len(val) > 200 else val
+        if val is None or isinstance(val, (bool, int, float, str)):
+            clean[key] = _sanitize_scalar(val)
+        elif isinstance(val, (list, tuple)):
+            sanitized_items = []
+            for item in val[:50]:
+                if item is None or isinstance(item, (bool, int, float, str)):
+                    sanitized_items.append(_sanitize_scalar(item))
+            clean[key] = sanitized_items
     return clean
 
 
@@ -128,7 +143,7 @@ class _JsonFormatter(logging.Formatter):
             msg = record.getMessage()
             if msg:
                 payload["message"] = msg[:500]
-        return json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
+        return json.dumps(payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
 
 class _TextFormatter(logging.Formatter):
@@ -142,7 +157,11 @@ class _TextFormatter(logging.Formatter):
         ctx = f"[{entry_point}:{run_id}]"
         if event:
             safe_fields = _sanitize_fields(fields) if isinstance(fields, dict) else {}
-            suffix = f" {json.dumps(safe_fields, separators=(',', ':'), ensure_ascii=False)}" if safe_fields else ""
+            suffix = (
+                f" {json.dumps(safe_fields, separators=(',', ':'), ensure_ascii=False, allow_nan=False)}"
+                if safe_fields
+                else ""
+            )
             return f"{ts} {record.levelname} {record.name} {ctx} {event}{suffix}"
         return f"{ts} {record.levelname} {record.name} {ctx}: {record.getMessage()}"
 

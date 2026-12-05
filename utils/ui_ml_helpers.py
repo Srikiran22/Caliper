@@ -215,6 +215,7 @@ def render_classification_evaluation(results: dict[str, Any]) -> None:
                     )
                     results["decision_threshold"] = float(new_thresh)
                     st.session_state["ml_results"] = results
+                    st.session_state.pop("last_saved_model_path", None)
                     st.rerun()
 
     if results.get("cv_folds"):

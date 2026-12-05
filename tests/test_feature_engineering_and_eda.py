@@ -164,3 +164,29 @@ class EDAVIFAndAnovaTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             calculate_anova(only_one_valid, "segment", "spend")
+
+    def test_calculate_vif_and_tukey_and_pdf_handle_non_finite_values(self):
+        from utils.eda_logic import detect_tukey_outliers
+        from utils.pdf import generate_pdf_report
+
+        df = pd.DataFrame({
+            "x1": [1.0, 2.0, 3.0, 4.0, 5.0, np.inf],
+            "x2": [2.0, 4.1, 5.9, 8.0, 10.1, 12.0],
+            "x3": [5.0, 3.0, 7.0, 2.0, 8.0, -np.inf],
+        })
+        vif_df = calculate_vif(df, ["x1", "x2", "x3"])
+        self.assertEqual(len(vif_df), 3)
+        self.assertTrue(np.isfinite(vif_df["VIF"]).all())
+
+        tukey = detect_tukey_outliers(df, "x1")
+        self.assertTrue(np.isfinite(tukey["q1"]))
+        self.assertTrue(np.isfinite(tukey["q3"]))
+
+        pdf_bytes = generate_pdf_report(
+            df=df,
+            dataset_name="inf_test.csv",
+            report_title="Inf Test",
+            author_name="Auditor",
+            include_charts=False,
+        )
+        self.assertGreater(len(pdf_bytes), 500)

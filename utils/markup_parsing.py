@@ -160,11 +160,12 @@ def _reject_dtd(payload: bytes | bytearray | io.BytesIO | io.IOBase | Any) -> No
                 raw_bytes = chunk if isinstance(chunk, bytes) else chunk.encode("utf-8", errors="ignore")
                 data_to_check = overlap + raw_bytes
                 overlap = data_to_check[-64:]
-                upper = data_to_check.upper()
-                for pat in _DTD_BYTE_PATTERNS:
-                    if pat in upper:
-                        _prohibit()
-                if not enc.startswith("utf-32"):
+                if enc.startswith("utf-32"):
+                    upper = data_to_check.upper()
+                    for pat in _DTD_BYTE_PATTERNS:
+                        if pat in upper:
+                            _prohibit()
+                else:
                     try:
                         p.Parse(raw_bytes, False)
                     except ValueError:
@@ -247,29 +248,31 @@ class _HTMLTableParser(HTMLParser):
         self.tables: list[list[list[str]]] = []
         self.table_row_counts: list[int] = []
         self.has_rowspan = False
-        self._table: list[list[str]] | None = None
-        self._table_total_rows = 0
-        self._table_stopped = False
-        self._row: list[str] | None = None
-        self._cell: list[str] | None = None
-        self._current_colspan = 1
+        self._stack: list[dict[str, Any]] = []
         self.max_rows = max_rows
 
     def handle_starttag(self, tag, attrs):
         if tag == "table":
-            self._table = []
-            self._table_total_rows = 0
-            self._table_stopped = False
-            self._row = None
-            self._cell = None
-        elif tag == "tr" and self._table is not None:
-            self._table_total_rows += 1
-            if self.max_rows is not None and len(self._table) >= (self.max_rows + 1):
-                self._table_stopped = True
-            if not self._table_stopped:
-                self._row = []
-        elif tag in {"td", "th"} and self._row is not None and not self._table_stopped:
-            self._cell = []
+            self._stack.append({
+                "table": [],
+                "total_rows": 0,
+                "stopped": False,
+                "row": None,
+                "cell": None,
+                "colspan": 1,
+            })
+            return
+        if not self._stack:
+            return
+        frame = self._stack[-1]
+        if tag == "tr":
+            frame["total_rows"] += 1
+            if self.max_rows is not None and len(frame["table"]) >= (self.max_rows + 1):
+                frame["stopped"] = True
+            if not frame["stopped"]:
+                frame["row"] = []
+        elif tag in {"td", "th"} and frame["row"] is not None and not frame["stopped"]:
+            frame["cell"] = []
             attrs_dict = dict(attrs)
             try:
                 rspan = int(attrs_dict.get("rowspan", 1))
@@ -279,34 +282,39 @@ class _HTMLTableParser(HTMLParser):
                 pass
             try:
                 cspan = int(attrs_dict.get("colspan", 1))
-                self._current_colspan = min(max(cspan, 1), 100)
+                frame["colspan"] = min(max(cspan, 1), 100)
             except (ValueError, TypeError):
-                self._current_colspan = 1
+                frame["colspan"] = 1
 
     def handle_endtag(self, tag):
-        if tag == "table" and self._table is not None:
-            if len(self._table) >= 2:
-                self.tables.append(self._table)
-                self.table_row_counts.append(self._table_total_rows)
-            self._table = None
-            self._table_stopped = False
-        elif tag == "tr" and self._row is not None:
-            if self._row and self._table is not None:
-                self._table.append(self._row)
-            self._row = None
-        elif tag in {"td", "th"} and self._cell is not None:
-            cell_text = " ".join("".join(self._cell).split())
-            if self._row is not None:
-                self._row.append(cell_text)
-                if self._current_colspan > 1:
-                    for _ in range(self._current_colspan - 1):
-                        self._row.append("")
-            self._cell = None
-            self._current_colspan = 1
+        if not self._stack:
+            return
+        frame = self._stack[-1]
+        if tag == "table":
+            self._stack.pop()
+            if len(frame["table"]) >= 2:
+                self.tables.append(frame["table"])
+                self.table_row_counts.append(frame["total_rows"])
+        elif tag == "tr" and frame["row"] is not None:
+            if frame["row"]:
+                frame["table"].append(frame["row"])
+            frame["row"] = None
+        elif tag in {"td", "th"} and frame["cell"] is not None:
+            cell_text = " ".join("".join(frame["cell"]).split())
+            if frame["row"] is not None:
+                frame["row"].append(cell_text)
+                if frame["colspan"] > 1:
+                    for _ in range(frame["colspan"] - 1):
+                        frame["row"].append("")
+            frame["cell"] = None
+            frame["colspan"] = 1
 
     def handle_data(self, data):
-        if not self._table_stopped and self._cell is not None:
-            self._cell.append(data)
+        if not self._stack:
+            return
+        frame = self._stack[-1]
+        if not frame["stopped"] and frame["cell"] is not None:
+            frame["cell"].append(data)
 
 
 def _read_html_from_buffer(

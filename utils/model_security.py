@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import errno
 import hashlib
 import hmac
 import json
 import os
 import secrets
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -52,13 +54,35 @@ def _read_existing_signing_key(directory: Path) -> bytes | None:
     return _read_validated_key(key_path)
 
 
+def _wait_and_read_validated_key(key_path: Path) -> bytes | None:
+    """Wait briefly for an in-flight key file to reach 32 bytes, then validate."""
+    for attempt in range(25):
+        if key_path.is_file():
+            try:
+                if key_path.stat().st_size == _KEY_BYTES_LEN:
+                    return _read_validated_key(key_path)
+            except OSError:
+                pass
+        time.sleep(0.005 * (1.5 ** min(attempt, 8)))
+    if key_path.is_file():
+        return _read_validated_key(key_path)
+    return None
+
+
+def _cache_default_key(key: bytes, resolved_key_path: Path) -> None:
+    global _CACHED_MODEL_KEY, _CACHED_MODEL_KEY_PATH
+    with _MODEL_KEY_LOCK:
+        _CACHED_MODEL_KEY = key
+        _CACHED_MODEL_KEY_PATH = resolved_key_path
+
+
 def _get_or_create_model_signing_key(directory: Path | str | None = None) -> bytes:
     """Thread-safe and cross-process atomic acquisition of the HMAC model signing key.
 
-    Uses O_CREAT | O_EXCL kernel semantics so concurrent initialization attempts
-    converge deterministically on the first created key without overwrite races.
+    Writes the key to a private temp file, fsyncs, and publishes via ``os.link``
+    (falling back to ``O_CREAT | O_EXCL`` where hardlinks are unsupported) so
+    concurrent readers never observe a zero-byte file and converge on one key.
     """
-    global _CACHED_MODEL_KEY, _CACHED_MODEL_KEY_PATH
     key_dir = Path(directory) if directory is not None else _models_dir()
     key_path = key_dir / MODEL_SIGNING_KEY_FILENAME
     resolved_key_path = key_path.resolve()
@@ -74,49 +98,71 @@ def _get_or_create_model_signing_key(directory: Path | str | None = None) -> byt
 
     key_dir.mkdir(parents=True, exist_ok=True)
     if key_path.is_file():
-        key = _read_validated_key(key_path)
-        if directory is None:
-            with _MODEL_KEY_LOCK:
-                _CACHED_MODEL_KEY = key
-                _CACHED_MODEL_KEY_PATH = resolved_key_path
-        return key
+        existing = _wait_and_read_validated_key(key_path)
+        if existing is not None:
+            if directory is None:
+                _cache_default_key(existing, resolved_key_path)
+            return existing
 
     new_key = secrets.token_bytes(_KEY_BYTES_LEN)
-    flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
-    if hasattr(os, "O_BINARY"):
-        flags |= os.O_BINARY
-
+    tmp_path: Path | None = None
     try:
-        fd = os.open(str(key_path), flags, 0o600)
-        try:
-            os.write(fd, new_key)
-        finally:
-            os.close(fd)
+        with tempfile.NamedTemporaryFile(
+            mode="wb",
+            dir=key_dir,
+            prefix=f"{MODEL_SIGNING_KEY_FILENAME}.tmp.",
+            delete=False,
+        ) as tmp_file:
+            tmp_path = Path(tmp_file.name)
+            tmp_file.write(new_key)
+            tmp_file.flush()
+            os.fsync(tmp_file.fileno())
         with contextlib.suppress(OSError):
-            os.chmod(key_path, 0o600)
-        if directory is None:
-            with _MODEL_KEY_LOCK:
-                _CACHED_MODEL_KEY = new_key
-                _CACHED_MODEL_KEY_PATH = resolved_key_path
-        return new_key
-    except (FileExistsError, OSError) as err:
-        # A concurrent worker created the key first; wait for bytes to flush.
-        for attempt in range(25):
-            if key_path.is_file():
+            os.chmod(tmp_path, 0o600)
+
+        try:
+            os.link(tmp_path, key_path)
+            if directory is None:
+                _cache_default_key(new_key, resolved_key_path)
+            return new_key
+        except FileExistsError as err:
+            existing = _wait_and_read_validated_key(key_path)
+            if existing is not None:
+                if directory is None:
+                    _cache_default_key(existing, resolved_key_path)
+                return existing
+            raise RuntimeError(f"Failed to initialize or read model signing key at {key_path}") from err
+        except OSError as link_err:
+            if link_err.errno not in {errno.EPERM, errno.EXDEV, errno.ENOTSUP, errno.EACCES}:
+                raise
+            # Fallback for filesystems without hardlink support (or transient Windows lock).
+            flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY
+            if hasattr(os, "O_BINARY"):
+                flags |= os.O_BINARY
+            try:
+                fd = os.open(str(key_path), flags, 0o600)
                 try:
-                    if key_path.stat().st_size == _KEY_BYTES_LEN:
-                        key = _read_validated_key(key_path)
-                        if directory is None:
-                            with _MODEL_KEY_LOCK:
-                                _CACHED_MODEL_KEY = key
-                                _CACHED_MODEL_KEY_PATH = resolved_key_path
-                        return key
-                except OSError:
-                    pass
-            time.sleep(0.005 * (1.5 ** min(attempt, 8)))
-        if key_path.is_file():
-            return _read_validated_key(key_path)
-        raise RuntimeError(f"Failed to initialize or read model signing key at {key_path}") from err
+                    os.write(fd, new_key)
+                    with contextlib.suppress(OSError):
+                        os.fsync(fd)
+                finally:
+                    os.close(fd)
+                with contextlib.suppress(OSError):
+                    os.chmod(key_path, 0o600)
+                if directory is None:
+                    _cache_default_key(new_key, resolved_key_path)
+                return new_key
+            except (FileExistsError, OSError) as err:
+                existing = _wait_and_read_validated_key(key_path)
+                if existing is not None:
+                    if directory is None:
+                        _cache_default_key(existing, resolved_key_path)
+                    return existing
+                raise RuntimeError(f"Failed to initialize or read model signing key at {key_path}") from err
+    finally:
+        if tmp_path is not None:
+            with contextlib.suppress(OSError):
+                tmp_path.unlink()
 
 
 def _resolve_signing_key_dir(model_path: Path, key_dir: Path | str | None = None) -> Path:

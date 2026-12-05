@@ -954,6 +954,34 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
         self.assertIsNone(res_empty["y_val_proba"])
         self.assertIn("lacked all classes", res_empty.get("oof_warning", "").lower())
 
+    def test_column_drift_rows_ignores_non_finite_values_in_mean_and_std(self):
+        df_a = pd.DataFrame({"x": [1.0, 2.0, 3.0, np.inf, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0]})
+        df_b = pd.DataFrame({"x": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0]})
+        rows = column_drift_rows(df_a, df_b)
+        self.assertEqual(len(rows), 1)
+        row = rows[0]
+        self.assertTrue(np.isfinite(row["Mean A"]))
+        self.assertTrue(np.isfinite(row["Mean Shift %"]))
+
+    def test_train_and_save_preserves_random_state(self):
+        df = pd.DataFrame({
+            "f1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+            "y_cls": [0, 0, 0, 0, 1, 1, 1, 1],
+            "y_reg": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+        })
+        res_cls = train_and_evaluate_model(
+            df, "y_cls", ["f1"], "Logistic Regression", "Classification", test_size=0.25, random_state=77
+        )
+        res_reg = train_and_evaluate_model(
+            df, "y_reg", ["f1"], "Linear Regression", "Regression", test_size=0.25, random_state=77
+        )
+        self.assertEqual(res_cls.get("random_state"), 77)
+        self.assertEqual(res_reg.get("random_state"), 77)
+        with tempfile.TemporaryDirectory() as tmp:
+            saved = save_trained_model(res_cls, "seed_check", directory=tmp)
+            loaded = load_trained_model(saved, allowed_dir=tmp)
+            self.assertEqual(loaded.get("random_state"), 77)
+
 
 if __name__ == '__main__':
     unittest.main()

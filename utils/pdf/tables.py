@@ -108,7 +108,7 @@ def append_numeric_sections(
         "Q1 (25%)", "Median", "Q3 (75%)", "Max", "Skew", "Kurtosis",
     ]]
     for col in display_num_cols:
-        s = df[col].dropna()
+        s = pd.to_numeric(df[col], errors="coerce").replace([float("inf"), float("-inf")], float("nan")).dropna()
         if s.empty:
             continue
         if col in sensitive_cols:
@@ -133,10 +133,10 @@ def append_numeric_sections(
     ))
     story.append(Spacer(1, 12))
 
-    story.append(Paragraph("4. Outlier Analysis (Tukey IQR Method)", styles["heading2"]))
+    story.append(Paragraph(f"4. Outlier Analysis (Tukey IQR Method){num_capped_note}", styles["heading2"]))
     outlier_data = [["Column", "Q1 (25%)", "Q3 (75%)", "IQR", "Lower Bound", "Upper Bound", "Outliers", "Outlier %"]]
-    for col in num_df.columns:
-        s = df[col].dropna()
+    for col in display_num_cols:
+        s = pd.to_numeric(df[col], errors="coerce").replace([float("inf"), float("-inf")], float("nan")).dropna()
         if s.empty:
             continue
         if col in sensitive_cols:
