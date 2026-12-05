@@ -41,4 +41,4 @@ run:
 	$(PYTHON) -m streamlit run app.py
 
 lock:
-	uv pip compile --upgrade --python-version 3.11 --extra all pyproject.toml -o requirements-lock.txt
+	uv pip compile --python-version 3.11 --extra all pyproject.toml -o requirements-lock.txt
