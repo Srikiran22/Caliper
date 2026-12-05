@@ -201,6 +201,7 @@ def check_temporal_leakage(
 
     label_window_leak_rows = 0
     label_leak_idx: set[Any] = set()
+    label_end_max_str: str | None = None
     if label_end_col is not None:
         if label_end_col not in train_df.columns:
             raise ValueError(f"Label end column {label_end_col!r} not found in training dataset.")
@@ -217,12 +218,16 @@ def check_temporal_leakage(
                     test_cutoff = test_times.min()
                     embargo_cutoff = test_cutoff - gap_delta
                 tr_label = _normalize_same_tz(tr_label_raw, True)
+            label_end_max_str = str(tr_label.max())
             lw_mask = (tr_label > embargo_cutoff) if allow_boundary_ties else (tr_label >= embargo_cutoff)
             label_window_leak_rows = int(lw_mask.sum())
             label_leak_idx = set(tr_label.index[lw_mask].tolist())
 
     violating_indices = set(train_times.index[base_leak_mask | embargo_mask].tolist()) | label_leak_idx
     total_violations = len(violating_indices) + pred_order_violations
+    affected_rows = len(violating_indices)
+    affected_rate = round(affected_rows / len(train_df), 4)
+    sample_violating_indices = sorted(str(idx) for idx in violating_indices)[:10]
     failed = total_violations > max_future_leak_rows
     high_nulls = train_null_rate > max_null_rate or test_null_rate > max_null_rate
 
@@ -230,7 +235,8 @@ def check_temporal_leakage(
         status = CheckStatus.FAIL
         message = (
             f"Detected {total_violations} temporal violation(s) against test cutoff {test_cutoff} in '{time_col}' "
-            f"(future={strictly_future_rows}, ties={boundary_tie_rows}, embargo={embargo_violation_rows}, "
+            f"(affecting {affected_rows}/{len(train_df)} train row(s) [{affected_rate:.2%}]; "
+            f"future={strictly_future_rows}, ties={boundary_tie_rows}, embargo={embargo_violation_rows}, "
             f"label_window={label_window_leak_rows}, pred_order={pred_order_violations}; max allowed {max_future_leak_rows})."
         )
     elif high_nulls:
@@ -243,6 +249,44 @@ def check_temporal_leakage(
     else:
         status = CheckStatus.PASS
         message = f"No disallowed temporal leakage in '{time_col}' ({total_violations} violations)."
+
+    temporal_details: dict[str, Any] = {
+        "time_col": time_col,
+        "prediction_time_col": prediction_time_col,
+        "label_end_col": label_end_col,
+        "min_time_gap": None if min_time_gap is None else str(min_time_gap),
+        "future_train_rows": total_violations,
+        "affected_rows": affected_rows,
+        "affected_rate": affected_rate,
+        "sample_violating_row_indices": sample_violating_indices,
+        "strictly_future_rows": strictly_future_rows,
+        "boundary_tie_rows": boundary_tie_rows,
+        "embargo_violation_rows": embargo_violation_rows,
+        "label_window_leak_rows": label_window_leak_rows,
+        "pred_order_violations": pred_order_violations,
+        "allow_boundary_ties": allow_boundary_ties,
+        "tz_normalized_utc": tz_normalized,
+        "train_min": str(train_times.min()),
+        "train_max": str(train_times.max()),
+        "test_min": str(test_cutoff),
+        "test_max": str(test_times.max()),
+        "embargo_cutoff": str(embargo_cutoff),
+        "label_end_max": label_end_max_str,
+        "train_null_rows": train_null_rows,
+        "test_null_rows": test_null_rows,
+        "train_null_rate": train_null_rate,
+        "test_null_rate": test_null_rate,
+    }
+    if failed:
+        temporal_details["recommended_action"] = (
+            f"Split chronologically on '{time_col}' so all training events (and any '{label_end_col or time_col}' windows) "
+            f"finish strictly before test cutoff {test_cutoff}."
+        )
+    elif high_nulls:
+        temporal_details["recommended_action"] = (
+            f"Impute or drop rows with missing '{time_col}' timestamps (train null rate {train_null_rate:.1%}, test {test_null_rate:.1%}) "
+            "before certifying chronological separation."
+        )
 
     return CheckResult(
         check_id="temporal_leakage",
@@ -259,24 +303,5 @@ def check_temporal_leakage(
             "allow_boundary_ties": allow_boundary_ties,
             "min_time_gap": None if min_time_gap is None else str(min_time_gap),
         },
-        details={
-            "time_col": time_col,
-            "prediction_time_col": prediction_time_col,
-            "label_end_col": label_end_col,
-            "min_time_gap": None if min_time_gap is None else str(min_time_gap),
-            "future_train_rows": total_violations,
-            "strictly_future_rows": strictly_future_rows,
-            "boundary_tie_rows": boundary_tie_rows,
-            "embargo_violation_rows": embargo_violation_rows,
-            "label_window_leak_rows": label_window_leak_rows,
-            "pred_order_violations": pred_order_violations,
-            "allow_boundary_ties": allow_boundary_ties,
-            "tz_normalized_utc": tz_normalized,
-            "train_max": str(train_times.max()),
-            "test_min": str(test_cutoff),
-            "train_null_rows": train_null_rows,
-            "test_null_rows": test_null_rows,
-            "train_null_rate": train_null_rate,
-            "test_null_rate": test_null_rate,
-        },
+        details=temporal_details,
     )

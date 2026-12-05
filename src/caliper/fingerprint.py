@@ -13,11 +13,7 @@ import pandas as pd
 
 
 def get_caliper_version() -> str:
-    """Resolve installed Caliper version, falling back to local pyproject.toml."""
-    try:
-        return importlib.metadata.version("caliper")
-    except importlib.metadata.PackageNotFoundError:
-        pass
+    """Resolve Caliper version from installed metadata or local pyproject.toml in a source checkout."""
     pyproject_path = Path(__file__).resolve().parents[2] / "pyproject.toml"
     if pyproject_path.is_file():
         import tomllib
@@ -26,7 +22,10 @@ def get_caliper_version() -> str:
         version = data.get("project", {}).get("version")
         if isinstance(version, str) and version.strip():
             return version.strip()
-    return "0.0.0"
+    try:
+        return importlib.metadata.version("caliper")
+    except importlib.metadata.PackageNotFoundError:
+        return "0.0.0"
 
 
 def _package_version(dist_name: str) -> str:

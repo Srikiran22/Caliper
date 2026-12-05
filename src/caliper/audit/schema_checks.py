@@ -85,6 +85,10 @@ def check_schema_novelty(
         "unseen_category_rates": unseen_category_rates,
         "max_unseen_category_rate": round(max_unseen_rate, 4),
     }
+    if has_findings:
+        details["recommended_action"] = (
+            "Align train/test schema, dtypes, and missingness handling inside a Pipeline before scoring or promoting the split."
+        )
     return CheckResult(
         check_id="schema_novelty",
         status=status,

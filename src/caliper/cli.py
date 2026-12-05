@@ -445,6 +445,9 @@ def _run_audit_command(args: argparse.Namespace) -> int:
             print(f"Caliper audit: {status_label} (train={len(train_df)}, test={len(test_df)})")
             for check in results:
                 print(f"[{check.status.value}] {check.check_id}: {check.message}")
+                next_step = check.details.get("recommended_action")
+                if next_step and check.status.value in {"FAIL", "WARN"}:
+                    print(f"  Investigate: {next_step}")
         return int(payload["exit_code"])
 
     return _execute_cli("audit", args, _run)
@@ -591,12 +594,30 @@ def _run_drift_command(args: argparse.Namespace) -> int:
             status_label = report.decision
             print(
                 f"Caliper drift ({status_label}): "
-                f"ref={report.sample_sizes['reference_rows']}, current={report.sample_sizes['current_rows']} | "
+                f"ref={report.sample_sizes['reference_rows']} (analyzed={report.sample_sizes['reference_analyzed_rows']}), "
+                f"current={report.sample_sizes['current_rows']} (analyzed={report.sample_sizes['current_analyzed_rows']}) | "
                 f"drifted={report.summary['drifted_features_count']}/{report.summary['common_features']}"
             )
             print(f"  Note: {report.performance_impact_note}")
             for check in report.results:
                 print(f"[{check.status.value}] {check.check_id}: {check.message}")
+            drifted_recs = [f for f in report.features if f.get("drifted")]
+            for rec in drifted_recs[:10]:
+                if rec.get("kind") == "numeric":
+                    w_str = (
+                        f"{rec['wasserstein_normalized']:.3f} IQR={rec['iqr_reference']}"
+                        if rec.get("wasserstein_normalized") is not None
+                        else f"undefined (IQR={rec.get('iqr_reference')})"
+                    )
+                    print(
+                        f"  - {rec['feature']} [numeric, n_ref={rec['ref_non_null']}, n_cur={rec['current_non_null']}]: "
+                        f"ks={rec.get('ks_stat')}, q={rec.get('ks_qvalue')}, w_norm={w_str} | {'; '.join(rec.get('reasons', []))}"
+                    )
+                else:
+                    print(
+                        f"  - {rec['feature']} [{rec.get('kind')}, n_ref={rec['ref_non_null']}, n_cur={rec['current_non_null']}]: "
+                        f"tvd={rec.get('tvd')}, unseen={rec.get('unseen_category_rate')} | {'; '.join(rec.get('reasons', []))}"
+                    )
         return int(report.exit_code)
 
     return _execute_cli("drift", args, _run)

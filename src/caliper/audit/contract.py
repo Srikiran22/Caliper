@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 
 import pandas as pd
 
@@ -53,6 +54,16 @@ def check_feature_contract(
         if failed
         else f"Feature contract satisfied ({len(forbidden_set)} forbidden column(s) absent)."
     )
+    contract_details: dict[str, Any] = {
+        "violating_columns": violating,
+        "affected_columns": violating,
+        "affected_count": len(violating),
+        "declared_forbidden": sorted(forbidden_set),
+    }
+    if failed:
+        contract_details["recommended_action"] = (
+            f"Drop forbidden post-outcome column(s) ({', '.join(violating)}) from model features before training and re-run caliper audit."
+        )
     return CheckResult(
         check_id="feature_contract",
         status=status,
@@ -66,8 +77,5 @@ def check_feature_contract(
             "checked_features": len(active_features),
             "declared_forbidden": sorted(forbidden_set),
         },
-        details={
-            "violating_columns": violating,
-            "declared_forbidden": sorted(forbidden_set),
-        },
+        details=contract_details,
     )

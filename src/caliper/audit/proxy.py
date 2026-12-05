@@ -177,6 +177,18 @@ def check_target_proxy(
         if flagged_names
         else f"No extreme target-proxy or missingness-leakage signals across {len(candidate_cols)} feature(s)."
     )
+    proxy_details: dict[str, Any] = {
+        "flagged_features": flagged_names,
+        "affected_count": len(flagged_names),
+        "missingness_flagged_features": sorted(missingness_flagged),
+        "top_scores": {k: flagged[k] for k in flagged_names[:10]},
+        "n_rows": len(clean),
+    }
+    if flagged_names:
+        proxy_details["recommended_action"] = (
+            f"Verify that flagged feature(s) ({', '.join(flagged_names[:5])}) are known strictly at prediction time; "
+            "add post-outcome signals to [features].forbidden_columns."
+        )
     return CheckResult(
         check_id="target_proxy",
         status=status,
@@ -189,10 +201,5 @@ def check_target_proxy(
             "features_screened": len(candidate_cols),
             "seed": seed,
         },
-        details={
-            "flagged_features": flagged_names,
-            "missingness_flagged_features": sorted(missingness_flagged),
-            "top_scores": {k: flagged[k] for k in flagged_names[:10]},
-            "n_rows": len(clean),
-        },
+        details=proxy_details,
     )

@@ -268,6 +268,23 @@ def check_exact_duplicate_overlap(
         if failed
         else f"Zero disallowed duplicate overlap ({overlap_rows}/{test_rows} matching rows)."
     )
+    details_dict: dict[str, Any] = {
+        "overlap_rows": overlap_rows,
+        "test_rows": test_rows,
+        "overlap_rate": metric_val,
+        "affected_rows": overlap_rows,
+        "affected_rate": metric_val,
+        "train_rows": len(train_df),
+        "columns_checked": len(compare_cols),
+        "fingerprint_version": FINGERPRINT_VERSION,
+        "id_col": id_col,
+        "normalize_strings": normalize_strings,
+        "sample_overlap_ids": sample_overlap_ids,
+    }
+    if failed:
+        details_dict["recommended_action"] = (
+            "Deduplicate overlapping feature rows or split after deduplication so exact test rows do not appear in train."
+        )
     return CheckResult(
         check_id="exact_duplicate_overlap",
         status=status,
@@ -281,16 +298,7 @@ def check_exact_duplicate_overlap(
             "columns_checked": len(compare_cols),
             "fingerprint_version": FINGERPRINT_VERSION,
         },
-        details={
-            "overlap_rows": overlap_rows,
-            "test_rows": test_rows,
-            "train_rows": len(train_df),
-            "columns_checked": len(compare_cols),
-            "fingerprint_version": FINGERPRINT_VERSION,
-            "id_col": id_col,
-            "normalize_strings": normalize_strings,
-            "sample_overlap_ids": sample_overlap_ids,
-        },
+        details=details_dict,
     )
 
 
@@ -375,6 +383,18 @@ def check_conflicting_labels(
         status = CheckStatus.PASS
         message = "Zero conflicting labels detected on identical feature rows."
 
+    conflict_details: dict[str, Any] = {
+        "conflicting_rows": total_conflicting,
+        "affected_rows": total_conflicting,
+        "cross_split_conflict_rows": cross_split_conflict_rows,
+        "train_internal_conflict_keys": train_internal_conflicts,
+        "sample_conflict_ids": sample_conflict_ids,
+        "fingerprint_version": FINGERPRINT_VERSION,
+    }
+    if total_conflicting > 0:
+        conflict_details["recommended_action"] = (
+            "Inspect sampled conflicting row IDs to confirm whether identical features reflect label noise or missing distinguishing covariates."
+        )
     return CheckResult(
         check_id="conflicting_labels",
         status=status,
@@ -388,11 +408,5 @@ def check_conflicting_labels(
             "columns_checked": len(compare_cols),
             "fingerprint_version": FINGERPRINT_VERSION,
         },
-        details={
-            "conflicting_rows": total_conflicting,
-            "cross_split_conflict_rows": cross_split_conflict_rows,
-            "train_internal_conflict_keys": train_internal_conflicts,
-            "sample_conflict_ids": sample_conflict_ids,
-            "fingerprint_version": FINGERPRINT_VERSION,
-        },
+        details=conflict_details,
     )

@@ -171,6 +171,40 @@ def check_group_leakage(
         status = CheckStatus.PASS
         message = f"No disallowed group leakage in '{group_col}' ({shared_count} shared groups)."
 
+    leaked_rate = round(leaked_test_rows / test_rows, 4)
+    group_details: dict[str, Any] = {
+        "group_col": group_col,
+        "folds_col": folds_col,
+        "shared_groups": shared_count,
+        "fold_shared_groups": fold_shared_count,
+        "leaking_folds": leaking_folds[:10],
+        "sample_fold_shared_groups": sorted(fold_shared_groups)[:10],
+        "leaked_test_rows": leaked_test_rows,
+        "affected_rows": leaked_test_rows,
+        "affected_rate": leaked_rate,
+        "test_rows": test_rows,
+        "leaked_row_rate": leaked_rate,
+        "sample_shared_groups": sorted(shared_groups)[:10],
+        "dtype_mismatch": dtype_mismatch,
+        "train_dtype": str(train_series.dtype),
+        "test_dtype": str(test_series.dtype),
+        "train_null_rows": train_null_rows,
+        "test_null_rows": test_null_rows,
+        "train_null_rate": train_null_rate,
+        "test_null_rate": test_null_rate,
+    }
+    if failed:
+        fold_hint = f" (and align CV folds '{folds_col}')" if fold_shared_count > max_shared_groups and folds_col else ""
+        group_details["recommended_action"] = (
+            f"Re-split using GroupShuffleSplit or StratifiedGroupKFold on '{group_col}'{fold_hint} "
+            "so no entity appears in multiple partitions."
+        )
+    elif high_nulls:
+        group_details["recommended_action"] = (
+            f"Backfill or resolve missing '{group_col}' identifiers (train null rate {train_null_rate:.1%}, test {test_null_rate:.1%}) "
+            "before relying on group isolation."
+        )
+
     return CheckResult(
         check_id="group_leakage",
         status=status,
@@ -185,23 +219,5 @@ def check_group_leakage(
             "test_groups": len(test_groups),
             "folds_checked": folds_col,
         },
-        details={
-            "group_col": group_col,
-            "folds_col": folds_col,
-            "shared_groups": shared_count,
-            "fold_shared_groups": fold_shared_count,
-            "leaking_folds": leaking_folds[:10],
-            "sample_fold_shared_groups": sorted(fold_shared_groups)[:10],
-            "leaked_test_rows": leaked_test_rows,
-            "test_rows": test_rows,
-            "leaked_row_rate": round(leaked_test_rows / test_rows, 4),
-            "sample_shared_groups": sorted(shared_groups)[:10],
-            "dtype_mismatch": dtype_mismatch,
-            "train_dtype": str(train_series.dtype),
-            "test_dtype": str(test_series.dtype),
-            "train_null_rows": train_null_rows,
-            "test_null_rows": test_null_rows,
-            "train_null_rate": train_null_rate,
-            "test_null_rate": test_null_rate,
-        },
+        details=group_details,
     )
