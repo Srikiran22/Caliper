@@ -18,26 +18,71 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install headless Caliper with Ed25519 signing support
+      - name: Install headless Caliper with Ed25519 signing support from checked-out source
         run: |
           python -m pip install --upgrade pip
-          pip install "caliper[security]"
+          pip install ".[security]"
 
-      - name: Run group-aware release gate (audit -> evaluate -> drift -> package -> release check)
+      - name: Run group-aware release gate and sign bundle via protected secret
+        env:
+          # Provision CALIPER_SIGNING_PRIVATE_KEY in GitHub Environment/Repository secrets,
+          # matching the public key pre-pinned in config/trusted-keys.json.
+          CALIPER_SIGNING_PRIVATE_KEY: ${{ secrets.CALIPER_SIGNING_PRIVATE_KEY }}
         run: |
-          python examples/ci_release_gate/run_release_gate.py --work-dir artifacts/release-gate
+          python examples/ci_release_gate/run_release_gate.py \
+            --keyring config/trusted-keys.json \
+            --key-id ci-release-2026 \
+            --work-dir artifacts/release-gate
 
-      - name: Upload signed release bundle and decision evidence
+      - name: Verify no private keys leaked into upload directory
+        if: always()
+        run: |
+          if find artifacts/release-gate -name "*.pem" | grep -q .; then
+            echo "ERROR: Private key material found in artifacts/release-gate/"
+            exit 1
+          fi
+
+      - name: Upload signed release bundle and decision evidence (public artifacts only)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: caliper-release-evidence
-          path: artifacts/release-gate/
+          path: |
+            artifacts/release-gate/release_bundle/
+            artifacts/release-gate/audit.json
+            artifacts/release-gate/evaluation.json
+            artifacts/release-gate/drift.json
+            artifacts/release-gate/release_decision.json
 
   deploy:
     needs: ml-release-gate
     if: success() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Promote verified model bundle
-        run: echo "Promoted only when caliper release check returned APPROVED (exit 0)."
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install verifier
+        run: pip install ".[security]"
+
+      - name: Download signed release bundle artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: caliper-release-evidence
+          path: downloaded-evidence/
+
+      - name: Independently verify downloaded bundle against pinned keyring before promotion
+        run: |
+          caliper verify downloaded-evidence/release_bundle \
+            --keyring config/trusted-keys.json \
+            --json
+          caliper release check downloaded-evidence/release_bundle \
+            --policy examples/ci_release_gate/caliper.toml \
+            --keyring config/trusted-keys.json \
+            --json
+
+      - name: Deployment handoff placeholder
+        run: echo "Replace this step with your registry/serving promotion command after independent verification passes."

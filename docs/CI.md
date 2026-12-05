@@ -2,10 +2,12 @@
 
 Run Caliper inside GitHub Actions or local pre-commit hooks to block leaky splits, unreliable models, missing evidence, or tampered release bundles before deployment.
 
+Caliper's own CI (`.github/workflows/ci.yml`) tests Python `3.11`, `3.12`, and `3.13` and runs `examples/ci_release_gate/run_release_gate.py` on every push and pull request.
+
 ## End-to-end release gate workflow
 
 ```text
-Dataset + caliper.toml
+Dataset + caliper.toml + external signing secret
        |
        v
 caliper audit
@@ -17,10 +19,10 @@ caliper evaluate
 caliper drift
        |
        v
-caliper package
+caliper package   <-- never stores private keys in artifacts
        |
        v
-caliper release check
+caliper release check (verified against external pinned keyring)
        |
        v
 APPROVED (0) / REJECTED (1 or 4) / INCONCLUSIVE (1)
@@ -30,7 +32,7 @@ For a complete runnable group-aware example (`parkinsons.csv` split by `subject_
 
 ## GitHub Actions workflow template
 
-Copy [`examples/ci_release_gate/workflow.yml`](../examples/ci_release_gate/workflow.yml) or adapt the steps below:
+Copy [`examples/ci_release_gate/workflow.yml`](../examples/ci_release_gate/workflow.yml) into `.github/workflows/` and configure `CALIPER_SIGNING_PRIVATE_KEY` in GitHub Secrets alongside your pinned `config/trusted-keys.json`:
 
 ```yaml
 name: Caliper ML Release Gate
@@ -46,24 +48,50 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install headless Caliper with Ed25519 signing support
-        run: pip install "caliper[security]"
-      - name: Run group-aware release gate
-        run: python examples/ci_release_gate/run_release_gate.py --work-dir artifacts/release-gate
-      - name: Upload signed release bundle and decision evidence
+      - name: Install headless Caliper with Ed25519 signing support from checked-out source
+        run: pip install ".[security]"
+      - name: Run group-aware release gate and sign bundle via protected secret
+        env:
+          CALIPER_SIGNING_PRIVATE_KEY: ${{ secrets.CALIPER_SIGNING_PRIVATE_KEY }}
+        run: |
+          python examples/ci_release_gate/run_release_gate.py \
+            --keyring config/trusted-keys.json \
+            --key-id ci-release-2026 \
+            --work-dir artifacts/release-gate
+      - name: Upload signed release bundle and decision evidence (public artifacts only)
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: caliper-release-evidence
-          path: artifacts/release-gate/
+          path: |
+            artifacts/release-gate/release_bundle/
+            artifacts/release-gate/audit.json
+            artifacts/release-gate/evaluation.json
+            artifacts/release-gate/drift.json
+            artifacts/release-gate/release_decision.json
 
   deploy:
     needs: ml-release-gate
     if: success()
     runs-on: ubuntu-latest
     steps:
-      - name: Promote verified model bundle
-        run: echo "Promoted only after release check exited 0 (APPROVED)."
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install verifier
+        run: pip install ".[security]"
+      - name: Download signed release bundle artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: caliper-release-evidence
+          path: downloaded-evidence/
+      - name: Verify downloaded bundle against pinned keyring before promotion
+        run: |
+          caliper verify downloaded-evidence/release_bundle --keyring config/trusted-keys.json --json
+          caliper release check downloaded-evidence/release_bundle --policy examples/ci_release_gate/caliper.toml --keyring config/trusted-keys.json --json
+      - name: Deployment handoff placeholder
+        run: echo "Replace this step with your registry/serving promotion command after independent verification passes."
 ```
 
 ## Interpreting CI exit codes

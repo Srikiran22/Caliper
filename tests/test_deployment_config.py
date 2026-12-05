@@ -50,9 +50,11 @@ class TestDeploymentConfig(unittest.TestCase):
         self.assertIn("--cov-fail-under=80", content)
         self.assertIn(".[all,dev]", content)
         self.assertIn("src/caliper benchmarks", content)
+        self.assertIn("examples/ci_release_gate/run_release_gate.py", content)
         self.assertIn("3.11", content)
         self.assertIn("3.12", content)
         self.assertIn("3.13", content)
+        self.assertTrue((self.root / ".gitattributes").is_file(), ".gitattributes should exist")
         self.assertIn("contents: read", content)
         self.assertIn("persist-credentials: false", content)
         uses_lines = [line.strip() for line in content.splitlines() if line.strip().startswith("uses:")]

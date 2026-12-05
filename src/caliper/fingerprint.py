@@ -5,11 +5,20 @@ from __future__ import annotations
 import hashlib
 import importlib.metadata
 import json
+import math
 import platform
+import struct
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
+from pandas.api.types import (
+    is_bool_dtype,
+    is_datetime64_any_dtype,
+    is_float_dtype,
+    is_integer_dtype,
+    is_string_dtype,
+)
 
 
 def get_caliper_version() -> str:
@@ -44,22 +53,108 @@ def sha256_file(path: Path) -> str:
     return hasher.hexdigest()
 
 
+def _canonical_dtype_label(series: pd.Series) -> str:
+    """Return a cross-OS, cross-pandas-version dtype tag (e.g. pandas 2 object vs pandas 3 str)."""
+    if is_bool_dtype(series):
+        return "bool"
+    if is_integer_dtype(series):
+        return str(series.dtype)
+    if is_float_dtype(series):
+        return str(series.dtype)
+    if is_datetime64_any_dtype(series):
+        tz = getattr(series.dtype, "tz", None)
+        return "datetime[utc]" if tz is not None else "datetime"
+    if str(series.dtype) in {"str", "string"} or (series.dtype == object and is_string_dtype(series)):
+        return "string"
+    return str(series.dtype)
+
+
 def schema_fingerprint(df: pd.DataFrame) -> str:
-    """Compute deterministic SHA-256 fingerprint of column names and dtypes."""
-    schema_pairs = [[str(col), str(df[col].dtype)] for col in df.columns]
+    """Compute deterministic SHA-256 fingerprint of column names and canonicalized dtypes."""
+    schema_pairs = [[str(col), _canonical_dtype_label(df[col])] for col in df.columns]
     encoded = json.dumps(schema_pairs, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _update_series_canonical_hash(hasher: Any, series: pd.Series) -> None:
+    """Feed one column chunk into ``hasher`` using OS- and version-independent encoding."""
+    if is_bool_dtype(series):
+        for v in series.tolist():
+            if pd.isna(v):
+                hasher.update(b"\x00NA")
+            else:
+                hasher.update(b"\x01B1" if bool(v) else b"\x01B0")
+        return
+    if is_integer_dtype(series):
+        for v in series.tolist():
+            if pd.isna(v):
+                hasher.update(b"\x00NA")
+            else:
+                enc = str(int(v)).encode("ascii")
+                hasher.update(b"\x02I" + len(enc).to_bytes(4, "big") + enc)
+        return
+    if is_float_dtype(series):
+        for v in series.tolist():
+            if pd.isna(v):
+                hasher.update(b"\x00NA")
+            else:
+                fval = float(v)
+                if math.isnan(fval):
+                    hasher.update(b"\x00NA")
+                elif math.isinf(fval):
+                    hasher.update(b"\x02+INF" if fval > 0 else b"\x02-INF")
+                else:
+                    norm = 0.0 if fval == 0.0 else fval
+                    hasher.update(b"\x02F" + struct.pack("!d", norm))
+        return
+    if is_datetime64_any_dtype(series):
+        ts = pd.to_datetime(series, errors="coerce")
+        if getattr(ts.dtype, "tz", None) is not None:
+            ts = ts.dt.tz_convert("UTC")
+        formatted = ts.dt.strftime("%Y-%m-%dT%H:%M:%S.%f")
+        for is_na, s_val in zip(ts.isna().tolist(), formatted.tolist()):
+            if is_na:
+                hasher.update(b"\x00NA")
+            else:
+                enc = str(s_val).encode("ascii")
+                hasher.update(b"\x04T" + len(enc).to_bytes(4, "big") + enc)
+        return
+
+    for v in series.tolist():
+        try:
+            is_na = bool(pd.isna(v))
+        except (TypeError, ValueError):
+            is_na = False
+        if is_na:
+            hasher.update(b"\x00NA")
+        elif isinstance(v, float):
+            if math.isnan(v):
+                hasher.update(b"\x00NA")
+            elif math.isinf(v):
+                hasher.update(b"\x02+INF" if v > 0 else b"\x02-INF")
+            else:
+                norm = 0.0 if v == 0.0 else v
+                hasher.update(b"\x02F" + struct.pack("!d", norm))
+        elif isinstance(v, (pd.Timestamp,)):
+            t_utc = v.tz_convert("UTC") if v.tzinfo is not None else v
+            enc = t_utc.strftime("%Y-%m-%dT%H:%M:%S.%f").encode("ascii")
+            hasher.update(b"\x04T" + len(enc).to_bytes(4, "big") + enc)
+        else:
+            enc = str(v).encode("utf-8", errors="surrogatepass")
+            hasher.update(b"\x03S" + len(enc).to_bytes(4, "big") + enc)
+
+
 def dataframe_fingerprint(df: pd.DataFrame) -> str:
-    """Compute deterministic SHA-256 fingerprint of a DataFrame's schema and contents."""
+    """Compute cross-platform deterministic SHA-256 fingerprint of schema and values."""
     hasher = hashlib.sha256()
     hasher.update(schema_fingerprint(df).encode("ascii"))
-    hasher.update(f"|rows={len(df)}|cols={df.shape[1]}|".encode("ascii"))
+    hasher.update(f"|rows={len(df)}|cols={df.shape[1]}|\n".encode("ascii"))
     for start in range(0, len(df), 10_000):
         chunk = df.iloc[start : start + 10_000]
-        csv_bytes = chunk.to_csv(index=False).encode("utf-8", errors="replace")
-        hasher.update(csv_bytes)
+        for col in chunk.columns:
+            col_bytes = str(col).encode("utf-8", errors="replace")
+            hasher.update(len(col_bytes).to_bytes(4, "big") + col_bytes)
+            _update_series_canonical_hash(hasher, chunk[col])
     return hasher.hexdigest()
 
 

@@ -68,6 +68,49 @@ class CheckResultTests(unittest.TestCase):
         self.assertIs(UtilsCheckResult, CoreCheckResult)
         self.assertIs(UtilsCheckStatus, CoreCheckStatus)
 
+    def test_dataframe_and_schema_fingerprint_are_cross_platform_canonical(self):
+        import os
+        from unittest import mock
+
+        import numpy as np
+        import pandas as pd
+
+        from caliper.fingerprint import dataframe_fingerprint, schema_fingerprint
+
+        df_pos_zero = pd.DataFrame(
+            {
+                "i": [1, 2],
+                "f": [0.0, np.nan],
+                "s": ["alpha", "beta"],
+                "ts": pd.to_datetime(["2025-01-01T00:00:00Z", "2025-01-02T12:30:00Z"]),
+            }
+        )
+        df_neg_zero = pd.DataFrame(
+            {
+                "i": [1, 2],
+                "f": [-0.0, float("nan")],
+                "s": pd.Series(["alpha", "beta"], dtype="object"),
+                "ts": pd.to_datetime(["2025-01-01T00:00:00+00:00", "2025-01-02T12:30:00+00:00"]),
+            }
+        )
+        with mock.patch.object(os, "linesep", "\r\n"):
+            fp_win = dataframe_fingerprint(df_pos_zero)
+            sf_win = schema_fingerprint(df_pos_zero)
+        with mock.patch.object(os, "linesep", "\n"):
+            fp_nix = dataframe_fingerprint(df_pos_zero)
+            sf_nix = schema_fingerprint(df_pos_zero)
+
+        self.assertEqual(fp_win, fp_nix)
+        self.assertEqual(sf_win, sf_nix)
+        self.assertEqual(
+            dataframe_fingerprint(df_pos_zero),
+            dataframe_fingerprint(df_neg_zero),
+            "-0.0 vs 0.0 and pandas object vs str string dtypes must match canonically",
+        )
+        # Strict distinction across int64 vs float64 and bool vs int64
+        df_float = pd.DataFrame({"i": [1.0, 2.0], "f": [0.0, np.nan], "s": ["alpha", "beta"], "ts": df_pos_zero["ts"]})
+        self.assertNotEqual(dataframe_fingerprint(df_pos_zero), dataframe_fingerprint(df_float))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -373,13 +373,41 @@ class TemporalV2ContractProxySchemaTests(unittest.TestCase):
         self.assertIn("recommended_action", t_fail.details)
 
     def test_ci_release_gate_end_to_end_example(self):
+        from caliper import generate_ed25519_keypair
         from examples.ci_release_gate.run_release_gate import run_ci_release_gate
 
         with tempfile.TemporaryDirectory() as tmp:
-            decision = run_ci_release_gate(Path(tmp))
+            root = Path(tmp)
+            artifacts_dir = root / "artifacts" / "release-gate"
+            trust_dir = root / "external-trust"
+            priv_pem = trust_dir / "ci-signing.pem"
+            pinned_kr = trust_dir / "trusted-keys.json"
+            generate_ed25519_keypair("ci-pinned-2026", priv_pem, keyring_path=pinned_kr)
+
+            decision = run_ci_release_gate(
+                artifacts_dir,
+                private_key_path=priv_pem,
+                keyring_path=pinned_kr,
+                key_id="ci-pinned-2026",
+            )
             self.assertEqual(decision["decision"], "APPROVED")
             self.assertEqual(decision["exit_code"], 0)
-            self.assertTrue((Path(tmp) / "release_bundle" / "manifest.sig").is_file())
+            self.assertEqual(decision["verified_key_id"], "ci-pinned-2026")
+            self.assertTrue((artifacts_dir / "release_bundle" / "manifest.sig").is_file())
+            self.assertEqual(
+                list(artifacts_dir.rglob("*.pem")),
+                [],
+                "CI artifact output directory must never contain any private key (.pem) files!",
+            )
+
+        wf_text = (Path(__file__).resolve().parents[1] / "examples" / "ci_release_gate" / "workflow.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn('pip install ".[security]"', wf_text)
+        self.assertNotIn('pip install "caliper[security]"', wf_text)
+        self.assertIn("secrets.CALIPER_SIGNING_PRIVATE_KEY", wf_text)
+        self.assertIn("actions/download-artifact", wf_text)
+        self.assertIn("caliper release check", wf_text)
 
 
 if __name__ == "__main__":
