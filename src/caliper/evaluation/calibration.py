@@ -87,7 +87,23 @@ def compute_calibration_metrics(
     n_bins: int = 10,
     binning: str = "uniform",
 ) -> dict[str, Any]:
-    """Compute Brier score, log loss, uniform/quantile ECE, MCE, and bin-sparsity metrics."""
+    """Compute Brier score, log loss, uniform/quantile ECE, adaptive ECE, and MCE.
+
+    Args:
+        y_true: Observed binary class labels.
+        y_prob_pos: Predicted probability assigned to ``positive_class`` in ``[0.0, 1.0]``.
+        positive_class: Target label mapped to class ``1``.
+        n_bins: Number of reliability bins.
+        binning: Primary Expected Calibration Error binning scheme (``"uniform"`` or
+            equal-mass ``"quantile"``). Both ``uniform_ece`` and ``adaptive_ece`` are reported.
+
+    Returns:
+        Dictionary containing ``brier``, ``log_loss``, ``ece``, ``uniform_ece``,
+        ``adaptive_ece``, ``mce``, ``binning``, ``bins``, ``non_empty_bins``, and ``sparse_bins``.
+
+    Raises:
+        ValueError: If arrays are empty, ``binning`` is unsupported, or probabilities are non-finite.
+    """
     if len(y_true) == 0:
         raise ValueError("Cannot compute calibration metrics on empty arrays.")
     norm_binning = binning.strip().lower()

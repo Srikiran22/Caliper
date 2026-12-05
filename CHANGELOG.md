@@ -5,6 +5,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ## [Unreleased]
 
 ### Added
+- MkDocs Material documentation site (`mkdocs.yml`) with `mkdocstrings[python]` automatic public SDK API generation (`docs/reference/python-api.md`), Diátaxis guides (`getting-started/`, `tutorials/`, `how-to/`, `reference/`, `explanation/`, `developer/`), `docs` optional extra in `pyproject.toml`, strict docs validation in CI, and curated intermediate/advanced SDK examples (`examples/temporal_evaluation_walkthrough.py`, `examples/drift_and_bundle_workflow.py`).
 - Replaced generic `utils/` namespace (`46` modules) with a domain-structured `workbench/` application package (`config`, `ml`, `security`, `data`, `pdf`, `ui` — [ADR-010](docs/decisions/0010-workbench-application-layer.md)), enforced via acyclic layer rules and legacy-`utils` import bans in `tests/test_architecture_boundaries.py`.
 - Automated AST import-boundary enforcement (`tests/test_architecture_boundaries.py`, wired into CI `lint-and-types`) blocking SDK imports into workbench/UI packages, top-level circular imports, and cross-page/private-API coupling; broke `utils.ml` circular import edges (`utils/ml/persistence.py` and `utils/ml/training.py` now import `utils.ml.contracts` directly).
 - Split oversized >1,000-line test suites (`test_core_pipeline.py`, `test_security_boundaries.py`, `test_ingestion_parsers.py`) by domain responsibility across seven focused modules with preserved test parity and zero fixture duplication.

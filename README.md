@@ -6,7 +6,7 @@ Caliper catches the validation mistakes that make tabular models look better tha
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Row-level random splits leak repeated entities, duplicate records, and future observations across train and test partitions. Caliper gives CI pipelines a lightweight, offline-first tabular validation toolkit and CLI (`src/caliper/`) combining split auditing, cross-fitted calibration and worst-slice evaluation, evidence-first drift checks, and Ed25519-signed release bundles, alongside an optional local Streamlit workbench at the repository root (`app.py`, `pages/`, `utils/`).
+Row-level random splits leak repeated entities, duplicate records, and future observations across train and test partitions. Caliper gives CI pipelines a lightweight, offline-first tabular validation toolkit and CLI (`src/caliper/`) combining split auditing, cross-fitted calibration and worst-slice evaluation, evidence-first drift checks, and Ed25519-signed release bundles, alongside an optional local Streamlit workbench at the repository root (`app.py`, `pages/`, `workbench/`).
 
 ---
 
@@ -121,7 +121,7 @@ pip install ".[security]"      # adds cryptography for Ed25519 keygen, package, 
 
 ### Full end-to-end CI release gate (source checkout)
 
-Prerequisites: Python `3.11+` and an activated virtual environment (see [docs/SETUP.md](docs/SETUP.md) for OS-specific steps).
+Prerequisites: Python `3.11+` and an activated virtual environment (see [Setup Guide](docs/developer/setup.md) for OS-specific steps and lockfiles).
 
 ```bash
 pip install -e ".[all,dev]"
@@ -177,30 +177,19 @@ Expected output: container builds cleanly as non-root `appuser`, binds `127.0.0.
 | `ruff check .` | Lint codebase per `pyproject.toml` |
 | `mypy workbench pages app.py scripts src/caliper benchmarks` | Run static typechecks across core SDK, UI, scripts, and benchmarks |
 | `pytest --cov=workbench --cov=src/caliper --cov-report=term-missing --cov-fail-under=80` | Run full test suite with 80% coverage gate |
+| `mkdocs build --strict` | Build canonical Diátaxis & auto-generated API docs (requires `.[docs]`) |
 | `python scripts/verify_pipeline.py` | Run layout, dependency, HMAC tamper-rejection, and unit tests |
 
 ---
 
 ## Documentation
 
-Start with the [Documentation Index](docs/README.md):
+Browse the Diátaxis site locally (`mkdocs serve`) or start at the [Documentation Hub](docs/index.md):
 
-- [5-Minute Quickstart](docs/QUICKSTART.md) & [CI Release Gate Example](examples/ci_release_gate/README.md)
-- [Policy Reference (`caliper.toml`)](docs/POLICY.md)
-- [Checks & Failure Modes](docs/CHECKS.md)
-- [CI/CD Integration Guide](docs/CI.md)
-- [Domain Glossary](docs/GLOSSARY.md)
-- [Security Model Summary](docs/SECURITY_MODEL.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Statistical and ML methodology](docs/METHODOLOGY.md)
-- [Python SDK API Reference](docs/reference/python-api.md) (`src/caliper/` public API)
-- [CLI Reference](docs/reference/cli.md) (`caliper` & `caliper-ui`)
-- [Internal Workbench API (`workbench/`)](docs/workbench/internal-api.md) (source-checkout UI domain packages; see [API migration index](docs/API.md))
-- [Benchmarks](docs/BENCHMARKS.md)
-- [Architecture decision records](docs/decisions/README.md) (`ADR-001` through `ADR-010`)
-- [Security policy](SECURITY.md)
-- [Setup and troubleshooting](docs/SETUP.md)
-- [Testing strategy](docs/TESTING.md)
-- [Contributing](CONTRIBUTING.md)
-- [Changelog](CHANGELOG.md)
+- **Getting Started:** [Installation](docs/getting-started/installation.md) · [SDK vs. Workbench](docs/getting-started/sdk-vs-workbench.md) · [Quickstart & First Gate](docs/getting-started/quickstart.md)
+- **Tutorials & Examples:** [Leakage Detection](docs/tutorials/leakage-detection.md) · [CI Release Gate](docs/tutorials/ci-release-gate.md) · [Curated Examples](examples/README.md)
+- **How-To Guides:** [Configure Policy](docs/how-to/configure-policy.md) · [Split Strategies](docs/how-to/group-and-temporal-splits.md) · [Key Rotation](docs/how-to/signing-and-key-rotation.md) · [Troubleshooting](docs/how-to/troubleshooting.md)
+- **Reference:** [Python SDK API](docs/reference/python-api.md) · [CLI Reference](docs/reference/cli.md) · [Configuration (`caliper.toml`)](docs/reference/configuration.md) · [Checks Catalog](docs/reference/checks.md) · [JSON Schemas](docs/reference/schemas.md) · [Exit Codes](docs/reference/exit-codes.md) · [Exceptions & Warnings](docs/reference/exceptions-and-warnings.md) · [Environments](docs/reference/environments.md)
+- **Explanation:** [System Architecture](docs/ARCHITECTURE.md) · [Statistical & ML Methodology](docs/METHODOLOGY.md) · [Security Model](docs/SECURITY_MODEL.md) · [Measured Benchmarks](docs/BENCHMARKS.md) · [ADRs (001–010)](docs/decisions/README.md)
+- **Developer:** [Setup](docs/developer/setup.md) · [Testing](docs/developer/testing.md) · [Releasing](docs/developer/releasing.md) · [Contributing](CONTRIBUTING.md) · [Internal Workbench API](docs/workbench/internal-api.md) · [Security Policy](SECURITY.md) · [Changelog](CHANGELOG.md)
 - [License (MIT)](LICENSE)

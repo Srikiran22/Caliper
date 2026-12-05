@@ -72,7 +72,25 @@ def generate_ed25519_keypair(
     not_before: str | None = None,
     not_after: str | None = None,
 ) -> TrustedKeyEntry:
-    """Generate an Ed25519 keypair outside any bundle directory and optionally add to a keyring."""
+    """Generate an Ed25519 signing keypair outside any bundle directory.
+
+    Writes an unencrypted PKCS#8 PEM private key (``0o600`` where supported) and optionally
+    registers the corresponding base64 raw public key into ``keyring_path``.
+
+    Args:
+        key_id: Unique key identifier recorded in bundle manifests and signatures.
+        private_key_path: Destination PEM file path (must remain outside release bundles).
+        keyring_path: Optional ``trusted-keys.json`` keyring updated with the public key.
+        not_before: Optional ISO-8601 UTC validity start timestamp.
+        not_after: Optional ISO-8601 UTC validity expiration timestamp.
+
+    Returns:
+        :class:`TrustedKeyEntry` describing the public key.
+
+    Raises:
+        ValueError: If ``key_id`` is empty.
+        MissingOptionalDependencyError: If ``caliper[security]`` (``cryptography``) is not installed.
+    """
     if not key_id or not key_id.strip():
         raise ValueError("key_id must be a non-empty string.")
     Ed25519PrivateKey, _, (serialization, _) = _import_ed25519()
@@ -186,7 +204,18 @@ def sign_manifest_bytes(manifest_bytes: bytes, private_key: Any, *, key_id: str)
 
 
 def load_keyring(keyring_path: Path | str) -> dict[str, TrustedKeyEntry]:
-    """Load and parse a JSON keyring mapping key_id -> TrustedKeyEntry."""
+    """Load and validate a pinned Ed25519 JSON keyring mapping ``key_id`` -> :class:`TrustedKeyEntry`.
+
+    Args:
+        keyring_path: Path to a ``trusted-keys.json`` file with a top-level ``keys`` array.
+
+    Returns:
+        Dictionary mapping ``key_id`` strings to :class:`TrustedKeyEntry` records.
+
+    Raises:
+        BundleVerificationError: If the file is missing, malformed, missing key fields, or
+            uses an algorithm other than ``ed25519``.
+    """
     kr_path = Path(keyring_path)
     if not kr_path.is_file():
         raise BundleVerificationError(f"Keyring file not found: {kr_path}")

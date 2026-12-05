@@ -181,7 +181,21 @@ def _run_domain_classifier_drift(
 
 @dataclass(frozen=True)
 class DriftReport:
-    """Typed drift report returned by ``caliper.drift(...)``."""
+    """Typed drift verdict and per-feature shift evidence returned by :func:`caliper.run_drift`.
+
+    Attributes:
+        results: Tuple of ``feature_drift``, ``unseen_categories``, ``schema_alignment``,
+            and optional ``multivariate_drift`` :class:`~caliper.results.CheckResult` items.
+        labels_available: Whether target labels were present on current inputs.
+        performance_impact_note: Explicit note reminding callers whether accuracy impact is measurable.
+        sample_sizes: Reference and current row counts before/after deterministic sampling.
+        summary: Aggregate counts of flagged numeric, categorical, and schema columns.
+        features: Per-column diagnostic dicts (``ks_stat``, ``ks_qvalue``, ``wasserstein_normalized``, ``tvd``).
+        profile_saved_to: Destination path if a reference profile was persisted.
+        decision: Aggregate verdict (``"APPROVED"``, ``"REJECTED"``, or ``"INCONCLUSIVE"``).
+        passed: ``True`` iff exit code is ``0`` (warnings keep ``passed=True`` unless promoted).
+        exit_code: Standardized CLI exit code (``0``, ``1``, or ``3``).
+    """
 
     results: tuple[CheckResult, ...]
     labels_available: bool
@@ -597,7 +611,34 @@ def run_drift(
     seed: int = 42,
     include_timestamp: bool = True,
 ) -> DriftReport:
-    """Compare current data against a reference split or saved reference profile."""
+    """Compare current data against a reference split or saved statistical :class:`DriftProfile`.
+
+    Combines continuous two-sample KS tests (adjusted across columns via Benjamini-Hochberg
+    FDR), reference-IQR-normalized Wasserstein-1 distance, categorical Total Variation
+    Distance (TVD), unseen category rates, missingness shifts, schema alignment, and optional
+    5-fold multivariate domain-classifier AUC. Emits ``WARN`` by default unless
+    ``policy.fail_on_drift`` is ``True`` or a feature in ``policy.critical_features`` shifts.
+
+    Args:
+        reference: Reference dataset ``DataFrame`` or path (required unless ``profile`` is supplied).
+        current: Current/evaluation dataset ``DataFrame`` or path.
+        profile: Pre-computed :class:`DriftProfile` or JSON profile path.
+        feature_cols: Explicit subset of features to monitor.
+        target_col: Optional label column tracked for ground-truth impact notes (excluded from features).
+        id_col: Optional row identifier excluded from drift screening.
+        exclude_cols: Additional column names excluded from screening.
+        save_profile_path: Optional JSON destination to persist a reference profile snapshot.
+        multivariate: Enable opt-in 5-fold domain classifier separability audit (requires ``reference``).
+        policy: :class:`~caliper.policy.DriftPolicy` or TOML policy path.
+        seed: Deterministic sampling/model seed.
+        include_timestamp: Include UTC ``generated_at`` timestamp.
+
+    Returns:
+        Frozen :class:`DriftReport` with per-column evidence and summary checks.
+
+    Raises:
+        ValueError: If neither ``reference`` nor ``profile`` is supplied, or duplicate column names exist.
+    """
     if reference is None and profile is None:
         raise ValueError("Either reference data (--reference) or a saved reference profile (--profile) must be provided.")
 

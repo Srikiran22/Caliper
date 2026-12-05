@@ -2,91 +2,149 @@
 
 Caliper installs two entry points defined in `pyproject.toml`:
 
-- `caliper` (`caliper.cli:main`): Headless validation, evaluation, drift, bundle signing/verification, and CI release-gate CLI shipped in the `caliper` wheel.
-- `caliper-ui` (`caliper.cli:launch_ui`): Optional launcher for the Streamlit workbench (`app.py`, `pages/`, `workbench/`). Installing `caliper[ui]` installs the UI runtime packages (`streamlit`, `plotly`, `statsmodels`), **not** the workbench application source files. `caliper-ui` must run from a Caliper source checkout or with `CALIPER_APP_PATH=/path/to/app.py` set.
+- `caliper` (`caliper.cli:main`): Headless validation, evaluation, drift, bundle signing/verification, and CI release-gate CLI shipped in the `caliper` wheel. Accepts `--version` at the root command.
+- `caliper-ui` (`caliper.cli:launch_ui`): Optional launcher for the Streamlit workbench (`app.py`, `pages/`, `workbench/`). Installing `caliper[ui]` installs UI runtime packages (`streamlit`, `plotly`, `statsmodels`), **not** the workbench source files. `caliper-ui` must run from a source checkout or with `CALIPER_APP_PATH=/path/to/app.py`.
 
-## Exit Codes
-
-| Exit Code | Meaning |
-|---:|---|
-| `0` | Pass / `APPROVED` release decision (`caliper audit`, `evaluate`, `compare-splits`, `drift` warnings allowed unless configured to fail, `verify`, `release check`). |
-| `1` | Gate failed (`REJECTED`) or required evidence missing/`SKIPPED` (`INCONCLUSIVE`, including `< 2` valid repeats in `compare-splits` or `[release].inconclusive_exit_code = 1`). |
-| `2` | Invalid arguments, unreadable path, invalid `caliper.toml` policy, or missing optional extra (`caliper[data]`, `caliper[security]`, `caliper[ui]`, or missing `app.py` for `caliper-ui`). |
-| `3` | Unexpected runtime error (re-run with `--debug` for full Python traceback). |
-| `4` | Release bundle resource bound, canonical manifest, SHA-256, Ed25519 signature, or keyring verification failure. |
+See [Exit Codes](exit-codes.md) for process status meanings across commands.
 
 ## Shared Command Flags
 
-Every `caliper <subcommand>` accepts:
+Every `caliper <subcommand>` (`audit`, `evaluate`, `compare-splits`, `drift`, `keygen`, `package`, `verify`, `release check`) accepts:
 
-- `--policy PATH`: Override policy TOML file (defaults to `./caliper.toml` if present).
-- `--json`: Emit canonical JSON output envelope to stdout.
-- `--output PATH`, `-o PATH`: Write JSON output envelope to `PATH`.
-- `--no-timestamp`: Omit `generated_at` for deterministic byte-identical output.
-- `--debug`: Re-raise unexpected runtime exceptions with a Python traceback.
+- `--policy POLICY`: Optional TOML policy file overriding gate thresholds (defaults to `./caliper.toml` if present).
+- `--json`: Emit machine-readable JSON output to stdout.
+- `--output OUTPUT`, `-o OUTPUT`: Optional file path to write the JSON output envelope.
+- `--no-timestamp`: Omit `generated_at` timestamp for deterministic byte-identical output.
+- `--debug`: Re-raise unexpected runtime exceptions with a full Python traceback.
 
 ## Subcommands
 
 ### `caliper audit`
 
-Audit train/test splits for exact/type-cast duplicate overlap, conflicting labels, entity group/fold leakage, temporal lookahead/embargo/window violations, forbidden post-outcome columns, univariate target proxies, and schema novelty.
+Audit train/test splits for exact/type-normalized duplicate overlap, conflicting labels, entity group/fold leakage, temporal lookahead/embargo/window violations, forbidden post-outcome columns, univariate target proxies, and schema novelty.
 
-Required: `--train PATH`, `--test PATH`
-Optional: `--group-col COL`, `--target-col COL`, `--time-col COL`, `--id-col COL`, `--folds COL`, `--prediction-time-col COL`, `--label-end-col COL`, `--exclude-cols COL[,COL...]` (repeatable), `--html PATH`.
+```text
+caliper audit --train TRAIN --test TEST [options]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--train TRAIN` | Required | Path to training split file. |
+| `--test TEST` | Required | Path to test split file. |
+| `--group-col GROUP_COL` | `None` | Entity/group column checked for cross-split leakage. |
+| `--target-col TARGET_COL` | `None` | Target column excluded from exact duplicate comparison. |
+| `--time-col TIME_COL` | `None` | Monotonic timestamp/order column checked for future-row lookahead. |
+| `--id-col ID_COL` | `None` | Row identifier column excluded from duplicate feature comparison. |
+| `--folds FOLDS_COL` | `None` | CV fold identifier column checked for cross-fold group leakage. |
+| `--prediction-time-col COL` | `None` | Prediction timestamp column checked against observation and label windows. |
+| `--label-end-col COL` | `None` | Training label-window end timestamp checked against test start. |
+| `--exclude-cols COL[,COL...]` | `[]` | Post-outcome or forbidden column(s) (comma-separated or repeatable). |
+| `--html HTML_PATH` | `None` | Write a standalone HTML audit summary. |
 
 ### `caliper evaluate`
 
-Run leak-free CV evaluation, cross-fitted binary `sigmoid`/`isotonic` probability calibration (`uniform` or `quantile` ECE + `adaptive_ece`), OOF-frozen threshold selection, dummy baselines, and bounded depth <= 2 worst-slice CIs (cluster/group-resampled when `--strategy group`).
+Run leak-free outer split and CV evaluation, cross-fitted binary `sigmoid`/`isotonic` probability calibration (`uniform` or `quantile` ECE + `adaptive_ece`), OOF-frozen threshold tuning, dummy baselines, and bounded depth <= 2 worst-slice CIs.
 
-Required: `--data PATH`, `--target COL`
-Optional: `--strategy {stratified,iid,group,time}` (default `stratified`), `--group-col COL`, `--time-col COL`, `--id-col COL`, `--exclude-cols COL[,...]` (repeatable), `--slice-cols COL[,...]` (repeatable), `--model NAME` (default `default`), `--problem-type {auto,classification,regression}` (default `auto`), `--test-size FLOAT` (default `0.25`), `--n-splits INT` (default `5`), `--seed INT` (default `42`).
+```text
+caliper evaluate --data DATA --target TARGET [options]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--data DATA` | Required | Path to full tabular dataset file. |
+| `--target TARGET` | Required | Target column name. |
+| `--strategy {stratified,iid,group,time}` | `stratified` | Outer holdout and CV splitting strategy. |
+| `--group-col GROUP_COL` | `None` | Group/entity column for `strategy=group`. |
+| `--time-col TIME_COL` | `None` | Timestamp/order column for `strategy=time`. |
+| `--id-col ID_COL` | `None` | Row identifier column excluded from features. |
+| `--exclude-cols COL[,COL...]` | `[]` | Forbidden/excluded column(s) (comma-separated or repeatable). |
+| `--slice-cols COL[,COL...]` | `[]` | Pre-specified cohort column(s) for worst-slice evaluation. |
+| `--model MODEL` | `default` | Estimator name (`logistic_regression`, `random_forest`, `gradient_boosting`, `decision_tree`, `ridge`, `linear_regression`). |
+| `--problem-type {auto,classification,regression}` | `auto` | Task type resolution mode. |
+| `--test-size TEST_SIZE` | `0.25` | Holdout fraction in `[0.05, 0.50]`. |
+| `--n-splits N_SPLITS` | `5` | Number of outer CV folds. |
+| `--seed SEED` | `42` | Deterministic random seed. |
 
 ### `caliper compare-splits`
 
-Measure paired validation optimism (`naive - safe`) against group or chronological splitting.
+Measure paired evaluation optimism (`naive - safe`) against group or chronological splits. For `strategy="time"`, samples naive random splits from the identical `[0, end_pos)` prefix pool and reports Bartlett overlap-adjusted HAC Student-$t$ intervals (`overlap_hac_t`). Completing `< 2` valid repeats fails closed (`INCONCLUSIVE`, exit code `1`).
 
-- For `strategy="group"`, reports paired 95% Student-$t$ intervals (`ci_method = "student_t"`).
-- For `strategy="time"`, samples both naive random and chronological splits from the identical `[0, end_pos)` prefix pool and reports Bartlett overlap-adjusted HAC Student-$t$ intervals (`ci_method = "overlap_hac_t"`, recording `window_overlap_fraction` and `effective_sample_size`). Overlapping-window HAC adjustment approximates autocorrelation across rolling cutoffs and can remain noisy with few windows.
-- Completing `< 2` valid repeats fails closed (`INCONCLUSIVE`, exit code `1`).
+```text
+caliper compare-splits --data DATA --target TARGET [options]
+```
 
-Required: `--data PATH`, `--target COL`
-Optional: `--group-col COL`, `--time-col COL`, `--id-col COL`, `--exclude-cols COL[,...]` (repeatable), `--strategy {auto,group,time}` (default `auto`), `--model NAME` (default `random_forest`), `--problem-type {auto,classification,regression}` (default `auto`), `--metric NAME`, `--test-size FLOAT` (default `0.25`), `--repeats INT` (default `10`), `--seed INT` (default `42`).
+| Flag | Default | Description |
+|---|---|---|
+| `--data DATA` | Required | Path to full tabular dataset file. |
+| `--target TARGET` | Required | Target column name. |
+| `--group-col GROUP_COL` | `None` | Group/entity column for grouped splitting. |
+| `--time-col TIME_COL` | `None` | Timestamp/order column for chronological splitting. |
+| `--id-col ID_COL` | `None` | Row identifier column excluded from features. |
+| `--exclude-cols COL[,COL...]` | `[]` | Forbidden/excluded column(s). |
+| `--strategy {auto,group,time}` | `auto` | Safe split strategy paired against naive random splits. |
+| `--model MODEL` | `random_forest` | Built-in estimator name. |
+| `--problem-type {auto,classification,regression}` | `auto` | Task type resolution mode. |
+| `--metric METRIC` | `None` | Explicit metric (e.g. `roc_auc`, `f1_macro`, `r2`, `rmse`). |
+| `--test-size TEST_SIZE` | `0.25` | Holdout fraction in `[0.05, 0.50]`. |
+| `--repeats REPEATS` | `10` | Number of paired seed/window repeats. |
+| `--seed SEED` | `42` | Base deterministic seed. |
 
 ### `caliper drift`
 
-Compare `--current PATH` against `--reference PATH` or a saved JSON `--profile PATH` (`WARN` by default unless `fail_on_drift = true` or a column in `critical_features` shifts).
+Compare `--current` against `--reference` or a saved JSON `--profile` (`WARN` by default unless `fail_on_drift = true` or a column in `critical_features` drifts).
 
-Required: `--current PATH` (unless `--save-profile PATH` only) paired with `--reference PATH` or `--profile PATH`
-Optional: `--save-profile PATH`, `--target-col COL`, `--id-col COL`, `--exclude-cols COL[,...]` (repeatable), `--multivariate` (5-fold domain classifier AUC check), `--seed INT` (default `42`).
+```text
+caliper drift [--reference REFERENCE | --profile PROFILE] --current CURRENT [options]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `--reference REFERENCE` | `None` | Path to reference dataset file. |
+| `--current CURRENT` | `None` | Path to current dataset file. |
+| `--profile PROFILE` | `None` | Path to saved JSON reference profile. |
+| `--save-profile SAVE_PROFILE` | `None` | Optional JSON path to save reference profile statistics. |
+| `--target-col TARGET_COL` | `None` | Optional target column name (ground-truth note only). |
+| `--id-col ID_COL` | `None` | Identifier column excluded from drift. |
+| `--exclude-cols COL[,COL...]` | `[]` | Excluded column(s). |
+| `--multivariate` | `False` | Enable opt-in 5-fold domain-classifier AUC drift check. |
+| `--seed SEED` | `42` | Deterministic random seed. |
 
 ### `caliper keygen`
 
-Generate an Ed25519 private key PEM outside any bundle directory and optionally register the public key in a pinned `trusted-keys.json` keyring (`caliper[security]`).
+Generate an Ed25519 private key PEM outside any bundle directory and optionally register its public key in a pinned `trusted-keys.json` keyring (`caliper[security]`).
 
-Required: `--key-id ID`, `--private-key PATH`
-Optional: `--keyring PATH`, `--not-before ISO8601`, `--not-after ISO8601`.
+```text
+caliper keygen --key-id KEY_ID --private-key PRIVATE_KEY [options]
+```
+
+Options: `--keyring KEYRING`, `--not-before NOT_BEFORE` (ISO-8601 UTC), `--not-after NOT_AFTER` (ISO-8601 UTC).
 
 ### `caliper package`
 
-Assemble and sign a release bundle directory (`model.joblib`, `model_card.json`, evidence JSONs, canonical RFC 8785 `manifest.json`, and `manifest.sig`).
+Assemble and sign a release bundle directory from audit/evaluation evidence and a trained model.
 
-Required: `--audit PATH`, `--evaluation PATH`, `--model PATH`, `--output-dir DIR`
-Optional: `--drift PATH`, `--feature-schema PATH`, `--key PATH`, `--key-id ID`, `--allow-unsigned`.
+```text
+caliper package --audit AUDIT --evaluation EVALUATION --model MODEL --output-dir OUTPUT_DIR [options]
+```
+
+Options: `--drift DRIFT`, `--feature-schema FEATURE_SCHEMA`, `--key PRIVATE_KEY`, `--key-id KEY_ID`, `--allow-unsigned`.
 
 ### `caliper verify`
 
-Enforce bundle file-count/byte bounds, Ed25519 signature against `--keyring`, and SHA-256 digests strictly before deserialization. Fails closed with exit code `4`.
+Enforce bundle bounds, Ed25519 signature against `--keyring`, and SHA-256 hashes strictly before any deserialization. Fails closed with exit code `4`.
 
-Positional: `bundle`
-Optional: `--keyring PATH`, `--allow-unsigned`.
+```text
+caliper verify [--keyring KEYRING] [--allow-unsigned] bundle
+```
 
 ### `caliper release check`
 
 Re-verify a release bundle and evaluate `[release]` rules (`required_checks`, `require_signature`, `fail_on_warning`, `inconclusive_exit_code`) to emit `APPROVED`, `REJECTED`, or `INCONCLUSIVE`.
 
-Positional: `bundle`
-Optional: `--keyring PATH`.
+```text
+caliper release check [--keyring KEYRING] bundle
+```
 
 ### `caliper-ui`
 
-Pass `--help` / `-h` to print the source-checkout/`CALIPER_APP_PATH` contract and extra arguments forwarded to `streamlit run app.py`.
+Pass `--help` / `-h` to print the source-checkout / `CALIPER_APP_PATH` contract and forward extra arguments to `streamlit run app.py`.

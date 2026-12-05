@@ -57,7 +57,24 @@ def build_cv_splits(
     groups: pd.Series | np.ndarray[Any, Any] | Sequence[Any] | None = None,
     seed: int = 42,
 ) -> tuple[list[tuple[np.ndarray, np.ndarray]], list[str]]:
-    """Build deterministic fold index pairs matching the declared split strategy."""
+    """Build deterministic CV ``(train_idx, val_idx)`` splits matching ``strategy``.
+
+    Args:
+        X: Training feature DataFrame.
+        y: Target series/array (required for stratified variants).
+        strategy: One of ``"stratified"``, ``"iid"``, ``"group"``, ``"stratified_group"``,
+            or ``"time"`` / ``"expanding"``.
+        n_splits: Requested fold count (capped cleanly if rows/groups are limited).
+        groups: Entity identifiers required when using group strategies.
+        seed: Random seed for reproducible shuffled CV strategies.
+
+    Returns:
+        Tuple ``(splits, notes)`` where ``splits`` is a list of index pairs and ``notes``
+        records fallback warnings (for example insufficient groups or minority classes).
+
+    Raises:
+        ValueError: If group strategy lacks ``groups`` or ``strategy`` is unsupported.
+    """
     n_rows = len(X)
     notes: list[str] = []
     normalized = strategy.strip().lower()
@@ -175,10 +192,31 @@ def collect_oof_predictions(
     positive_class: Any | None = None,
     seed: int = 42,
 ) -> CrossFitResult:
-    """Run leak-free outer CV and return out-of-fold predictions with exact validated indices.
+    """Run leak-free outer CV and return out-of-fold predictions plus cross-fitted calibration.
 
-    Rows never validated (such as an initial TimeSeriesSplit prefix or folds lacking all classes)
-    are excluded from ``oof_indices`` rather than receiving fabricated predictions.
+    Rows never validated (such as the unvalidated initial block of ``TimeSeriesSplit`` or
+    folds lacking full class coverage) are omitted from ``oof_indices`` rather than
+    backfilled with fabricated predictions. For binary classification with calibration
+    enabled, inner calibration folds reuse the declared split strategy (respecting
+    ``groups`` or chronological ordering).
+
+    Args:
+        estimator_or_factory: Unfitted estimator instance (cloned per fold) or zero-arg factory.
+        X: Training feature DataFrame.
+        y: Training target Series.
+        splits: Outer ``(train_idx, val_idx)`` fold pairs from :func:`build_cv_splits`.
+        problem_type: ``"Classification"`` or ``"Regression"``.
+        classes: Optional canonical class ordering for aligned probability matrices.
+        strategy: Split strategy propagated to inner calibration cross-fitting.
+        groups: Entity identifiers propagated to grouped inner calibration splits.
+        calibration_method: ``"sigmoid"``, ``"isotonic"``, or ``None``.
+        min_calibration_positives: Minimum minority/positive examples per fold before calibration skips.
+        positive_class: Positive class label used when evaluating positive-count guards.
+        seed: Random seed passed to cloned inner splitters.
+
+    Returns:
+        :class:`CrossFitResult` with validated ``oof_indices``, predictions, probabilities,
+        and explicit fold/calibration skip diagnostics.
     """
     notes: list[str] = []
     if problem_type == "Classification":

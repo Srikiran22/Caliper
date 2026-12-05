@@ -147,7 +147,30 @@ def _split_train_holdout(
 
 @dataclass(frozen=True)
 class EvaluationReport:
-    """Typed evaluation report returned by ``caliper.evaluate(...)``."""
+    """Typed cross-fitted evaluation, calibration, and slice verdict returned by :func:`caliper.evaluate`.
+
+    Attributes:
+        results: Tuple of ``holdout_performance``, ``baseline_lift``, ``calibration``,
+            and ``worst_slice`` :class:`~caliper.results.CheckResult` objects.
+        problem_type: Resolved task (``"Classification"`` or ``"Regression"``).
+        model: Canonical display label of the evaluated estimator.
+        strategy: Outer holdout/CV split strategy used.
+        primary_metric: Metric name evaluated for gating.
+        metric_source: Origin of ``primary_metric`` (``"policy"`` or ``"default"``).
+        splits: Partition row/group counts and validation fold completion summary.
+        metrics: Holdout and out-of-fold evaluation metrics.
+        baseline: Dummy baseline comparison scores and lift.
+        threshold: Binary threshold frozen strictly on OOF probabilities (or ``None``).
+        calibration: Cross-fitted calibration summary (``uniform_ece``, ``adaptive_ece``, Brier, log loss).
+        slices: Bounded worst-slice gap diagnostics and bootstrap confidence intervals.
+        notes: Diagnostic warnings (such as excluded initial ``TimeSeriesSplit`` windows).
+        inputs: Canonical input metadata.
+        policy_info: Active policy path and SHA-256 digest.
+        decision: Aggregate verdict (``"APPROVED"``, ``"REJECTED"``, or ``"INCONCLUSIVE"``).
+        passed: ``True`` iff exit code is ``0``.
+        exit_code: CLI exit code (``0``, ``1``, or ``3``).
+        generated_at: Optional UTC timestamp.
+    """
 
     results: tuple[CheckResult, ...]
     problem_type: str
@@ -221,7 +244,36 @@ def evaluate(
     policy: EvaluationPolicy | Path | str | None = None,
     include_timestamp: bool = True,
 ) -> EvaluationReport:
-    """Run leak-free outer split evaluation, cross-fitted calibration, OOF thresholding, and worst-slice analysis."""
+    """Run leak-free outer holdout evaluation, cross-fitted calibration, OOF thresholding, and slice audits.
+
+    Preprocessing runs strictly inside scikit-learn ``Pipeline`` objects fitted per split.
+    Probability calibration and binary decision thresholds are fitted on training out-of-fold
+    predictions without reading the holdout test split.
+
+    Args:
+        data: Full dataset ``DataFrame`` or file path loaded via :func:`caliper.io.read_tabular`.
+        target_col: Name of the target column.
+        strategy: Outer holdout and CV partitioner (``"stratified"``, ``"iid"``, ``"group"``, or ``"time"``).
+        group_col: Entity column required when ``strategy="group"``.
+        time_col: Chronological timestamp column required when ``strategy="time"``.
+        id_col: Row identifier excluded from modeling features.
+        feature_cols: Optional explicit list of feature column names.
+        exclude_cols: Post-outcome or unwanted columns dropped from features.
+        slice_cols: Cohort columns prioritized during depth <= 2 worst-slice inspection.
+        model: Built-in model name, scikit-learn estimator instance, or factory callable.
+        problem_type: ``"auto"``, ``"classification"``, or ``"regression"``.
+        test_size: Outer holdout fraction in ``[0.05, 0.50]``.
+        n_splits: Number of cross-validation folds (``>= 2``).
+        seed: Deterministic random seed.
+        policy: :class:`~caliper.policy.EvaluationPolicy` or TOML policy path.
+        include_timestamp: Include UTC ``generated_at`` timestamp in outputs.
+
+    Returns:
+        Frozen :class:`EvaluationReport` with holdout scores, calibration, and slice gates.
+
+    Raises:
+        ValueError: If strategy, folds, seed, target column, or split requirements are invalid.
+    """
     norm_strategy = strategy.strip().lower()
     if norm_strategy not in _ALLOWED_STRATEGIES:
         allowed = ", ".join(sorted(_ALLOWED_STRATEGIES))

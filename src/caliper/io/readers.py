@@ -159,7 +159,29 @@ def read_tabular(
     *,
     limits_mod: Any = None,
 ) -> pd.DataFrame:
-    """Read a tabular dataset from a local path, file-like object, or bytes."""
+    """Read a tabular dataset safely under centralized byte, row, column, and RAM bounds.
+
+    Supports CSV, TSV, JSON, JSONL, NDJSON, Parquet (``caliper[data]``), Excel
+    (``caliper[data]``), XML, and HTML tables.
+
+    Args:
+        source: Filesystem path, binary/text file-like stream, or ``bytes``.
+        filename: Explicit filename used to infer format when ``source`` is a stream or bytes.
+        max_rows: Optional positive row limit capping records read.
+        sep: Optional explicit delimiter overriding suffix-based CSV/TSV sniffing.
+        limits_mod: Optional override module supplying resource constants (defaults to
+            :mod:`caliper.io.limits`).
+
+    Returns:
+        DataFrame with normalized, deduplicated column headers.
+
+    Raises:
+        FileNotFoundError: If a path ``source`` does not exist.
+        IsADirectoryError: If a path ``source`` points to a directory.
+        ValueError: If size, dimension, memory, ZIP-bomb, or XML DTD/depth guards are exceeded.
+        UnstructuredInputError: If text/HTML contains no parseable tabular structure.
+        MissingOptionalDependencyError: If Parquet or Excel extras are not installed.
+    """
     active_limits = limits_mod or default_limits
     if isinstance(source, (str, Path)) and filename is None:
         path = Path(source)

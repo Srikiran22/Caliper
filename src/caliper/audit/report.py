@@ -131,7 +131,19 @@ def render_audit_html(payload: dict[str, Any]) -> str:
 
 @dataclass(frozen=True)
 class AuditReport:
-    """Typed report returned by ``caliper.audit(...)``."""
+    """Typed split-audit verdict and check evidence returned by :func:`caliper.audit`.
+
+    Attributes:
+        results: Tuple of individual :class:`~caliper.results.CheckResult` checks.
+        train_rows: Row count in the training partition.
+        test_rows: Row count in the test partition.
+        inputs: Canonical input metadata (schema fingerprints and row/col counts).
+        policy_info: Active policy file path and SHA-256 hash, if loaded from TOML.
+        decision: Aggregate verdict (``"APPROVED"``, ``"REJECTED"``, or ``"INCONCLUSIVE"``).
+        passed: ``True`` iff exit code is ``0`` and no gate failed.
+        exit_code: Standardized CLI exit status (``0``, ``1``, or ``3``).
+        generated_at: Optional UTC timestamp serialized into envelopes.
+    """
 
     results: tuple[CheckResult, ...]
     train_rows: int

@@ -1,8 +1,14 @@
+import importlib.util
 import os
 import re
+import subprocess
+import sys
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
 
 
 class TestRepositoryDocumentation(unittest.TestCase):
@@ -15,18 +21,20 @@ class TestRepositoryDocumentation(unittest.TestCase):
         self.assertIn("## Security and methodology controls", content)
         self.assertIn("## Quickstart", content)
         self.assertIn("### Docker quickstart", content)
+        self.assertIn("docs/index.md", content)
         self.assertIn("docs/ARCHITECTURE.md", content)
         self.assertIn("docs/METHODOLOGY.md", content)
         self.assertIn("docs/reference/python-api.md", content)
         self.assertIn("docs/reference/cli.md", content)
+        self.assertIn("docs/reference/configuration.md", content)
         self.assertIn("docs/workbench/internal-api.md", content)
-        self.assertIn("docs/API.md", content)
         self.assertIn("docs/BENCHMARKS.md", content)
         self.assertIn("overlap_hac_t", content)
         self.assertIn("29/80", content)
         self.assertIn("0/80", content)
         self.assertIn("docs/decisions/README.md", content)
         self.assertIn("SECURITY.md", content)
+        self.assertIn("examples/README.md", content)
         for asset in (
             "assets/workbench-overview.png",
             "assets/ml-drift.png",
@@ -59,13 +67,13 @@ class TestRepositoryDocumentation(unittest.TestCase):
             self.assertIn("## Verification", text, f"{adr.name} missing Verification section")
 
     def test_all_internal_markdown_links_resolve(self):
-        root = Path(__file__).resolve().parent.parent
         doc_files = [
-            root / "README.md",
-            root / "CONTRIBUTING.md",
-            root / "SECURITY.md",
-            root / "CHANGELOG.md",
-            *sorted((root / "docs").rglob("*.md")),
+            ROOT / "README.md",
+            ROOT / "CONTRIBUTING.md",
+            ROOT / "SECURITY.md",
+            ROOT / "CHANGELOG.md",
+            *sorted((ROOT / "docs").rglob("*.md")),
+            *sorted((ROOT / "examples").rglob("*.md")),
         ]
         link_re = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
         for doc_path in doc_files:
@@ -88,36 +96,91 @@ class TestRepositoryDocumentation(unittest.TestCase):
                     resolved = (doc_path.parent / rel_target).resolve()
                     self.assertTrue(
                         resolved.exists(),
-                        f"Broken internal link in {doc_path.relative_to(root)}:{line_no} -> {raw_target}",
+                        f"Broken internal link in {doc_path.relative_to(ROOT)}:{line_no} -> {raw_target}",
                     )
 
     def test_changelog_matches_pyproject_version(self):
-        root = Path(__file__).resolve().parent.parent
-        pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+        pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         version = pyproject["project"]["version"]
-        changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertEqual(version, "3.0.0")
         self.assertIn(f"## [{version}]", changelog)
 
     def test_split_api_and_architecture_ownership_docs_stay_aligned(self):
-        root = Path(__file__).resolve().parent.parent
-        arch = (root / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
+        arch = (ROOT / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8")
         self.assertIn("src/caliper/io/limits.py", arch)
         self.assertIn("Standalone Headless SDK & CLI", arch)
         self.assertIn("Optional Source-Checkout Workbench", arch)
 
-        sdk_api = (root / "docs" / "reference" / "python-api.md").read_text(encoding="utf-8")
+        sdk_api = (ROOT / "docs" / "reference" / "python-api.md").read_text(encoding="utf-8")
         self.assertNotIn("utils/limits.py", sdk_api)
-        self.assertIn("caliper.audit", sdk_api)
+        self.assertIn("::: caliper.audit", sdk_api)
+        for mod in (
+            "::: caliper.results",
+            "::: caliper.policy",
+            "::: caliper.io.readers",
+            "::: caliper.splitting.strategies",
+            "::: caliper.evaluation.runner",
+            "::: caliper.drift.runner",
+            "::: caliper.bundle.verify",
+            "::: caliper.release",
+        ):
+            self.assertIn(mod, sdk_api)
 
-        wb_api = (root / "docs" / "workbench" / "internal-api.md").read_text(encoding="utf-8")
+        wb_api = (ROOT / "docs" / "workbench" / "internal-api.md").read_text(encoding="utf-8")
         self.assertIn("Internal / Unsupported Outside Workbench", wb_api)
         self.assertIn("workbench/ml/", wb_api)
         self.assertIn("workbench/config/", wb_api)
 
-        cli_ref = (root / "docs" / "reference" / "cli.md").read_text(encoding="utf-8")
+        cli_ref = (ROOT / "docs" / "reference" / "cli.md").read_text(encoding="utf-8")
         self.assertIn("overlap_hac_t", cli_ref)
         self.assertIn("caliper-ui", cli_ref)
+
+        from caliper.cli import _build_parser
+
+        parser = _build_parser()
+        for action in parser._actions:
+            if hasattr(action, "choices") and isinstance(action.choices, dict):
+                for subcmd in action.choices:
+                    self.assertIn(f"caliper {subcmd}", cli_ref)
+
+        schemas_doc = (ROOT / "docs" / "reference" / "schemas.md").read_text(encoding="utf-8")
+        for schema_path in sorted((ROOT / "src" / "caliper" / "schemas").glob("*.json")):
+            self.assertIn(schema_path.name, schemas_doc)
+
+    def test_mkdocs_strict_build_passes_when_installed(self):
+        if importlib.util.find_spec("mkdocs") is None:
+            self.skipTest("mkdocs not installed in environment")
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = subprocess.run(
+                [sys.executable, "-m", "mkdocs", "build", "--strict", "--site-dir", tmp],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(
+                proc.returncode,
+                0,
+                f"mkdocs build --strict failed:\n{proc.stdout}\n{proc.stderr}",
+            )
+
+    def test_curated_examples_execute_cleanly(self):
+        for rel_script in (
+            "examples/temporal_evaluation_walkthrough.py",
+            "examples/drift_and_bundle_workflow.py",
+        ):
+            with self.subTest(script=rel_script):
+                proc = subprocess.run(
+                    [sys.executable, str(ROOT / rel_script)],
+                    cwd=ROOT,
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(
+                    proc.returncode,
+                    0,
+                    f"{rel_script} failed:\n{proc.stdout}\n{proc.stderr}",
+                )
 
 
 if __name__ == "__main__":

@@ -67,7 +67,24 @@ def check_group_leakage(
     max_shared_groups: int = 0,
     max_null_rate: float = _DEFAULT_MAX_NULL_RATE,
 ) -> CheckResult:
-    """Detect shared group identifiers across train/test splits and across CV folds."""
+    """Detect entity identifiers shared across train/test splits or across CV folds.
+
+    Emits ``SKIPPED`` when ``group_col`` is unset or entirely null, ``WARN`` when null
+    rates exceed ``max_null_rate``, and ``FAIL`` when shared entities exceed
+    ``max_shared_groups``. Cannot detect opaque bijective group ID renames or un-normalized
+    whitespace/case permutations in identifiers.
+
+    Args:
+        train_df: Training partition DataFrame.
+        test_df: Test partition DataFrame.
+        group_col: Entity/group identifier column name.
+        folds_col: Optional CV fold column inside ``train_df`` checked for cross-fold group leakage.
+        max_shared_groups: Maximum permitted shared entities across partitions/folds.
+        max_null_rate: Null-fraction threshold triggering a low-evidence warning.
+
+    Returns:
+        :class:`~caliper.results.CheckResult` with ``check_id="group_leakage"``.
+    """
     max_shared_groups = _validate_non_negative_int(max_shared_groups, "max_shared_groups")
     max_null_rate = _validate_unit_float(max_null_rate, "max_null_rate")
 

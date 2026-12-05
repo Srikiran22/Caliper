@@ -38,6 +38,7 @@ class VerifyReport:
     generated_at: str | None = None
 
     def to_dict(self, *, include_timestamp: bool = True) -> dict[str, Any]:
+        """Serialize verification outcome and checks into a JSON-compatible dict."""
         payload: dict[str, Any] = {
             "schema_version": "1.0",
             "tool": tool_metadata(),
@@ -493,13 +494,28 @@ def verify_bundle(
     max_total_bytes: int = MAX_BUNDLE_TOTAL_BYTES,
     include_timestamp: bool = True,
 ) -> VerifyReport:
-    """Verify bundle bounds, manifest signature, and SHA-256 digests in strict fail-closed order.
+    """Verify bundle bounds, Ed25519 signature, and SHA-256 digests in strict fail-closed order.
 
-    Order of operations:
-      1. Enforce file count, file size, total byte caps, and path containment.
-      2. Parse ``manifest.json`` and verify Ed25519 ``manifest.sig`` + keyring status.
-      3. Verify exact byte length and SHA-256 hash of every declared file (and no unexpected files).
-      4. Only on success may callers proceed to load artifacts. Never deserializes any model.
+    Security invariants:
+      1. Enforces file count, per-file byte, total byte, symlink, and path-containment limits.
+      2. Verifies detached ``manifest.sig`` over exact ``manifest.json`` canonical bytes against
+         ``keyring_path`` (checking ``key_id``, ``revoked``, and ``not_before``/``not_after``).
+      3. Verifies exact byte length and SHA-256 digest of every listed file and rejects
+         any unexpected extra files. Never performs pickle or model deserialization.
+
+    Args:
+        bundle_dir: Directory containing ``manifest.json`` and bundle artifacts.
+        keyring_path: Pinned ``trusted-keys.json`` keyring path (required if signed).
+        require_signature: Fail verification if ``manifest.sig`` is absent.
+        now: Optional UTC timestamp override for key validity-window checks.
+        max_files: Maximum regular files permitted inside ``bundle_dir``.
+        max_file_bytes: Per-file byte cap before reading into memory.
+        max_total_bytes: Aggregate byte cap across all bundle files.
+        include_timestamp: Include UTC ``generated_at`` timestamp in report output.
+
+    Returns:
+        :class:`VerifyReport` with ``passed=True`` and ``exit_code=0`` on success, or
+        ``passed=False`` and ``exit_code=4`` on any integrity failure.
     """
     report, _ = _verify_bundle_impl(
         bundle_dir,

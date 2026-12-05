@@ -88,10 +88,12 @@ jobs:
       - name: Run test suite with coverage gate
         run: pytest --cov=workbench --cov=src/caliper --cov-report=term-missing --cov-fail-under=80
 
-      - name: Smoke-test deterministic demo, hero demo, CI gate example & PR benchmark tier
+      - name: Smoke-test deterministic demo, hero demo, curated examples, CI gate & PR benchmark
         run: |
           python scripts/generate_demo_data.py --output-dir /tmp/caliper-demo --verify-drift
           python examples/hero_demo.py
+          python examples/temporal_evaluation_walkthrough.py
+          python examples/drift_and_bundle_workflow.py
           python examples/ci_release_gate/run_release_gate.py --work-dir /tmp/caliper-ci-gate
           test -z "$(find /tmp/caliper-ci-gate -name '*.pem')"
           python benchmarks/run.py --tier pr --output-json /tmp/caliper-bench-pr.json
@@ -102,6 +104,37 @@ jobs:
           /tmp/caliper-clean/bin/pip install .
           /tmp/caliper-clean/bin/caliper audit --help
           /tmp/caliper-clean/bin/python examples/hero_demo.py
+          /tmp/caliper-clean/bin/python examples/temporal_evaluation_walkthrough.py
+
+  docs:
+    name: Documentation Build & Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: |
+            requirements.txt
+            pyproject.toml
+
+      - name: Install documentation toolchain
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[security,docs]"
+
+      - name: Build MkDocs documentation strictly
+        run: mkdocs build --strict --site-dir /tmp/caliper-site
+
+      - name: Run documentation & curated example tests
+        run: pytest -q tests/test_documentation.py
 
   docker-build:
     name: Docker Image Build

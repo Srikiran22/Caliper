@@ -27,6 +27,7 @@ class DriftProfile:
     created_at: str | None = None
 
     def to_dict(self, *, include_timestamp: bool = True) -> dict[str, Any]:
+        """Serialize this reference statistical profile into a JSON-compatible dict."""
         payload: dict[str, Any] = {
             "schema_version": self.schema_version,
             "dataset_rows": self.dataset_rows,
@@ -64,7 +65,26 @@ def build_reference_profile(
     seed: int = 42,
     include_timestamp: bool = True,
 ) -> DriftProfile:
-    """Compute a serializable statistical summary profile from a reference DataFrame."""
+    """Compute a compact, serializable statistical summary profile from reference data.
+
+    Stores quantile grids, IQR, mean/std, missingness rates, and normalized category
+    frequencies (bounded to 1,000 top categories per column) so future drift audits run
+    without retaining raw reference rows.
+
+    Args:
+        df: Non-empty reference DataFrame with unique column names.
+        feature_cols: Optional column subset to summarize.
+        max_sample_rows: Deterministic row cap applied before summarizing.
+        n_quantiles: Number of quantile grid points stored for continuous numeric features.
+        seed: Deterministic subsampling seed.
+        include_timestamp: Include UTC ``created_at`` timestamp.
+
+    Returns:
+        Frozen :class:`DriftProfile` snapshot.
+
+    Raises:
+        ValueError: If ``df`` is empty, has duplicate columns, or misses requested columns.
+    """
     if df.empty:
         raise ValueError("Cannot build reference profile from an empty DataFrame.")
     if df.columns.has_duplicates:
