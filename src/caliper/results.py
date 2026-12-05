@@ -14,6 +14,8 @@ class CheckStatus(StrEnum):
     WARN = "WARN"
     FAIL = "FAIL"
     SKIPPED = "SKIPPED"
+    NOT_APPLICABLE = "NOT_APPLICABLE"
+    ERROR = "ERROR"
 
 
 @dataclass(frozen=True)
@@ -25,17 +27,25 @@ class CheckResult:
     message: str
     metric: float | int | str | None = None
     threshold: float | int | str | None = None
+    check_version: str = "1"
+    sufficient_evidence: bool = True
+    evidence: dict[str, Any] = field(default_factory=dict)
     details: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not isinstance(self.check_id, str) or not self.check_id.strip():
             raise ValueError("check_id must be a non-empty string.")
+        if not isinstance(self.check_version, str) or not self.check_version.strip():
+            raise ValueError("check_version must be a non-empty string.")
+        if not isinstance(self.sufficient_evidence, bool):
+            raise ValueError("sufficient_evidence must be a boolean.")
         if not isinstance(self.status, CheckStatus):
             try:
                 coerced = CheckStatus(self.status)
             except ValueError as exc:
+                allowed = ", ".join(s.value for s in CheckStatus)
                 raise ValueError(
-                    f"status must be one of PASS, WARN, FAIL, SKIPPED; got {self.status!r}"
+                    f"status must be one of {allowed}; got {self.status!r}"
                 ) from exc
             object.__setattr__(self, "status", coerced)
 
@@ -47,5 +57,8 @@ class CheckResult:
             "message": self.message,
             "metric": self.metric,
             "threshold": self.threshold,
+            "check_version": self.check_version,
+            "sufficient_evidence": self.sufficient_evidence,
+            "evidence": dict(self.evidence),
             "details": dict(self.details),
         }

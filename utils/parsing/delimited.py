@@ -1,42 +1,15 @@
-"""Delimited (CSV, TSV, custom separator) and structured plain-text parsing."""
+"""Compatibility wrapper forwarding delimited parsers to ``caliper.io.delimited``."""
 
 from __future__ import annotations
 
-import csv
 import io
 from typing import Any
 
 import pandas as pd
 
-from utils.limits import CSV_ENCODINGS
-from utils.parsing.bounds import (
-    _check_string_cardinality_amplification,
-    _inspect_delimited_header_width,
-    _read_chunked_delimited_buffer,
-)
-
-
-def _detect_csv_delimiter(sample_text: str) -> str:
-    """Infer ';', '\\t', or '|' when default comma parsing produces a single column."""
-    sample_lines = [line for line in sample_text.splitlines() if line.strip()][:25]
-    if not sample_lines:
-        return ","
-
-    best_delim = ","
-    best_cols = 1
-    for delim in (";", "\t", "|"):
-        try:
-            reader = csv.reader(io.StringIO("\n".join(sample_lines)), delimiter=delim)
-            counts = [len(row) for row in reader if row]
-            if not counts:
-                continue
-            first_count = counts[0]
-            if first_count >= 2 and all(c == first_count for c in counts) and first_count > best_cols:
-                best_cols = first_count
-                best_delim = delim
-        except Exception:
-            continue
-    return best_delim
+from caliper.io import delimited as _core_delimited
+from caliper.io.delimited import _detect_csv_delimiter, _read_delimited_text
+from utils import limits
 
 
 def _read_delimited_buffer(
@@ -45,20 +18,9 @@ def _read_delimited_buffer(
     encoding: str | None = None,
     nrows: int | None = None,
 ) -> pd.DataFrame:
-    """Read a delimited buffer using bounded chunked streaming across candidate encodings."""
-    encodings_to_try = [encoding] if encoding else CSV_ENCODINGS
-    last_error = None
-    for enc in encodings_to_try:
-        try:
-            _inspect_delimited_header_width(buffer, enc, sep=sep)
-            _check_string_cardinality_amplification(buffer, sep=sep, encoding=enc, max_rows=nrows)
-            buffer.seek(0)
-            return _read_chunked_delimited_buffer(buffer, sep=sep, encoding=enc, nrows=nrows)
-        except UnicodeDecodeError as error:
-            last_error = error
-    if last_error:
-        raise last_error
-    raise ValueError(f"Unable to decode delimited data with delimiter '{sep}'.")
+    return _core_delimited._read_delimited_buffer(
+        buffer, sep=sep, encoding=encoding, nrows=nrows, limits_mod=limits
+    )
 
 
 def _read_csv_from_buffer(
@@ -66,62 +28,24 @@ def _read_csv_from_buffer(
     nrows: int | None = None,
     sep: str | None = None,
 ) -> pd.DataFrame:
-    if sep is not None:
-        return _read_delimited_buffer(buffer, sep=sep, nrows=nrows)
-
-    last_error = None
-    buffer.seek(0)
-    sample_bytes = buffer.read(64 * 1024)
-    buffer.seek(0)
-
-    for encoding in CSV_ENCODINGS:
-        try:
-            sample_text = sample_bytes.decode(encoding, errors="replace")
-            _inspect_delimited_header_width(buffer, encoding, sep=",")
-            _check_string_cardinality_amplification(buffer, sep=",", encoding=encoding, max_rows=nrows)
-            buffer.seek(0)
-            df = _read_chunked_delimited_buffer(buffer, sep=",", encoding=encoding, nrows=nrows)
-            if df.shape[1] == 1:
-                detected_sep = _detect_csv_delimiter(sample_text)
-                if detected_sep != ",":
-                    buffer.seek(0)
-                    _inspect_delimited_header_width(buffer, encoding, sep=detected_sep)
-                    _check_string_cardinality_amplification(buffer, sep=detected_sep, encoding=encoding, max_rows=nrows)
-                    buffer.seek(0)
-                    df = _read_chunked_delimited_buffer(buffer, sep=detected_sep, encoding=encoding, nrows=nrows)
-            return df
-        except UnicodeDecodeError as error:
-            last_error = error
-    if last_error:
-        raise last_error
-    raise ValueError("Unable to decode CSV file.")
+    return _core_delimited._read_csv_from_buffer(
+        buffer, nrows=nrows, sep=sep, limits_mod=limits
+    )
 
 
 def _read_tsv_from_buffer(
     buffer: io.BytesIO | io.IOBase | Any, nrows: int | None = None
 ) -> pd.DataFrame:
-    return _read_delimited_buffer(buffer, sep="\t", nrows=nrows)
-
-
-def _read_delimited_text(text: str, nrows: int | None = None) -> pd.DataFrame | None:
-    """Parse plain text as a table only when a standard delimiter is consistent across lines."""
-    sample_lines = [line for line in text.splitlines() if line.strip()][:20]
-    if len(sample_lines) < 2:
-        return None
-
-    try:
-        dialect = csv.Sniffer().sniff("\n".join(sample_lines), delimiters=",;\t|")
-        delimiter = dialect.delimiter
-    except csv.Error:
-        return None
-
-    try:
-        df = pd.read_csv(io.StringIO(text), sep=delimiter, engine="python", nrows=nrows)
-    except Exception:
-        return None
-    if df.shape[1] < 2 or df.isna().all().any():
-        return None
-    return df
+    return _core_delimited._read_tsv_from_buffer(buffer, nrows=nrows, limits_mod=limits)
 
 
 _read_csv_buffer = _read_csv_from_buffer
+
+__all__ = [
+    "_detect_csv_delimiter",
+    "_read_csv_buffer",
+    "_read_csv_from_buffer",
+    "_read_delimited_buffer",
+    "_read_delimited_text",
+    "_read_tsv_from_buffer",
+]

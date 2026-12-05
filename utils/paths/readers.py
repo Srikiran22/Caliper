@@ -10,10 +10,9 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-import openpyxl
 import pandas as pd
-import pyarrow.parquet as pq
 
+from caliper.io import readers as _core_readers
 from utils import limits
 from utils.frames import _decode_text_buffer, normalize_and_deduplicate_columns
 from utils.limits import (
@@ -76,6 +75,8 @@ def get_dataset_row_count(dataset: str) -> int | None:
 
     elif suffix == ".parquet":
         try:
+            import pyarrow.parquet as pq
+
             row_count = pq.read_metadata(path).num_rows
         except Exception as exc:
             logger.debug("suppressed error in %s: %s", "get_dataset_row_count", exc)
@@ -92,6 +93,8 @@ def get_dataset_row_count(dataset: str) -> int | None:
             with path.open("rb") as archive_handle:
                 _check_zip_bomb(archive_handle, max_uncompressed_bytes=100 * 1024 * 1024)
         try:
+            import openpyxl
+
             wb = openpyxl.load_workbook(path, read_only=True)
             sheet = wb.worksheets[0] if wb.worksheets else wb.active
             row_count = max(sheet.max_row - 1, 0) if sheet.max_row is not None else None
@@ -201,19 +204,9 @@ def read_tabular(
                 buffer, "\t", fetch_rows, limit_check, max_ing_cells, _read_tsv_from_buffer
             )
         elif suffix in {".xlsx", ".xls"}:
-            if suffix == ".xlsx":
-                _check_zip_bomb(buffer, max_uncompressed_bytes=100 * 1024 * 1024)
-            if hasattr(buffer, "seek"):
-                buffer.seek(0)
-            try:
-                df = pd.read_excel(buffer, nrows=fetch_rows)
-            except ImportError as exc:
-                if suffix == ".xls" and "xlrd" in str(exc).lower():
-                    raise ValueError(
-                        "Legacy .xls Excel format requires the 'xlrd' package (pip install xlrd>=2.0.1). "
-                        "Alternatively, save or convert the file to modern .xlsx or .csv."
-                    ) from exc
-                raise
+            df = _core_readers._read_excel_from_buffer(
+                buffer, suffix=suffix, fetch_rows=fetch_rows, limits_mod=limits
+            )
         elif suffix == ".json":
             df = _read_json_from_buffer(buffer, nrows=fetch_rows)
         elif suffix in {".jsonl", ".ndjson"}:
@@ -345,7 +338,7 @@ def _connect_sqlite_readonly(db_path: Path | str) -> sqlite3.Connection:
     if not resolved.is_file():
         raise ValueError(f"SQLite database file not found: {db_path}")
     enforce_size_limit(resolved.stat().st_size, label=f"SQLite database '{resolved.name}'")
-    conn = sqlite3.connect(f"file:{resolved}?mode=ro", uri=True)
+    conn = sqlite3.connect(f"{resolved.as_uri()}?mode=ro", uri=True)
     conn.set_authorizer(_sqlite_read_only_authorizer)
     return conn
 
