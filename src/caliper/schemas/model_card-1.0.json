@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://caliper.dev/schemas/model_card-1.0.json",
+  "title": "Caliper Model Card v1.0",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "identity",
+    "intended_use",
+    "unsupported_use",
+    "dataset",
+    "split_protocol",
+    "performance",
+    "calibration",
+    "slices",
+    "threshold_and_objective",
+    "reproducibility",
+    "artifact_trust",
+    "limitations"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "identity": {
+      "type": "object",
+      "required": ["name", "problem_type", "artifact_file", "artifact_format", "caliper_version"]
+    },
+    "intended_use": { "type": "string", "minLength": 1 },
+    "unsupported_use": { "type": "string", "minLength": 1 },
+    "dataset": { "type": "object" },
+    "split_protocol": { "type": "object" },
+    "performance": { "type": "object", "required": ["primary_metric", "metrics", "baseline"] },
+    "calibration": { "type": "object" },
+    "slices": { "type": "object" },
+    "threshold_and_objective": { "type": ["object", "null"] },
+    "reproducibility": { "type": "object", "required": ["environment", "policy_sha256", "source_revision"] },
+    "artifact_trust": { "type": "object", "required": ["serialization_format", "hash_algorithm", "signed"] },
+    "limitations": { "type": "array", "items": { "type": "string" } },
+    "generated_at": { "type": ["string", "null"] }
+  },
+  "additionalProperties": false
+}

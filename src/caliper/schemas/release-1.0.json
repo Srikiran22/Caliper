@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://caliper.dev/schemas/release-1.0.json",
+  "title": "Caliper Release Decision Envelope v1.0",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "tool",
+    "command",
+    "decision",
+    "passed",
+    "exit_code",
+    "bundle_path",
+    "verified_key_id",
+    "required_checks",
+    "reasons",
+    "policy",
+    "environment",
+    "checks"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "tool": { "type": "object", "required": ["name", "version"] },
+    "command": { "const": "release-check" },
+    "decision": { "enum": ["APPROVED", "REJECTED", "INCONCLUSIVE"] },
+    "passed": { "type": "boolean" },
+    "exit_code": { "type": "integer", "minimum": 0, "maximum": 4 },
+    "bundle_path": { "type": "string" },
+    "verified_key_id": { "type": ["string", "null"] },
+    "required_checks": { "type": "array", "items": { "type": "string" } },
+    "reasons": { "type": "array", "items": { "type": "string" } },
+    "decision_file": { "type": ["string", "null"] },
+    "policy": { "type": "object", "required": ["path", "sha256"] },
+    "environment": { "type": "object", "required": ["python", "pandas", "scikit-learn"] },
+    "checks": { "type": "array" },
+    "generated_at": { "type": ["string", "null"] },
+    "error": { "type": "string" }
+  },
+  "additionalProperties": false
+}
