@@ -335,6 +335,52 @@ class TemporalV2ContractProxySchemaTests(unittest.TestCase):
             self.assertIn("feature_contract", html_text)
             self.assertIn("REJECTED", html_text)
 
+    def test_missing_evidence_remains_skipped_never_pass_and_failures_include_remediation(self):
+        from caliper import CheckStatus, run_audit
+        from caliper.audit import check_group_leakage, check_target_proxy, check_temporal_leakage
+
+        tr = pd.DataFrame({"x": [1.0, 2.0, 3.0], "g": [None, None, None], "ts": [None, None, None], "y": [0, 1, 0]})
+        te = pd.DataFrame({"x": [4.0, 5.0], "g": ["a", "b"], "ts": ["2025-01-01", "2025-01-02"], "y": [0, 1]})
+
+        # Missing --group-col / --time-col / --target-col and all-null evidence must NEVER return PASS
+        for chk in run_audit(tr[["x"]], te[["x"]]):
+            if chk.check_id in {"group_leakage", "temporal_leakage", "target_proxy"}:
+                self.assertEqual(chk.status, CheckStatus.SKIPPED)
+                self.assertFalse(chk.sufficient_evidence)
+
+        grp_null = check_group_leakage(tr, te, group_col="g")
+        self.assertEqual(grp_null.status, CheckStatus.SKIPPED)
+        self.assertFalse(grp_null.sufficient_evidence)
+
+        ts_null = check_temporal_leakage(tr, te, time_col="ts")
+        self.assertEqual(ts_null.status, CheckStatus.SKIPPED)
+        self.assertFalse(ts_null.sufficient_evidence)
+
+        proxy_small = check_target_proxy(tr, te, target_col="y")
+        self.assertEqual(proxy_small.status, CheckStatus.SKIPPED)
+        self.assertFalse(proxy_small.sufficient_evidence)
+
+        # Failed temporal check includes boundaries, affected rate, PII-free indices, and recommended_action
+        tr_bad = pd.DataFrame({"x": [1.0, 2.0], "ts": ["2025-01-01", "2025-02-01"], "y": [0, 1]})
+        te_bad = pd.DataFrame({"x": [3.0], "ts": ["2025-01-15"], "y": [0]})
+        t_fail = check_temporal_leakage(tr_bad, te_bad, time_col="ts")
+        self.assertEqual(t_fail.status, CheckStatus.FAIL)
+        self.assertIn("train_min", t_fail.details)
+        self.assertIn("test_max", t_fail.details)
+        self.assertIn("embargo_cutoff", t_fail.details)
+        self.assertIn("affected_rate", t_fail.details)
+        self.assertIn("sample_violating_row_indices", t_fail.details)
+        self.assertIn("recommended_action", t_fail.details)
+
+    def test_ci_release_gate_end_to_end_example(self):
+        from examples.ci_release_gate.run_release_gate import run_ci_release_gate
+
+        with tempfile.TemporaryDirectory() as tmp:
+            decision = run_ci_release_gate(Path(tmp))
+            self.assertEqual(decision["decision"], "APPROVED")
+            self.assertEqual(decision["exit_code"], 0)
+            self.assertTrue((Path(tmp) / "release_bundle" / "manifest.sig").is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

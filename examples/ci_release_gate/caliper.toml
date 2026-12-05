@@ -1,0 +1,38 @@
+[audit]
+max_duplicate_overlap_rate = 0.0
+max_shared_groups = 0
+max_future_leak_rows = 0
+allow_boundary_ties = false
+promote_warnings = []
+
+[features]
+forbidden_columns = []
+
+[evaluation]
+metric = "roc_auc"
+min_holdout_metric = 0.65
+max_ece = 0.25
+max_worst_slice_gap = 0.45
+min_slice_rows = 8
+min_slice_fraction = 0.10
+min_calibration_positives = 8
+
+[drift]
+fdr_alpha = 0.05
+max_wasserstein_iqr = 0.75
+max_tvd = 0.20
+max_unseen_category_rate = 0.05
+fail_on_drift = false
+
+[release]
+required_checks = [
+  "exact_duplicate_overlap",
+  "group_leakage",
+  "holdout_performance",
+  "baseline_lift",
+  "calibration",
+  "artifact_signature",
+]
+require_signature = true
+fail_on_warning = false
+inconclusive_exit_code = 1
