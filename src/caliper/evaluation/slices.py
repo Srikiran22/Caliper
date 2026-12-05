@@ -9,9 +9,79 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from sklearn.metrics import balanced_accuracy_score, f1_score, precision_score, recall_score
 
 from caliper.policy import EvaluationPolicy
 from caliper.results import CheckResult, CheckStatus
+
+_CLASSIFICATION_SLICE_METRICS = frozenset(
+    {"accuracy", "f1", "f1_macro", "recall", "precision", "balanced_accuracy"}
+)
+
+
+def _score_classification_subset(
+    y_true: np.ndarray,
+    y_pred: np.ndarray,
+    *,
+    metric: str,
+    positive_class: Any | None,
+) -> float:
+    """Compute a classification slice metric safely on arbitrary (possibly small) subsets."""
+    if len(y_true) == 0:
+        return 0.0
+    if metric == "accuracy":
+        return float(np.mean(y_true == y_pred))
+    if metric == "balanced_accuracy":
+        present = np.unique(y_true)
+        recalls = [float(np.mean(y_pred[y_true == c] == c)) for c in present]
+        return float(np.mean(recalls)) if recalls else 0.0
+    if positive_class is not None and metric in {"recall", "precision", "f1"}:
+        yt_pos = y_true == positive_class
+        yp_pos = y_pred == positive_class
+        tp = int(np.sum(yt_pos & yp_pos))
+        if metric == "recall":
+            fn = int(np.sum(yt_pos & ~yp_pos))
+            return float(tp / (tp + fn)) if (tp + fn) > 0 else 0.0
+        if metric == "precision":
+            fp = int(np.sum(~yt_pos & yp_pos))
+            return float(tp / (tp + fp)) if (tp + fp) > 0 else 0.0
+        fp = int(np.sum(~yt_pos & yp_pos))
+        fn = int(np.sum(yt_pos & ~yp_pos))
+        denom = (2 * tp) + fp + fn
+        return float((2 * tp) / denom) if denom > 0 else 0.0
+    if metric == "f1_macro":
+        return float(f1_score(y_true, y_pred, average="macro", zero_division=0))
+    if metric == "recall":
+        return float(recall_score(y_true, y_pred, average="macro", zero_division=0))
+    if metric == "precision":
+        return float(precision_score(y_true, y_pred, average="macro", zero_division=0))
+    if metric == "f1":
+        return float(f1_score(y_true, y_pred, average="macro", zero_division=0))
+    return float(balanced_accuracy_score(y_true, y_pred))
+
+
+def _build_bootstrap_draws(
+    n_total: int,
+    n_boot: int,
+    groups: pd.Series | np.ndarray[Any, Any] | Sequence[Any] | None,
+    rng: np.random.Generator,
+) -> tuple[list[np.ndarray], str, int | None]:
+    """Generate cluster-level bootstrap draws when groups (>=2) are provided, else row-level."""
+    if groups is not None and len(groups) == n_total:
+        group_keys = [str(g) for g in groups]
+        buckets: dict[str, list[int]] = {}
+        for pos, g_key in enumerate(group_keys):
+            buckets.setdefault(g_key, []).append(pos)
+        if len(buckets) >= 2:
+            cluster_arrays = [np.asarray(idxs, dtype=int) for idxs in buckets.values()]
+            n_clusters = len(cluster_arrays)
+            draws = [
+                np.concatenate([cluster_arrays[c_idx] for c_idx in rng.integers(0, n_clusters, size=n_clusters)])
+                for _ in range(n_boot)
+            ]
+            return draws, "group", n_clusters
+    row_matrix = rng.integers(0, n_total, size=(n_boot, n_total))
+    return [row_matrix[i] for i in range(n_boot)], "row", None
 
 
 @dataclass(frozen=True)
@@ -166,9 +236,11 @@ def evaluate_slices(
     policy: EvaluationPolicy,
     positive_class: Any | None = None,
     slice_cols: Sequence[str] = (),
+    slice_metric: str | None = None,
+    groups: pd.Series | np.ndarray[Any, Any] | Sequence[Any] | None = None,
     seed: int = 42,
 ) -> tuple[CheckResult, dict[str, Any]]:
-    """Run bounded worst-slice evaluation (depth <= 2) with bootstrap CIs."""
+    """Run bounded worst-slice evaluation (depth <= 2) with row or group-clustered bootstrap CIs."""
     n_total = len(X_eval)
     min_required = max(policy.min_slice_rows, math.ceil(policy.min_slice_fraction * max(n_total, 1)))
     combined_slice_cols = list(dict.fromkeys([*policy.slice_cols, *slice_cols]))
@@ -194,18 +266,35 @@ def evaluate_slices(
 
     y_true_arr = np.asarray(y_true)
     y_pred_arr = np.asarray(y_pred)
+    notes: list[str] = []
     if problem_type == "Classification":
-        row_scores = (y_true_arr == y_pred_arr).astype(float)
-        overall_score = float(row_scores.mean())
-        metric_name = "accuracy"
+        metric_name = (slice_metric or policy.slice_metric or "accuracy").strip().lower()
+        if metric_name not in _CLASSIFICATION_SLICE_METRICS:
+            allowed = ", ".join(sorted(_CLASSIFICATION_SLICE_METRICS))
+            raise ValueError(f"Unsupported classification slice_metric {metric_name!r}. Choose from: {allowed}")
+        row_correct = (y_true_arr == y_pred_arr).astype(float)
+        overall_score = _score_classification_subset(
+            y_true_arr,
+            y_pred_arr,
+            metric=metric_name,
+            positive_class=positive_class,
+        )
         pos_mask = (y_true_arr == positive_class).astype(float) if positive_class is not None else None
+        if metric_name == "accuracy" and pos_mask is not None and len(pos_mask) > 0:
+            prev = float(pos_mask.mean())
+            if prev < 0.20 or prev > 0.80:
+                notes.append(
+                    f"Binary target prevalence is imbalanced ({prev:.1%}) while slice_metric='accuracy'; "
+                    "consider slice_metric='recall', 'f1', or 'balanced_accuracy'."
+                )
         residuals = None
     else:
         residuals = y_true_arr.astype(float) - y_pred_arr.astype(float)
-        row_scores = np.abs(residuals)
-        overall_score = float(row_scores.mean())
+        abs_errors = np.abs(residuals)
+        overall_score = float(abs_errors.mean())
         metric_name = "normalized_mae_gap"
         pos_mask = None
+        row_correct = abs_errors
 
     if not candidates:
         res = CheckResult(
@@ -220,6 +309,7 @@ def evaluate_slices(
             check_version="1",
             sufficient_evidence=False,
             evidence={
+                "metric": metric_name,
                 "n_holdout_rows": n_total,
                 "effective_min_slice_rows": min_required,
                 "skipped_small_slices": skipped_small,
@@ -232,37 +322,68 @@ def evaluate_slices(
             "effective_min_slice_rows": min_required,
             "skipped_small_slices": skipped_small,
             "slices": [],
+            "notes": notes,
         }
 
     rng = np.random.default_rng(seed)
-    boot_indices = rng.integers(0, n_total, size=(policy.slice_bootstrap_samples, n_total))
-    boot_overall = row_scores[boot_indices].mean(axis=1)
+    boot_draws, bootstrap_unit, n_bootstrap_groups = _build_bootstrap_draws(
+        n_total,
+        policy.slice_bootstrap_samples,
+        groups,
+        rng,
+    )
+    if problem_type == "Classification":
+        if metric_name == "accuracy":
+            boot_overall = [float(row_correct[idx].mean()) for idx in boot_draws]
+        else:
+            boot_overall = [
+                _score_classification_subset(
+                    y_true_arr[idx],
+                    y_pred_arr[idx],
+                    metric=metric_name,
+                    positive_class=positive_class,
+                )
+                for idx in boot_draws
+            ]
+    else:
+        boot_overall = [float(abs_errors[idx].mean()) for idx in boot_draws]
 
     evaluated: list[dict[str, Any]] = []
     for sl in candidates:
         support = int(sl.mask.sum())
-        slice_vals = row_scores[sl.mask]
-        slice_score = float(slice_vals.mean())
-
         if problem_type == "Classification":
+            slice_score = _score_classification_subset(
+                y_true_arr[sl.mask],
+                y_pred_arr[sl.mask],
+                metric=metric_name,
+                positive_class=positive_class,
+            )
             gap = overall_score - slice_score
         else:
+            slice_score = float(abs_errors[sl.mask].mean())
             denom = max(overall_score, 1e-9)
             gap = (slice_score - overall_score) / denom
 
-        mask_boot = sl.mask[boot_indices]
-        counts_boot = mask_boot.sum(axis=1)
-        valid_boot = counts_boot >= 3
         boot_gaps: list[float] = []
-        if np.any(valid_boot):
-            boot_scores = row_scores[boot_indices[valid_boot]]
-            boot_mask_v = mask_boot[valid_boot]
-            boot_slice_mean = (boot_scores * boot_mask_v).sum(axis=1) / counts_boot[valid_boot]
+        for b_idx, b_overall in zip(boot_draws, boot_overall):
+            sub_mask = sl.mask[b_idx]
+            sub_rows = b_idx[sub_mask]
+            if len(sub_rows) < 3:
+                continue
             if problem_type == "Classification":
-                diffs = boot_overall[valid_boot] - boot_slice_mean
+                if metric_name == "accuracy":
+                    b_slice = float(row_correct[sub_rows].mean())
+                else:
+                    b_slice = _score_classification_subset(
+                        y_true_arr[sub_rows],
+                        y_pred_arr[sub_rows],
+                        metric=metric_name,
+                        positive_class=positive_class,
+                    )
+                boot_gaps.append(b_overall - b_slice)
             else:
-                diffs = (boot_slice_mean - boot_overall[valid_boot]) / np.maximum(boot_overall[valid_boot], 1e-9)
-            boot_gaps = diffs.tolist()
+                b_slice = float(abs_errors[sub_rows].mean())
+                boot_gaps.append((b_slice - b_overall) / max(b_overall, 1e-9))
 
         if len(boot_gaps) >= 5:
             ci_low = float(np.percentile(boot_gaps, 2.5))
@@ -303,27 +424,50 @@ def evaluate_slices(
         worst_fail = failing[0]
         status = CheckStatus.FAIL
         msg = (
-            f"Worst slice {worst_fail['slice']} (n={worst_fail['support']}) shows gap={worst_fail['gap']:.4f} "
-            f"(95% CI [{worst_fail['ci_low']:.4f}, {worst_fail['ci_high']:.4f}]) > "
+            f"Worst slice {worst_fail['slice']} (n={worst_fail['support']}, {metric_name}={worst_fail['slice_score']:.4f}) "
+            f"shows gap={worst_fail['gap']:.4f} "
+            f"(95% {bootstrap_unit}-bootstrap CI [{worst_fail['ci_low']:.4f}, {worst_fail['ci_high']:.4f}]) > "
             f"max_worst_slice_gap={policy.max_worst_slice_gap:.4f}."
         )
         reported_worst = worst_fail
     elif worst["gap"] > policy.max_worst_slice_gap and not worst["ci_excludes_zero"]:
         status = CheckStatus.PASS
         msg = (
-            f"Worst slice {worst['slice']} (n={worst['support']}) has point gap={worst['gap']:.4f}, "
-            f"but 95% CI [{worst['ci_low']:.4f}, {worst['ci_high']:.4f}] includes 0 "
+            f"Worst slice {worst['slice']} (n={worst['support']}, {metric_name}={worst['slice_score']:.4f}) "
+            f"has point gap={worst['gap']:.4f}, but 95% {bootstrap_unit}-bootstrap CI [{worst['ci_low']:.4f}, {worst['ci_high']:.4f}] includes 0 "
             f"(evaluated {len(evaluated)} slices)."
         )
         reported_worst = worst
     else:
         status = CheckStatus.PASS
         msg = (
-            f"Worst slice {worst['slice']} (n={worst['support']}) gap={worst['gap']:.4f} "
-            f"(95% CI [{worst['ci_low']:.4f}, {worst['ci_high']:.4f}]) <= "
+            f"Worst slice {worst['slice']} (n={worst['support']}, {metric_name}={worst['slice_score']:.4f}) "
+            f"gap={worst['gap']:.4f} "
+            f"(95% {bootstrap_unit}-bootstrap CI [{worst['ci_low']:.4f}, {worst['ci_high']:.4f}]) <= "
             f"max_worst_slice_gap={policy.max_worst_slice_gap:.4f}."
         )
         reported_worst = worst
+
+    evidence_payload: dict[str, Any] = {
+        "metric": metric_name,
+        "n_holdout_rows": n_total,
+        "slices_evaluated": len(evaluated),
+        "skipped_small_slices": skipped_small,
+        "effective_min_slice_rows": min_required,
+        "bootstrap_samples": policy.slice_bootstrap_samples,
+        "bootstrap_unit": bootstrap_unit,
+        "seed": seed,
+    }
+    if n_bootstrap_groups is not None:
+        evidence_payload["n_holdout_groups"] = n_bootstrap_groups
+
+    details_payload: dict[str, Any] = {
+        "worst_slice": reported_worst,
+        "failing_slices_count": len(failing),
+        "bootstrap_unit": bootstrap_unit,
+    }
+    if notes:
+        details_payload["notes"] = notes
 
     result = CheckResult(
         check_id="worst_slice",
@@ -333,28 +477,22 @@ def evaluate_slices(
         threshold=policy.max_worst_slice_gap,
         check_version="1",
         sufficient_evidence=True,
-        evidence={
-            "metric": metric_name,
-            "n_holdout_rows": n_total,
-            "slices_evaluated": len(evaluated),
-            "skipped_small_slices": skipped_small,
-            "effective_min_slice_rows": min_required,
-            "bootstrap_samples": policy.slice_bootstrap_samples,
-            "seed": seed,
-        },
-        details={
-            "worst_slice": reported_worst,
-            "failing_slices_count": len(failing),
-        },
+        evidence=evidence_payload,
+        details=details_payload,
     )
-    summary = {
+    summary: dict[str, Any] = {
         "status": status.value,
         "metric": metric_name,
         "overall_score": round(overall_score, 6),
         "effective_min_slice_rows": min_required,
         "skipped_small_slices": skipped_small,
         "slices_evaluated": len(evaluated),
+        "bootstrap_unit": bootstrap_unit,
         "worst_slice": reported_worst,
         "slices": evaluated,
     }
+    if n_bootstrap_groups is not None:
+        summary["n_holdout_groups"] = n_bootstrap_groups
+    if notes:
+        summary["notes"] = notes
     return result, summary

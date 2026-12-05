@@ -174,6 +174,32 @@ class HeadlessImportIsolationTests(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, f"utils.paths failed without pyarrow/openpyxl:\n{proc.stderr}")
 
+    def test_verify_and_cli_import_without_heavy_ml_packages(self):
+        heavy = ("pandas", "numpy", "scipy", "sklearn", "joblib")
+        for target_stmt in (
+            "from caliper.bundle import verify_bundle, generate_ed25519_keypair, load_keyring",
+            "from caliper.release import release_check",
+            "import caliper, caliper.cli; caliper.cli._build_parser()",
+        ):
+            with self.subTest(stmt=target_stmt):
+                script = (
+                    "import sys\n"
+                    f"BLOCKED = {heavy!r}\n"
+                    "class _BlockHeavy:\n"
+                    "    def find_spec(self, fullname, path=None, target=None):\n"
+                    "        if fullname.split('.')[0] in BLOCKED:\n"
+                    "            raise ImportError(f'{fullname} blocked for lightweight path')\n"
+                    "sys.meta_path.insert(0, _BlockHeavy())\n"
+                    f"{target_stmt}\n"
+                )
+                proc = subprocess.run(
+                    [sys.executable, "-c", script],
+                    capture_output=True,
+                    text=True,
+                    env=build_subprocess_env(),
+                )
+                self.assertEqual(proc.returncode, 0, f"{target_stmt} failed without heavy deps:\n{proc.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()

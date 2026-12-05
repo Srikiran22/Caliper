@@ -22,6 +22,7 @@ metric = "f1_macro"
 min_holdout_f1 = 0.70
 max_ece = 0.08
 calibration_method = "sigmoid"
+calibration_binning = "uniform"
 calibration_bins = 10
 min_calibration_positives = 50
 max_worst_slice_gap = 0.15
@@ -29,6 +30,7 @@ min_slice_rows = 50
 min_slice_fraction = 0.01
 max_slices = 20
 slice_cols = ["region"]
+slice_metric = "balanced_accuracy"
 slice_bootstrap_samples = 200
 min_lift_over_baseline = 0.0
 threshold_metric = "f1"
@@ -69,11 +71,12 @@ inconclusive_exit_code = 1
 | `[evaluation]` | `max_holdout_rmse` / `max_holdout_mae` / `min_holdout_r2` | `null` | Optional regression holdout limits. |
 | `[evaluation]` | `max_ece` | `0.08` | Maximum holdout Expected Calibration Error after cross-fitted calibration. |
 | `[evaluation]` | `calibration_method` | `"sigmoid"` | Calibration strategy (`"sigmoid"`, `"isotonic"`, `"none"`). |
-| `[evaluation]` | `calibration_bins` | `10` | Uniform probability bin count for ECE/MCE/reliability bins. |
+| `[evaluation]` | `calibration_binning` | `"uniform"` | Primary reliability binning (`"uniform"` or equal-mass `"quantile"`). |
+| `[evaluation]` | `calibration_bins` | `10` | Probability bin count for ECE/MCE/reliability bins. |
 | `[evaluation]` | `min_calibration_positives` | `50` | Minimum positives per training fold required before calibration emits `SKIPPED`. |
 | `[evaluation]` | `max_worst_slice_gap` | `0.15` | Maximum tolerated slice performance deficit (only fails when 95% CI excludes `0`). |
 | `[evaluation]` | `min_slice_rows` / `min_slice_fraction` | `50` / `0.01` | Minimum holdout slice support (`max(rows, ceil(fraction * N))`). |
-| `[evaluation]` | `max_slices` / `slice_cols` / `slice_bootstrap_samples` | `20` / `[]` / `200` | Bounded slice search budget, priority cohort columns, and bootstrap resamples. |
+| `[evaluation]` | `max_slices` / `slice_cols` / `slice_metric` / `slice_bootstrap_samples` | `20` / `[]` / `null` / `200` | Bounded slice budget, priority cohort columns, classification metric (`accuracy`, `f1`, `f1_macro`, `recall`, `precision`, `balanced_accuracy`), and bootstrap resamples. |
 | `[evaluation]` | `min_lift_over_baseline` | `0.0` | Minimum lift required over `DummyClassifier` / `DummyRegressor`. |
 | `[evaluation]` | `threshold_metric` / `positive_class` | `"f1"` / `null` | Objective tuned strictly on OOF probabilities and optional positive class token. |
 | `[drift]` | `max_unseen_category_rate` | `0.02` | Maximum non-null current fraction of unseen categories before warning/failing. |

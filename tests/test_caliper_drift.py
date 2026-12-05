@@ -262,3 +262,10 @@ class Phase4DriftTests(unittest.TestCase):
         )
         p_hl = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=False)
         self.assertEqual(p_hl.returncode, 0, msg=p_hl.stderr)
+
+    def test_multivariate_drift_handles_inf_and_mixed_categorical_types(self) -> None:
+        ref = pd.DataFrame({"num": [1.0, 2.0, 3.0, 4.0, 5.0] * 10, "cat": ["a", None, "b"] * 16 + ["a", "b"]})
+        cur = pd.DataFrame({"num": [1.0, np.inf, 3.0, -np.inf, 5.0] * 10, "cat": ["a", 123, "b"] * 16 + ["c", "d"]})
+        rep = run_drift(reference=ref, current=cur, multivariate=True, seed=7)
+        chk = next(c for c in rep.results if c.check_id == "multivariate_drift")
+        self.assertIn(chk.status, {CheckStatus.PASS, CheckStatus.WARN})

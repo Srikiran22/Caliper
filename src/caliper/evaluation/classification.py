@@ -60,6 +60,7 @@ def evaluate_classification_task(
     seed: int,
     policy: EvaluationPolicy,
     slice_cols: Sequence[str] = (),
+    groups_test: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Run leak-free OOF cross-fitting, calibration, OOF threshold freezing, and holdout checks."""
     primary_metric = policy.metric or "f1_macro"
@@ -273,8 +274,10 @@ def evaluate_classification_task(
         policy=policy,
         positive_class=pos_class,
         slice_cols=slice_cols,
+        groups=groups_test,
         seed=seed,
     )
+    slice_notes = list(slice_summary.get("notes", []))
 
     return {
         "primary_metric": primary_metric,
@@ -289,5 +292,5 @@ def evaluate_classification_task(
         "calibration": cal_summary,
         "slices": slice_summary,
         "checks": [perf_check, lift_check, cal_check, slice_check],
-        "notes": [*split_notes, *crossfit.notes],
+        "notes": [*split_notes, *crossfit.notes, *slice_notes],
     }

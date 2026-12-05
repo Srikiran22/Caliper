@@ -409,6 +409,31 @@ class TemporalV2ContractProxySchemaTests(unittest.TestCase):
         self.assertIn("actions/download-artifact", wf_text)
         self.assertIn("caliper release check", wf_text)
 
+    def test_temporal_check_handles_duplicate_index_with_mismatched_nulls(self):
+        from caliper import CheckStatus
+        from caliper.audit import check_temporal_leakage
+
+        # Duplicate index 0 where each row is valid (t <= pred_t):
+        # row 0a (Jan 10 <= Jan 20), row 0b (Jan 1 <= Jan 2), row 1 (Jan 3 <= Jan 4).
+        # Cartesian alignment on duplicated index falsely flags 10 > 2 as a violation!
+        tr_clean = pd.DataFrame(
+            {
+                "t": [pd.Timestamp("2025-01-10"), pd.Timestamp("2025-01-01"), pd.Timestamp("2025-01-03")],
+                "pred_t": [pd.NaT, pd.Timestamp("2025-01-02"), pd.Timestamp("2025-01-04")],
+            },
+            index=[0, 0, 1],
+        )
+        te = pd.DataFrame(
+            {
+                "t": [pd.Timestamp("2025-02-01"), pd.Timestamp("2025-02-02")],
+                "pred_t": [pd.Timestamp("2025-02-02"), pd.Timestamp("2025-02-03")],
+            },
+            index=[0, 1],
+        )
+        res_clean = check_temporal_leakage(tr_clean, te, time_col="t", prediction_time_col="pred_t")
+        self.assertEqual(res_clean.status, CheckStatus.PASS)
+        self.assertEqual(res_clean.details["pred_order_violations"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -88,16 +88,44 @@ def _score_split(
     raise ValueError(f"Unsupported compare-splits metric: {metric!r}")
 
 
-def _paired_ci(values: np.ndarray) -> tuple[float, float]:
+def _paired_ci(
+    values: np.ndarray,
+    *,
+    window_overlap_fraction: float = 0.0,
+) -> tuple[float, float, str, float]:
+    """Compute a 95% paired CI, widening via overlap-aware HAC variance when time windows overlap."""
     n = len(values)
     mean = float(np.mean(values))
+    is_overlapped = window_overlap_fraction > 0.0
+    ci_method = "overlap_hac_t" if is_overlapped else "student_t"
     if n < 2:
-        return mean, mean
+        return mean, mean, ci_method, float(n)
     std = float(np.std(values, ddof=1))
     if std <= 0.0:
-        return mean, mean
-    margin = float(student_t.ppf(0.975, df=n - 1) * (std / math.sqrt(n)))
-    return mean - margin, mean + margin
+        return mean, mean, ci_method, float(n)
+
+    if not is_overlapped:
+        margin = float(student_t.ppf(0.975, df=n - 1) * (std / math.sqrt(n)))
+        return mean - margin, mean + margin, ci_method, float(n)
+
+    centered = values - mean
+    gamma_0 = float(np.dot(centered, centered) / n)
+    max_lag = min(n - 2, max(1, math.ceil(1.0 / max(1.0 - window_overlap_fraction, 0.05)) - 1))
+    vif_emp = 1.0
+    if gamma_0 > 0.0 and max_lag >= 1:
+        for lag in range(1, max_lag + 1):
+            gamma_lag = float(np.dot(centered[lag:], centered[:-lag]) / n)
+            weight = 1.0 - (lag / (max_lag + 1.0))
+            acf_pos = max(0.0, gamma_lag / gamma_0)
+            vif_emp += 2.0 * weight * acf_pos
+
+    # Account for shared observations across consecutive sliding test windows even on short series.
+    overlap_floor = 1.0 / max(1.0 - 0.5 * min(max(window_overlap_fraction, 0.0), 0.99), 0.25)
+    vif = max(vif_emp, overlap_floor)
+    n_eff = max(2.0, float(n) / vif)
+    df_eff = max(1.0, n_eff - 1.0)
+    margin = float(student_t.ppf(0.975, df=df_eff) * (std / math.sqrt(n_eff)))
+    return mean - margin, mean + margin, ci_method, round(n_eff, 4)
 
 
 @dataclass(frozen=True)
@@ -120,6 +148,9 @@ class CompareSplitsReport:
     ci_high: float | None
     summary: str
     repeats: list[dict[str, Any]]
+    ci_method: str = "student_t"
+    window_overlap_fraction: float = 0.0
+    effective_sample_size: float | None = None
     inputs: dict[str, Any] = field(default_factory=dict)
     policy_info: dict[str, str | None] = field(default_factory=lambda: {"path": None, "sha256": None})
     decision: str = "APPROVED"
@@ -152,6 +183,9 @@ class CompareSplitsReport:
                 "mean": self.optimism_gap_mean,
                 "std": self.optimism_gap_std,
                 "ci_95": [self.ci_low, self.ci_high],
+                "ci_method": self.ci_method,
+                "window_overlap_fraction": round(self.window_overlap_fraction, 6),
+                "effective_sample_size": self.effective_sample_size,
                 "excludes_zero": (
                     self.ci_low is not None and self.ci_high is not None and (self.ci_low > 0.0 or self.ci_high < 0.0)
                 ),
@@ -299,6 +333,7 @@ def compare_splits(
         if norm_strategy == "time"
         else None
     )
+    completed_time_windows: list[tuple[int, int]] = []
 
     for rep in range(n_repeats):
         rep_seed = seed + rep
@@ -306,21 +341,26 @@ def compare_splits(
             assert group_col is not None
             gss = GroupShuffleSplit(n_splits=1, test_size=test_size, random_state=rep_seed)
             safe_tr, safe_te = next(gss.split(X, y, groups=clean_df[group_col]))
+            idx_pool = idx_all
         else:
             assert time_ends is not None
             end_pos = int(time_ends[rep])
             start_pos = max(4, end_pos - test_win)
             safe_tr = np.arange(0, start_pos, dtype=int)
             safe_te = np.arange(start_pos, end_pos, dtype=int)
+            # Sample naive random split strictly within [0, end_pos) so sample sizes match safe splits.
+            idx_pool = np.arange(0, end_pos, dtype=int)
 
-        if resolved_problem == "Classification" and int(y.value_counts().min()) >= 2:
+        y_pool = y.iloc[idx_pool]
+        if resolved_problem == "Classification" and int(y_pool.value_counts().min()) >= 2:
             try:
                 sss = StratifiedShuffleSplit(n_splits=1, test_size=len(safe_te), random_state=rep_seed)
-                naive_tr, naive_te = next(sss.split(X, y))
+                tr_rel, te_rel = next(sss.split(X.iloc[idx_pool], y_pool))
+                naive_tr, naive_te = idx_pool[tr_rel], idx_pool[te_rel]
             except ValueError:
-                naive_tr, naive_te = train_test_split(idx_all, test_size=len(safe_te), random_state=rep_seed)
+                naive_tr, naive_te = train_test_split(idx_pool, test_size=len(safe_te), random_state=rep_seed)
         else:
-            naive_tr, naive_te = train_test_split(idx_all, test_size=len(safe_te), random_state=rep_seed)
+            naive_tr, naive_te = train_test_split(idx_pool, test_size=len(safe_te), random_state=rep_seed)
 
         safe_score = _score_split(
             estimator_factory,
@@ -345,6 +385,9 @@ def compare_splits(
         if safe_score is None or naive_score is None:
             continue
 
+        if norm_strategy == "time":
+            completed_time_windows.append((int(safe_te[0]), int(safe_te[-1]) + 1))
+
         gap = (safe_score - naive_score) if chosen_metric in _LOWER_IS_BETTER_METRICS else (naive_score - safe_score)
         naive_scores.append(naive_score)
         safe_scores.append(safe_score)
@@ -356,10 +399,21 @@ def compare_splits(
                 "naive_score": round(naive_score, 6),
                 "safe_score": round(safe_score, 6),
                 "gap": round(gap, 6),
+                "naive_train_rows": int(len(naive_tr)),
+                "naive_test_rows": int(len(naive_te)),
                 "safe_train_rows": int(len(safe_tr)),
                 "safe_test_rows": int(len(safe_te)),
             }
         )
+
+    window_overlap_fraction = 0.0
+    if norm_strategy == "time" and len(completed_time_windows) >= 2:
+        overlaps: list[float] = []
+        for (ps, pe), (cs, ce) in zip(completed_time_windows[:-1], completed_time_windows[1:]):
+            inter = max(0, min(pe, ce) - max(ps, cs))
+            denom = max(min(pe - ps, ce - cs), 1)
+            overlaps.append(inter / denom)
+        window_overlap_fraction = float(np.mean(overlaps)) if overlaps else 0.0
 
     gen_ts = (
         datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -368,6 +422,9 @@ def compare_splits(
     )
 
     if len(gaps) < 2:
+        from caliper.policy import load_release_policy
+
+        inconclusive_exit = load_release_policy(policy_path).inconclusive_exit_code if policy_path is not None else 1
         reason = f"Only {len(gaps)} valid paired repeat(s) completed out of {n_repeats}."
         chk = CheckResult(
             check_id="optimism_gap",
@@ -394,11 +451,14 @@ def compare_splits(
             ci_high=None,
             summary=f"Insufficient paired repeats ({len(gaps)}/{n_repeats}) to estimate optimism gap.",
             repeats=repeats_log,
+            ci_method="overlap_hac_t" if window_overlap_fraction > 0.0 else "student_t",
+            window_overlap_fraction=window_overlap_fraction,
+            effective_sample_size=float(len(gaps)),
             inputs={"data": input_metadata(clean_df, path=data_path)},
             policy_info=policy_metadata(policy_path),
             decision="INCONCLUSIVE",
-            passed=True,
-            exit_code=0,
+            passed=False,
+            exit_code=inconclusive_exit,
             generated_at=gen_ts,
         )
 
@@ -407,11 +467,15 @@ def compare_splits(
     gap_std = float(np.std(gap_arr, ddof=1))
     naive_mean = float(np.mean(naive_scores))
     safe_mean = float(np.mean(safe_scores))
-    ci_low, ci_high = _paired_ci(gap_arr)
+    ci_low, ci_high, ci_method, n_eff = _paired_ci(
+        gap_arr,
+        window_overlap_fraction=window_overlap_fraction,
+    )
 
+    ci_label = "95% overlap-adjusted CI" if ci_method == "overlap_hac_t" else "95% CI"
     summary = (
         f"Naive random split overstates {chosen_metric} by {gap_mean:.4f} "
-        f"(95% CI {ci_low:.4f} to {ci_high:.4f}): "
+        f"({ci_label} {ci_low:.4f} to {ci_high:.4f}): "
         f"naive={naive_mean:.4f}, {norm_strategy}={safe_mean:.4f}."
     )
     chk = CheckResult(
@@ -425,6 +489,9 @@ def compare_splits(
             "metric": chosen_metric,
             "safe_strategy": norm_strategy,
             "repeats_completed": len(gaps),
+            "ci_method": ci_method,
+            "window_overlap_fraction": round(window_overlap_fraction, 6),
+            "effective_sample_size": n_eff,
             "seed": seed,
         },
         details={
@@ -434,6 +501,9 @@ def compare_splits(
             "optimism_gap_std": round(gap_std, 6),
             "ci_low": round(ci_low, 6),
             "ci_high": round(ci_high, 6),
+            "ci_method": ci_method,
+            "window_overlap_fraction": round(window_overlap_fraction, 6),
+            "effective_sample_size": n_eff,
         },
     )
 
@@ -454,6 +524,9 @@ def compare_splits(
         ci_high=round(ci_high, 6),
         summary=summary,
         repeats=repeats_log,
+        ci_method=ci_method,
+        window_overlap_fraction=window_overlap_fraction,
+        effective_sample_size=n_eff,
         inputs={"data": input_metadata(clean_df, path=data_path)},
         policy_info=policy_metadata(policy_path),
         decision="APPROVED",

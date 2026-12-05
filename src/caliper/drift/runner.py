@@ -97,8 +97,26 @@ def _run_domain_classifier_drift(
             epoch.loc[ts.isna()] = np.nan
             X_comb[col] = epoch
 
-    num_cols = [c for c in common_cols if is_numeric_series(X_comb[c])]
-    cat_cols = [c for c in common_cols if c not in num_cols]
+    raw_num_cols = [c for c in common_cols if is_numeric_series(X_comb[c])]
+    raw_cat_cols = [c for c in common_cols if c not in raw_num_cols]
+
+    num_cols: list[str] = []
+    for col in raw_num_cols:
+        arr = pd.to_numeric(X_comb[col], errors="coerce").to_numpy(dtype=float)
+        arr = np.where(np.isfinite(arr), arr, np.nan)
+        if np.isnan(arr).all():
+            continue
+        X_comb[col] = arr
+        num_cols.append(col)
+
+    cat_cols: list[str] = []
+    for col in raw_cat_cols:
+        na_mask = X_comb[col].isna()
+        if bool(na_mask.all()):
+            continue
+        X_comb[col] = X_comb[col].astype(object).where(na_mask, X_comb[col].astype(str)).where(~na_mask, np.nan)
+        cat_cols.append(col)
+
     transformers: list[tuple[str, Any, list[str]]] = []
     if num_cols:
         transformers.append(

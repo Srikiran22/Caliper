@@ -51,6 +51,7 @@ def evaluate_regression_task(
     seed: int,
     policy: EvaluationPolicy,
     slice_cols: Sequence[str] = (),
+    groups_test: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Run leak-free OOF CV, holdout regression scoring, baseline lift, and residual slices."""
     primary_metric = policy.metric or "rmse"
@@ -174,6 +175,7 @@ def evaluate_regression_task(
         problem_type="Regression",
         policy=policy,
         slice_cols=slice_cols,
+        groups=groups_test,
         seed=seed,
     )
 

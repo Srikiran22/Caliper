@@ -55,6 +55,11 @@ class ReleaseDecisionReport:
         return payload
 
 
+_RESERVED_VERIFY_CHECK_IDS = frozenset(
+    {"bundle_bounds", "manifest_integrity", "artifact_signature", "manifest_hashes"}
+)
+
+
 def _parse_bundle_checks(bundle_dir: Path) -> tuple[list[CheckResult], list[str]]:
     checks: list[CheckResult] = []
     missing_or_bad: list[str] = []
@@ -69,21 +74,44 @@ def _parse_bundle_checks(bundle_dir: Path) -> tuple[list[CheckResult], list[str]
         except Exception as exc:
             missing_or_bad.append(f"Malformed evidence JSON in {filename}: {exc}")
             continue
-        raw_checks = doc.get("checks", []) if isinstance(doc, dict) else []
+        if not isinstance(doc, dict):
+            missing_or_bad.append(f"Malformed evidence object in {filename}: expected JSON object.")
+            continue
+        raw_checks = doc.get("checks", [])
+        if not isinstance(raw_checks, list):
+            missing_or_bad.append(f"Malformed checks list in {filename}.")
+            continue
         for item in raw_checks:
             if not isinstance(item, dict):
+                missing_or_bad.append(f"Malformed check entry in {filename}: expected JSON object.")
+                continue
+            raw_id = item.get("check_id")
+            raw_status = item.get("status")
+            if not isinstance(raw_id, str) or not raw_id.strip():
+                missing_or_bad.append(f"Check entry in {filename} is missing a valid check_id.")
+                continue
+            check_id = raw_id.strip()
+            if check_id in _RESERVED_VERIFY_CHECK_IDS:
+                missing_or_bad.append(
+                    f"Evidence file {filename} contains reserved bundle-verification check_id {check_id!r}."
+                )
+                continue
+            try:
+                status = CheckStatus(str(raw_status))
+            except ValueError:
+                missing_or_bad.append(f"Invalid CheckStatus {raw_status!r} for {check_id!r} in {filename}.")
                 continue
             checks.append(
                 CheckResult(
-                    check_id=str(item["check_id"]),
-                    status=CheckStatus(item["status"]),
+                    check_id=check_id,
+                    status=status,
                     message=str(item.get("message", "")),
                     metric=item.get("metric"),
                     threshold=item.get("threshold"),
                     check_version=str(item.get("check_version", "1")),
                     sufficient_evidence=bool(item.get("sufficient_evidence", True)),
-                    evidence=dict(item.get("evidence", {})),
-                    details=dict(item.get("details", {})),
+                    evidence=dict(item.get("evidence", {})) if isinstance(item.get("evidence"), dict) else {},
+                    details=dict(item.get("details", {})) if isinstance(item.get("details"), dict) else {},
                 )
             )
     return checks, missing_or_bad
@@ -147,9 +175,9 @@ def release_check(
 
     evidence_checks, missing_or_bad = _parse_bundle_checks(b_dir)
     all_checks = [*evidence_checks, *ver_res.results]
-    by_id: dict[str, CheckResult] = {}
+    checks_by_id: dict[str, list[CheckResult]] = {}
     for chk in all_checks:
-        by_id[chk.check_id] = chk
+        checks_by_id.setdefault(chk.check_id, []).append(chk)
 
     fail_reasons: list[str] = [*missing_or_bad]
     inconclusive_reasons: list[str] = []
@@ -161,13 +189,22 @@ def release_check(
             fail_reasons.append(f"{chk.check_id} WARN (fail_on_warning=true): {chk.message}")
 
     for req_id in rel_policy.required_checks:
-        chk_or_none = by_id.get(req_id)
-        if chk_or_none is None:
+        matches = checks_by_id.get(req_id, [])
+        if not matches:
             inconclusive_reasons.append(f"Required check {req_id!r} missing from bundle evidence.")
-        elif chk_or_none.status in {CheckStatus.SKIPPED, CheckStatus.ERROR}:
-            inconclusive_reasons.append(f"Required check {req_id!r} is {chk_or_none.status.value}: {chk_or_none.message}")
-        elif not chk_or_none.sufficient_evidence and chk_or_none.status != CheckStatus.NOT_APPLICABLE:
-            inconclusive_reasons.append(f"Required check {req_id!r} lacked sufficient evidence.")
+            continue
+        statuses = {c.status for c in matches}
+        if len(matches) > 1 and len(statuses) > 1:
+            fail_reasons.append(
+                f"Conflicting statuses for required check {req_id!r}: {', '.join(sorted(s.value for s in statuses))}."
+            )
+        for chk_match in matches:
+            if chk_match.status in {CheckStatus.SKIPPED, CheckStatus.ERROR}:
+                inconclusive_reasons.append(
+                    f"Required check {req_id!r} is {chk_match.status.value}: {chk_match.message}"
+                )
+            elif not chk_match.sufficient_evidence and chk_match.status != CheckStatus.NOT_APPLICABLE:
+                inconclusive_reasons.append(f"Required check {req_id!r} lacked sufficient evidence.")
 
     reasons: tuple[str, ...]
     if fail_reasons:

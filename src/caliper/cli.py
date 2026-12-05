@@ -9,34 +9,23 @@ import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import pandas as pd
-
-from caliper.audit import audit_to_dict, render_audit_html, run_audit
-from caliper.bundle import (
-    BundleVerificationError,
-    generate_ed25519_keypair,
-    package_bundle,
-    verify_bundle,
-)
-from caliper.drift import build_reference_profile, run_drift, save_reference_profile
-from caliper.evaluation import compare_splits, evaluate
 from caliper.fingerprint import (
     environment_metadata,
     get_caliper_version,
-    input_metadata,
     policy_metadata,
     tool_metadata,
 )
-from caliper.io.limits import UnstructuredInputError
-from caliper.io.readers import read_tabular
-from caliper.policy import load_drift_policy, load_policy, resolve_policy_path
-from caliper.release import release_check
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 
 def _load_split_file(path: Path) -> pd.DataFrame:
     """Load a tabular dataset under Caliper's bounded headless ingestion limits."""
+    from caliper.io.readers import read_tabular
+
     if not path.exists():
         raise FileNotFoundError(f"Dataset file not found: {path}")
     if not path.is_file():
@@ -367,6 +356,9 @@ def _execute_cli(
     args: argparse.Namespace,
     fn: Any,
 ) -> int:
+    from caliper.bundle.signing import BundleVerificationError
+    from caliper.io.limits import UnstructuredInputError
+
     include_ts = not bool(args.no_timestamp)
     try:
         return int(fn())
@@ -405,6 +397,10 @@ def _run_audit_command(args: argparse.Namespace) -> int:
     include_ts = not bool(args.no_timestamp)
 
     def _run() -> int:
+        from caliper.audit import audit_to_dict, render_audit_html, run_audit
+        from caliper.fingerprint import input_metadata
+        from caliper.policy import load_policy, resolve_policy_path
+
         policy_path = resolve_policy_path(args.policy)
         policy = load_policy(policy_path)
         train_df = _load_split_file(args.train)
@@ -457,6 +453,9 @@ def _run_evaluate_command(args: argparse.Namespace) -> int:
     include_ts = not bool(args.no_timestamp)
 
     def _run() -> int:
+        from caliper.evaluation import evaluate
+        from caliper.policy import resolve_policy_path
+
         policy_path = resolve_policy_path(args.policy)
         report = evaluate(
             args.data,
@@ -497,6 +496,9 @@ def _run_compare_splits_command(args: argparse.Namespace) -> int:
     include_ts = not bool(args.no_timestamp)
 
     def _run() -> int:
+        from caliper.evaluation import compare_splits
+        from caliper.policy import resolve_policy_path
+
         policy_path = resolve_policy_path(args.policy)
         report = compare_splits(
             args.data,
@@ -534,6 +536,9 @@ def _run_drift_command(args: argparse.Namespace) -> int:
     include_ts = not bool(args.no_timestamp)
 
     def _run() -> int:
+        from caliper.drift import build_reference_profile, run_drift, save_reference_profile
+        from caliper.policy import load_drift_policy, resolve_policy_path
+
         policy_path = resolve_policy_path(args.policy)
         drift_policy = load_drift_policy(policy_path)
         if args.current is None:
@@ -627,6 +632,8 @@ def _run_keygen_command(args: argparse.Namespace) -> int:
     include_ts = not bool(args.no_timestamp)
 
     def _run() -> int:
+        from caliper.bundle.signing import generate_ed25519_keypair
+
         entry = generate_ed25519_keypair(
             args.key_id,
             args.private_key,
@@ -660,6 +667,9 @@ def _run_package_command(args: argparse.Namespace) -> int:
     include_ts = not bool(args.no_timestamp)
 
     def _run() -> int:
+        from caliper.bundle.packager import package_bundle
+        from caliper.policy import resolve_policy_path
+
         policy_path = resolve_policy_path(args.policy)
         bundle_dir = package_bundle(
             args.output_dir,
@@ -703,6 +713,8 @@ def _run_verify_command(args: argparse.Namespace) -> int:
     include_ts = not bool(args.no_timestamp)
 
     def _run() -> int:
+        from caliper.bundle.verify import verify_bundle
+
         report = verify_bundle(
             args.bundle,
             keyring_path=args.keyring,
@@ -729,6 +741,9 @@ def _run_release_command(args: argparse.Namespace) -> int:
     def _run() -> int:
         if args.release_command != "check":
             raise ValueError(f"Unsupported release subcommand: {args.release_command!r}")
+        from caliper.policy import resolve_policy_path
+        from caliper.release import release_check
+
         policy_path = resolve_policy_path(args.policy)
         decision_out = args.output if args.output is not None else Path("release_decision.json")
         report = release_check(

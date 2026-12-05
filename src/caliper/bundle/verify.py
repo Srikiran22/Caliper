@@ -360,11 +360,28 @@ def _verify_bundle_impl(
         rel_path = str(entry.get("path", "")).strip()
         expected_sha = str(entry.get("sha256", "")).strip().lower()
         expected_size = entry.get("size")
-        if not rel_path or rel_path in {"manifest.json", "manifest.sig"} or "/" in rel_path and ".." in rel_path.split("/"):
+        if (
+            not rel_path
+            or rel_path in {".", "..", "manifest.json", "manifest.sig"}
+            or "\\" in rel_path
+            or ".." in rel_path.split("/")
+        ):
             return (
                 _fail_report(
                     b_dir,
                     reason=f"Invalid manifest entry path: {rel_path!r}",
+                    check_id="manifest_hashes",
+                    signed=is_signed,
+                    verified_key_id=verified_key_id,
+                    include_timestamp=include_timestamp,
+                ),
+                None,
+            )
+        if rel_path in declared_paths:
+            return (
+                _fail_report(
+                    b_dir,
+                    reason=f"Manifest contains duplicate entry for {rel_path!r}.",
                     check_id="manifest_hashes",
                     signed=is_signed,
                     verified_key_id=verified_key_id,
