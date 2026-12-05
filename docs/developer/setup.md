@@ -2,7 +2,7 @@
 
 ## 1. Prerequisites
 
-Caliper runs CI verification on Python `3.11`, `3.12`, and `3.13` on Linux (`ubuntu-latest`). Local Windows 10/11 execution is exercised during development (POSIX/Windows path validation, reserved device-name checks, LF fixture normalization, and CLI runs); Windows and macOS support remain best-effort until dedicated non-Linux runners are added to GitHub Actions. Newer Python releases (such as `3.14+` or `3.15`) run locally when upstream wheels exist, while the CI-verified target matrix is Python `3.11`–`3.13`. Docker Engine and Docker Compose v2 are optional for containerized runs.
+Caliper runs full test and coverage matrices on Python `3.11`, `3.12`, and `3.13` on Linux (`ubuntu-latest`) plus a cross-platform smoke job across `ubuntu-latest`, `windows-latest`, and `macos-latest` on Python `3.12` (`.github/workflows/ci.yml`). Newer Python releases (such as `3.14+` or `3.15`) run locally when upstream wheels exist, while the CI-verified target matrix is Python `3.11`–`3.13`. Docker Engine and Docker Compose v2 are optional for containerized runs.
 
 ## 2. Local installation
 

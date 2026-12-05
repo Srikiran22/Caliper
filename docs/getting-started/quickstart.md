@@ -25,14 +25,15 @@ caliper compare-splits \
   --id-col name \
   --json
 
-# Run deployment-matched grouped evaluation with calibration & worst-slice CIs
+# Run deployment-matched grouped evaluation with policy bounds matching dataset size
 caliper evaluate \
   --data examples/data/parkinsons.csv \
   --target status \
   --strategy group \
   --group-col subject_id \
   --id-col name \
-  --model logistic_regression \
+  --model random_forest \
+  --policy examples/ci_release_gate/caliper.toml \
   -o evaluation.json \
   --json
 ```

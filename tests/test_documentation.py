@@ -1,6 +1,8 @@
 import importlib.util
 import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -181,6 +183,71 @@ class TestRepositoryDocumentation(unittest.TestCase):
                     0,
                     f"{rel_script} failed:\n{proc.stdout}\n{proc.stderr}",
                 )
+
+    def test_documentation_python_and_cli_snippets_execute(self):
+        fence_re = re.compile(r"```(python|bash)\n(.*?)```", re.DOTALL)
+
+        def _extract(rel_doc: str, lang: str) -> list[str]:
+            txt = (ROOT / rel_doc).read_text(encoding="utf-8")
+            return [code for flang, code in fence_re.findall(txt) if flang == lang]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / "examples" / "data").mkdir(parents=True)
+            (work / "examples" / "ci_release_gate").mkdir(parents=True)
+            shutil.copy2(
+                ROOT / "examples" / "data" / "parkinsons.csv",
+                work / "examples" / "data" / "parkinsons.csv",
+            )
+            shutil.copy2(
+                ROOT / "examples" / "ci_release_gate" / "caliper.toml",
+                work / "examples" / "ci_release_gate" / "caliper.toml",
+            )
+            env = dict(os.environ)
+            env["PYTHONPATH"] = f"{ROOT / 'src'}{os.pathsep}{env.get('PYTHONPATH', '')}".rstrip(os.pathsep)
+
+            # Execute standalone/chained Python tutorial snippets directly against live SDK
+            py_snippets = {
+                "leakage-detection": "\n".join(_extract("docs/tutorials/leakage-detection.md", "python")),
+                "grouped-and-temporal-validation": "\n".join(
+                    _extract("docs/tutorials/grouped-and-temporal-validation.md", "python")
+                ),
+                "calibration-and-slices": _extract("docs/tutorials/calibration-and-slices.md", "python")[0],
+                "drift-detection": "\n".join(_extract("docs/tutorials/drift-detection.md", "python")),
+            }
+            for name, code in py_snippets.items():
+                with self.subTest(python_snippet=name):
+                    proc = subprocess.run(
+                        [sys.executable, "-c", code],
+                        cwd=work,
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(proc.returncode, 0, f"Snippet {name} failed:\n{proc.stdout}\n{proc.stderr}")
+
+            # Execute verifiable CLI commands from quickstart & tutorials
+            cli_blocks = [
+                _extract("docs/getting-started/quickstart.md", "bash")[1],
+                _extract("docs/tutorials/grouped-and-temporal-validation.md", "bash")[0],
+                _extract("docs/tutorials/calibration-and-slices.md", "bash")[0],
+            ]
+            for idx, block in enumerate(cli_blocks):
+                joined = block.replace("\\\n", " ")
+                for raw_line in joined.splitlines():
+                    line = raw_line.strip()
+                    if not line or line.startswith("#") or not line.startswith("caliper "):
+                        continue
+                    tokens = shlex.split(line)
+                    with self.subTest(cli_block=idx, cmd=tokens[1]):
+                        proc = subprocess.run(
+                            [sys.executable, "-m", "caliper", *tokens[1:]],
+                            cwd=work,
+                            env=env,
+                            capture_output=True,
+                            text=True,
+                        )
+                        self.assertEqual(proc.returncode, 0, f"CLI snippet failed ({line}):\n{proc.stderr}")
 
 
 if __name__ == "__main__":

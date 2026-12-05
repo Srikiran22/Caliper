@@ -7,7 +7,7 @@ Specifications match `pyproject.toml` and `.github/workflows/ci.yml`.
 | Dimension | Specification |
 |---|---|
 | **Python requirement** | `>= 3.11` |
-| **CI verified versions** | Python `3.11`, `3.12`, `3.13` (`ubuntu-latest` in `.github/workflows/ci.yml`) |
+| **CI verified versions** | Python `3.11`, `3.12`, `3.13` (`ubuntu-latest`) + cross-platform matrix across `ubuntu-latest`, `windows-latest`, `macos-latest` (Python `3.12`) in `.github/workflows/ci.yml` |
 | **Local cross-platform checks** | LF line-ending canonicalization (`.gitattributes`), cross-platform DataFrame/schema fingerprints (`caliper.fingerprint`), and Windows/Linux path containment tests |
 
 ## Core Package Dependencies (`pip install caliper`)
@@ -29,5 +29,5 @@ Installed automatically with the headless `caliper` wheel (`src/caliper/`):
 | `[ui]` | `streamlit>=1.52.0`, `plotly>=5.18.0`, `statsmodels>=0.14.0` | Runtime packages for launching the source-checkout Workbench (`app.py`, `pages/`, `workbench/`). |
 | `[report]` | `reportlab>=4.0.0`, `matplotlib>=3.7.0` | Workbench PDF export (`workbench/pdf/`). |
 | `[docs]` | `mkdocs>=1.6.1,<2`, `mkdocs-material>=9.6`, `mkdocstrings[python]>=0.28` | Building documentation cleanly with `mkdocs build --strict`. |
-| `[dev]` | `ruff`, `mypy`, `pytest`, `pytest-cov`, `jsonschema` | Linting, static typechecking, schema validation, and coverage gating. |
+| `[dev]` | `ruff`, `mypy`, `pytest`, `pytest-cov`, `jsonschema`, `hypothesis>=6.100` | Linting, formatting, static typechecking, schema validation, property-based tests, and coverage gating. |
 | `[all]` | Union of `[data]`, `[ui]`, `[report]`, `[security]` | Complete runtime environment (synchronized strictly with `requirements.txt` and `requirements-lock.txt`). |

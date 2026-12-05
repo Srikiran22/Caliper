@@ -129,6 +129,7 @@ nav:
       - Calibration & Binning: explanation/calibration-and-binning.md
       - Multiple-Slice Evaluation: explanation/slice-evaluation.md
       - Drift Methodology: explanation/drift-methodology.md
+      - Statistical Validation (Simulations): explanation/statistical-validation.md
       - Security Model Summary: SECURITY_MODEL.md
       - Ed25519 Bundle Verification: explanation/ed25519-bundles.md
       - Limitations & Benchmark Methodology: explanation/limitations-and-benchmarks.md
