@@ -1,0 +1,475 @@
+"""Tests for Phase 3: evaluate, cross-fitting, calibration, worst-slice CIs, and compare-splits."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+import pandas as pd
+from sklearn.datasets import make_classification
+from sklearn.feature_selection import SelectKBest, f_classif
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score
+from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+from sklearn.svm import LinearSVC
+
+from caliper.evaluation import (
+    compare_splits,
+    compute_calibration_metrics,
+    evaluate,
+    evaluate_slices,
+    select_oof_threshold,
+)
+from caliper.policy import EvaluationPolicy, load_evaluation_policy
+from caliper.results import CheckStatus
+from caliper.splitting.crossfit import build_cv_splits, collect_oof_predictions
+from tests._subprocess_env import build_subprocess_env
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PARKINSONS_CSV = PROJECT_ROOT / "examples" / "data" / "parkinsons.csv"
+
+
+def _make_classification_frame(n_rows: int = 360, seed: int = 42, *, add_bad_slice: bool = False) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    X, y = make_classification(
+        n_samples=n_rows,
+        n_features=6,
+        n_informative=4,
+        n_redundant=1,
+        random_state=seed,
+    )
+    df = pd.DataFrame(X, columns=[f"f{i}" for i in range(6)])
+    cohort = rng.choice(["north", "south"], size=n_rows, p=[0.5, 0.5])
+    if add_bad_slice:
+        south_mask = cohort == "south"
+        flip_mask = south_mask & (rng.random(n_rows) < 0.70)
+        y = np.where(flip_mask, 1 - y, y)
+    df["cohort"] = cohort
+    df["target"] = y.astype(int)
+    return df
+
+
+class Phase3EvaluationTests(unittest.TestCase):
+    def test_evaluation_policy_parsing_and_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "caliper.toml"
+            p.write_text(
+                "[evaluation]\n"
+                'metric = "f1_macro"\n'
+                "min_holdout_f1 = 0.65\n"
+                "max_ece = 0.12\n"
+                "min_calibration_positives = 25\n"
+                "max_worst_slice_gap = 0.20\n"
+                "min_slice_rows = 30\n"
+                "min_slice_fraction = 0.05\n"
+                "min_lift_over_baseline = 0.02\n"
+                'slice_cols = ["cohort"]\n',
+                encoding="utf-8",
+            )
+            pol = load_evaluation_policy(p)
+            self.assertEqual(pol.metric, "f1_macro")
+            self.assertAlmostEqual(pol.max_ece, 0.12)
+            self.assertEqual(pol.min_calibration_positives, 25)
+            self.assertEqual(pol.min_slice_rows, 30)
+            self.assertEqual(pol.slice_cols, ("cohort",))
+
+            bad = Path(tmp) / "bad_eval.toml"
+            bad.write_text("[evaluation]\nmax_ece = nan\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_evaluation_policy(bad)
+
+            unknown = Path(tmp) / "unknown_eval.toml"
+            unknown.write_text("[evaluation]\nmade_up_key = 1\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_evaluation_policy(unknown)
+
+    def test_crossfit_collector_never_fabricates_predictions_and_skips_one_class_folds(self) -> None:
+        n = 40
+        X = pd.DataFrame({"x": np.linspace(0.0, 1.0, n)})
+        # First 20 rows are class 0 only -> early expanding-window folds have 1 class and must be skipped.
+        y = pd.Series([0] * 22 + [0, 1] * 9)
+        splits, _ = build_cv_splits(X, y, strategy="time", n_splits=5)
+        res = collect_oof_predictions(
+            lambda: Pipeline([("scaler", StandardScaler()), ("clf", LogisticRegression(max_iter=200))]),
+            X,
+            y,
+            splits=splits,
+            problem_type="Classification",
+            classes=[0, 1],
+            strategy="time",
+            calibration_method="sigmoid",
+            min_calibration_positives=5,
+            positive_class=1,
+            seed=42,
+        )
+        self.assertGreater(res.skipped_folds, 0)
+        self.assertLess(res.coverage_fraction, 1.0)
+        self.assertEqual(len(res.oof_indices), len(res.oof_predictions))
+        # No early single-class fold indices appear in oof_indices
+        self.assertTrue(np.all(res.oof_indices >= 20))
+
+    def test_calibration_edge_cases_ties_tiny_positives_and_non_proba(self) -> None:
+        # Tied probabilities handled deterministically
+        y_bin = np.array([0, 0, 1, 1, 0, 1])
+        tied_probs = np.full(6, 0.5)
+        cal = compute_calibration_metrics(y_bin, tied_probs, positive_class=1, n_bins=5)
+        self.assertAlmostEqual(cal["ece"], 0.0, places=6)
+
+        # Tiny sample / insufficient positives -> SKIPPED with sufficient_evidence=False
+        df_small = _make_classification_frame(60, seed=7)
+        rep_small = evaluate(
+            df_small,
+            target_col="target",
+            strategy="stratified",
+            model="logistic_regression",
+            policy=EvaluationPolicy(min_calibration_positives=100, min_slice_rows=10),
+        )
+        cal_chk = next(c for c in rep_small.results if c.check_id == "calibration")
+        self.assertEqual(cal_chk.status, CheckStatus.SKIPPED)
+        self.assertFalse(cal_chk.sufficient_evidence)
+
+        # Classifier without predict_proba -> NOT_APPLICABLE
+        df_med = _make_classification_frame(200, seed=11)
+        rep_svc = evaluate(
+            df_med,
+            target_col="target",
+            strategy="stratified",
+            model=LinearSVC(random_state=42),
+            policy=EvaluationPolicy(min_calibration_positives=10, min_slice_rows=20),
+        )
+        cal_svc = next(c for c in rep_svc.results if c.check_id == "calibration")
+        self.assertEqual(cal_svc.status, CheckStatus.NOT_APPLICABLE)
+
+    def test_severe_imbalance_respects_explicit_metric_and_isotonic_calibration(self) -> None:
+        df = _make_classification_frame(300, seed=99)
+        # Force 95/5 severe imbalance while keeping signal
+        rng = np.random.default_rng(99)
+        score = df["f0"] + 0.8 * df["f1"] + rng.normal(0, 0.3, len(df))
+        df["target"] = (score > np.quantile(score, 0.92)).astype(int)
+
+        pol = EvaluationPolicy(
+            metric="roc_auc",
+            calibration_method="isotonic",
+            min_calibration_positives=10,
+            min_slice_rows=25,
+        )
+        rep = evaluate(df, target_col="target", model="random_forest", policy=pol, seed=99)
+        self.assertEqual(rep.primary_metric, "roc_auc")
+        self.assertEqual(rep.metric_source, "policy")
+        self.assertIn("train_positives", rep.metrics)
+        self.assertIn("holdout_positives", rep.metrics)
+        self.assertIn("holdout_prevalence", rep.metrics)
+        self.assertEqual(rep.calibration["method"], "isotonic")
+
+    def test_holdout_rows_never_reach_calibration_or_threshold_selection(self) -> None:
+        df = _make_classification_frame(240, seed=13)
+        df["row_marker"] = np.arange(len(df), dtype=float)
+        df["target"] = (df["f0"] + 0.5 * df["f1"] > 0).astype(int)
+
+        seen_oof_markers: list[np.ndarray] = []
+        seen_threshold_len: list[int] = []
+
+        orig_collect = collect_oof_predictions
+        orig_select = select_oof_threshold
+
+        def spy_collect(*args, **kwargs):  # type: ignore[no-untyped-def]
+            X_arg = args[1]
+            seen_oof_markers.append(X_arg["row_marker"].to_numpy().copy())
+            return orig_collect(*args, **kwargs)
+
+        def spy_select(*args, **kwargs):  # type: ignore[no-untyped-def]
+            y_oof = args[0]
+            seen_threshold_len.append(len(y_oof))
+            return orig_select(*args, **kwargs)
+
+        with (
+            mock.patch("caliper.evaluation.classification.collect_oof_predictions", side_effect=spy_collect),
+            mock.patch("caliper.evaluation.classification.select_oof_threshold", side_effect=spy_select),
+        ):
+            rep = evaluate(
+                df,
+                target_col="target",
+                strategy="stratified",
+                test_size=0.25,
+                seed=13,
+                model="logistic_regression",
+                policy=EvaluationPolicy(min_calibration_positives=20, min_slice_rows=20),
+            )
+
+        self.assertEqual(len(seen_oof_markers), 1)
+        expected_train_rows = int(round(len(df) * 0.75))
+        self.assertEqual(len(seen_oof_markers[0]), expected_train_rows)
+        self.assertEqual(seen_threshold_len[0], expected_train_rows)
+        self.assertEqual(rep.splits["train_rows"], expected_train_rows)
+        self.assertEqual(rep.splits["holdout_rows"], len(df) - expected_train_rows)
+
+    def test_leakage_in_preprocessing_negative_control(self) -> None:
+        """Pure-noise features + global SelectKBest shows inflated CV score while Caliper stays honest."""
+        rng = np.random.default_rng(123)
+        n_rows, n_feats = 100, 600
+        X_noise = rng.normal(size=(n_rows, n_feats))
+        y_noise = rng.integers(0, 2, size=n_rows)
+
+        # Deliberately leaky preprocessing outside CV folds
+        X_leaked = SelectKBest(f_classif, k=15).fit_transform(X_noise, y_noise)
+        leaked_cv_acc = float(
+            cross_val_score(
+                LogisticRegression(max_iter=500, random_state=42),
+                X_leaked,
+                y_noise,
+                cv=StratifiedKFold(n_splits=5, shuffle=True, random_state=42),
+                scoring="accuracy",
+            ).mean()
+        )
+
+        df_noise = pd.DataFrame(X_noise, columns=[f"n{i}" for i in range(n_feats)])
+        df_noise["target"] = y_noise
+        honest_report = evaluate(
+            df_noise,
+            target_col="target",
+            strategy="stratified",
+            model=Pipeline([("sel", SelectKBest(f_classif, k=15)), ("clf", LogisticRegression(max_iter=500, random_state=42))]),
+            policy=EvaluationPolicy(min_calibration_positives=15, min_slice_rows=15),
+            seed=42,
+        )
+        honest_acc = float(honest_report.metrics["accuracy"])
+        self.assertGreater(leaked_cv_acc, 0.72)
+        self.assertLess(honest_acc, 0.65)
+        self.assertGreater(leaked_cv_acc - honest_acc, 0.15)
+
+    def test_worst_slice_evaluation_catches_failing_cohort_and_ignores_noisy_ci_overlap(self) -> None:
+        df = _make_classification_frame(400, seed=21, add_bad_slice=True)
+        pol = EvaluationPolicy(
+            max_worst_slice_gap=0.10,
+            min_slice_rows=40,
+            min_slice_fraction=0.05,
+            max_slices=10,
+            min_calibration_positives=20,
+            slice_cols=("cohort",),
+        )
+        rep = evaluate(df, target_col="target", model="random_forest", policy=pol, seed=21)
+        slice_chk = next(c for c in rep.results if c.check_id == "worst_slice")
+        self.assertEqual(slice_chk.status, CheckStatus.FAIL)
+        self.assertLessEqual(rep.slices["slices_evaluated"], 10)
+        worst = rep.slices["worst_slice"]
+        self.assertGreater(worst["ci_low"], 0.0)
+        self.assertGreater(worst["gap"], 0.10)
+
+        # Direct unit check: CI includes 0 -> PASS even if point gap exceeds max_worst_slice_gap
+        X_toy = pd.DataFrame({"grp": ["A"] * 60 + ["B"] * 60})
+        y_true = np.ones(120, dtype=int)
+        y_pred = np.ones(120, dtype=int)
+        # Balanced small errors so CI across overall vs slice overlaps zero when variance is present
+        y_pred[0:10] = 0
+        y_pred[60:72] = 0
+        # Gap in B accuracy = (1 - 11/120) vs (1 - 12/60) is small; force tight borderline policy
+        chk, summary = evaluate_slices(
+            X_toy,
+            y_true,
+            y_pred,
+            problem_type="Classification",
+            policy=EvaluationPolicy(max_worst_slice_gap=0.01, min_slice_rows=20, slice_bootstrap_samples=80),
+            seed=7,
+        )
+        # If ci_low <= 0.0, it must NOT fail
+        if not summary["worst_slice"]["ci_excludes_zero"]:
+            self.assertEqual(chk.status, CheckStatus.PASS)
+        self.assertEqual(chk.evidence["bootstrap_samples"], 80)
+
+        # Ensure evaluate_slices respects accuracy_score import usage / clean invariants
+        self.assertAlmostEqual(summary["overall_score"], accuracy_score(y_true, y_pred), places=6)
+
+    def test_regression_evaluation_and_residual_slices(self) -> None:
+        rng = np.random.default_rng(55)
+        n = 320
+        x1 = rng.normal(size=n)
+        x2 = rng.normal(size=n)
+        region = rng.choice(["east", "west"], size=n)
+        noise = np.where(region == "west", rng.normal(0, 3.0, n), rng.normal(0, 0.2, n))
+        y = 3.0 * x1 - 1.5 * x2 + noise
+        df = pd.DataFrame({"x1": x1, "x2": x2, "region": region, "target": y})
+
+        pol = EvaluationPolicy(
+            metric="rmse",
+            max_worst_slice_gap=0.20,
+            min_slice_rows=20,
+            min_slice_fraction=0.05,
+            slice_cols=("region",),
+        )
+        rep = evaluate(df, target_col="target", model="ridge", problem_type="regression", policy=pol, seed=55)
+        self.assertEqual(rep.problem_type, "Regression")
+        self.assertIn("rmse", rep.metrics)
+        self.assertIn("mae", rep.metrics)
+        self.assertIn("r2", rep.metrics)
+        cal_chk = next(c for c in rep.results if c.check_id == "calibration")
+        self.assertEqual(cal_chk.status, CheckStatus.NOT_APPLICABLE)
+        slice_chk = next(c for c in rep.results if c.check_id == "worst_slice")
+        self.assertEqual(slice_chk.status, CheckStatus.FAIL)
+        self.assertIn("west", slice_chk.message)
+
+    def test_compare_splits_on_parkinsons_and_time_series(self) -> None:
+        rep = compare_splits(
+            PARKINSONS_CSV,
+            target_col="status",
+            group_col="subject_id",
+            id_col="name",
+            model="random_forest",
+            n_repeats=10,
+            seed=42,
+        )
+        self.assertEqual(rep.safe_strategy, "group")
+        self.assertEqual(rep.metric, "roc_auc")
+        self.assertIsNotNone(rep.optimism_gap_mean)
+        self.assertGreater(float(rep.optimism_gap_mean), 0.05)
+        self.assertIsNotNone(rep.ci_low)
+        self.assertGreater(float(rep.ci_low), 0.0)
+        self.assertIn("overstates", rep.summary.lower())
+
+        # Time-series regime-shift dataset: random split leaks adjacent regimes across time
+        rng = np.random.default_rng(88)
+        n = 240
+        t = pd.date_range("2025-01-01", periods=n, freq="h")
+        x = np.linspace(0, 10, n) + rng.normal(0, 0.25, n)
+        # Relationship flips sign in final future block
+        y = np.where(np.arange(n) < 170, 2.0 * x + rng.normal(0, 0.3, n), -2.0 * x + 20.0 + rng.normal(0, 0.3, n))
+        df_ts = pd.DataFrame({"ts": t, "x": x, "target": y})
+        ts_rep = compare_splits(
+            df_ts,
+            target_col="target",
+            time_col="ts",
+            model="ridge",
+            problem_type="regression",
+            metric="r2",
+            n_repeats=6,
+            seed=42,
+        )
+        self.assertEqual(ts_rep.safe_strategy, "time")
+        self.assertIsNotNone(ts_rep.optimism_gap_mean)
+        self.assertGreater(float(ts_rep.optimism_gap_mean), 0.0)
+
+    def test_cli_evaluate_and_compare_splits_determinism_and_error_codes(self) -> None:
+        env = build_subprocess_env()
+        with tempfile.TemporaryDirectory() as tmp:
+            out_eval_1 = Path(tmp) / "eval1.json"
+            out_eval_2 = Path(tmp) / "eval2.json"
+            df = _make_classification_frame(240, seed=42)
+            data_csv = Path(tmp) / "data.csv"
+            df.to_csv(data_csv, index=False)
+
+            pol_toml = Path(tmp) / "policy.toml"
+            pol_toml.write_text(
+                "[evaluation]\n"
+                "min_calibration_positives = 20\n"
+                "min_slice_rows = 20\n"
+                "max_ece = 0.25\n"
+                "max_worst_slice_gap = 0.40\n",
+                encoding="utf-8",
+            )
+
+            args_eval = [
+                sys.executable,
+                "-m",
+                "caliper",
+                "evaluate",
+                "--data",
+                str(data_csv),
+                "--target",
+                "target",
+                "--model",
+                "logistic_regression",
+                "--policy",
+                str(pol_toml),
+                "--seed",
+                "42",
+                "--no-timestamp",
+                "--json",
+            ]
+            p1 = subprocess.run([*args_eval, "-o", str(out_eval_1)], env=env, capture_output=True, text=True, check=False)
+            p2 = subprocess.run([*args_eval, "-o", str(out_eval_2)], env=env, capture_output=True, text=True, check=False)
+            self.assertEqual(p1.returncode, 0, msg=p1.stderr + p1.stdout)
+            self.assertEqual(p2.returncode, 0)
+            self.assertEqual(out_eval_1.read_text(encoding="utf-8"), out_eval_2.read_text(encoding="utf-8"))
+            payload_eval = json.loads(p1.stdout)
+            self.assertEqual(payload_eval["command"], "evaluate")
+            self.assertEqual(payload_eval["schema_version"], "1.0")
+            self.assertNotIn("generated_at", payload_eval)
+
+            p_cmp = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "caliper",
+                    "compare-splits",
+                    "--data",
+                    str(PARKINSONS_CSV),
+                    "--target",
+                    "status",
+                    "--group-col",
+                    "subject_id",
+                    "--id-col",
+                    "name",
+                    "--repeats",
+                    "8",
+                    "--seed",
+                    "42",
+                    "--no-timestamp",
+                    "--json",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_cmp.returncode, 0, msg=p_cmp.stderr + p_cmp.stdout)
+            payload_cmp = json.loads(p_cmp.stdout)
+            self.assertEqual(payload_cmp["command"], "compare-splits")
+            self.assertTrue(payload_cmp["optimism_gap"]["excludes_zero"])
+
+            p_bad = subprocess.run(
+                [sys.executable, "-m", "caliper", "evaluate", "--data", str(data_csv), "--target", "missing_col"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_bad.returncode, 2)
+
+            # Schema envelope validation if jsonschema is installed
+            try:
+                import jsonschema  # type: ignore[import-untyped]
+
+                eval_schema = json.loads(
+                    (PROJECT_ROOT / "src" / "caliper" / "schemas" / "evaluate-1.0.json").read_text(encoding="utf-8")
+                )
+                cmp_schema = json.loads(
+                    (PROJECT_ROOT / "src" / "caliper" / "schemas" / "compare-splits-1.0.json").read_text(
+                        encoding="utf-8"
+                    )
+                )
+                jsonschema.validate(instance=payload_eval, schema=eval_schema)
+                jsonschema.validate(instance=payload_cmp, schema=cmp_schema)
+            except ImportError:
+                pass
+
+    def test_headless_evaluation_imports_without_streamlit_or_utils(self) -> None:
+        env = build_subprocess_env()
+        code = "\n".join(
+            [
+                "import sys",
+                "for mod in ('streamlit', 'plotly', 'utils', 'pages'):",
+                "    sys.modules[mod] = None",
+                "import caliper",
+                "from caliper.evaluation import evaluate, compare_splits",
+                "from caliper.splitting.crossfit import collect_oof_predictions",
+            ]
+        )
+        proc = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)

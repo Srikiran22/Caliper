@@ -2,15 +2,35 @@
 # tested without Streamlit. All thresholds live here.
 
 import json
-from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
 import pandas as pd
-import scipy.stats as stats
 
+from caliper.drift import (
+    benjamini_hochberg_correction,
+    compute_ks_two_sample,
+    compute_tvd_and_novelty,
+    finite_numeric_array,
+    schema_diff,
+)
+from caliper.drift.numeric import is_numeric_series as _is_numeric_series
+from caliper.drift.numeric import numeric_mean as _numeric_mean
+from caliper.drift.numeric import numeric_std as _numeric_std
 from utils.logsys import get_logger, timed_operation
 from utils.sampling import sample_for_analysis
+
+__all__ = [
+    "COMPARE_MAX_ANALYSIS_ROWS",
+    "MEAN_DRIFT_PCT",
+    "MISSINGNESS_DRIFT_PCT",
+    "_is_numeric_series",
+    "_numeric_mean",
+    "_numeric_std",
+    "benjamini_hochberg_correction",
+    "column_drift_rows",
+    "schema_diff",
+]
 
 logger = get_logger("Compare")
 
@@ -19,40 +39,8 @@ MEAN_DRIFT_PCT = 10.0
 COMPARE_MAX_ANALYSIS_ROWS = 50_000
 
 
-def schema_diff(df_a: pd.DataFrame, df_b: pd.DataFrame) -> tuple[list[str], list[str], list[str]]:
-    """Column-set differences between two DataFrames.
-
-    Returns (common, only_a, only_b) as sorted lists of column names.
-    """
-    cols_a = {str(c) for c in df_a.columns}
-    cols_b = {str(c) for c in df_b.columns}
-    return (
-        sorted(cols_a & cols_b, key=str),
-        sorted(cols_a - cols_b, key=str),
-        sorted(cols_b - cols_a, key=str),
-    )
-
-
 def _missing_pct(series):
     return series.isnull().mean() * 100
-
-
-def _is_numeric_series(series):
-    return pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series)
-
-
-def _numeric_mean(series):
-    if not _is_numeric_series(series):
-        return None
-    numeric = pd.to_numeric(series, errors="coerce").dropna()
-    return float(numeric.mean()) if not numeric.empty else None
-
-
-def _numeric_std(series):
-    if not _is_numeric_series(series):
-        return None
-    numeric = pd.to_numeric(series, errors="coerce").dropna()
-    return float(numeric.std()) if len(numeric) > 1 else None
 
 
 def _safe_nunique(series):
@@ -79,24 +67,6 @@ def _safe_nunique(series):
                     return str(val)
             return str(val)
         return int(series.dropna().map(_to_hashable).nunique())
-
-
-def benjamini_hochberg_correction(p_values: Sequence[float]) -> list[float]:
-    """Compute Benjamini-Hochberg FDR-adjusted p-values (q-values).
-
-    Guarantees monotonic q-values bounded in [0.0, 1.0].
-    """
-    n = len(p_values)
-    if n == 0:
-        return []
-    indexed = sorted(enumerate(p_values), key=lambda x: x[1])
-    q_values = [0.0] * n
-    min_q = 1.0
-    for rank, (orig_idx, p) in reversed(list(enumerate(indexed, 1))):
-        q = min(1.0, (n / rank) * p)
-        min_q = min(min_q, q)
-        q_values[orig_idx] = float(min_q)
-    return q_values
 
 
 def column_drift_rows(
@@ -173,17 +143,15 @@ def column_drift_rows(
             ks_stat_raw = None
             ks_pval_raw = None
             if _is_numeric_series(sa) and _is_numeric_series(sb) and mean_a is not None and mean_b is not None:
-                num_a = pd.to_numeric(sa, errors="coerce").dropna()
-                num_b = pd.to_numeric(sb, errors="coerce").dropna()
-                num_a = num_a[np.isfinite(num_a)]
-                num_b = num_b[np.isfinite(num_b)]
+                num_a = finite_numeric_array(sa)
+                num_b = finite_numeric_array(sb)
                 if len(num_a) >= 10 and len(num_b) >= 10:
                     try:
-                        ks_res = stats.ks_2samp(num_a, num_b)
-                        ks_stat_raw = float(ks_res.statistic)
-                        ks_pval_raw = float(ks_res.pvalue)
-                        ks_stat = round(ks_stat_raw, 4)
-                        ks_pval = round(ks_pval_raw, 4)
+                        ks_pair = compute_ks_two_sample(num_a, num_b)
+                        if ks_pair is not None:
+                            ks_stat_raw, ks_pval_raw = ks_pair
+                            ks_stat = round(ks_stat_raw, 4)
+                            ks_pval = round(ks_pval_raw, 4)
                     except Exception as exc:
                         logger.debug("suppressed error in %s: %s", "column_drift_rows", exc)
             else:
@@ -192,15 +160,12 @@ def column_drift_rows(
                 cat_b = sb.dropna().astype(str)
                 if len(cat_a) >= 10 and len(cat_b) >= 10:
                     try:
-                        pa = cat_a.value_counts(normalize=True)
-                        pb = cat_b.value_counts(normalize=True)
-                        all_cats = pa.index.union(pb.index)
-                        tvd = float(
-                            0.5 * (pa.reindex(all_cats, fill_value=0) - pb.reindex(all_cats, fill_value=0)).abs().sum()
-                        )
-                        tvd_val = round(tvd, 4)
-                        if tvd >= 0.20:
-                            flags.append(f"categorical drift (TVD={tvd_val:.3f})")
+                        cat_res = compute_tvd_and_novelty(cat_a, cat_b)
+                        tvd = cat_res["tvd"]
+                        if tvd is not None:
+                            tvd_val = round(float(tvd), 4)
+                            if float(tvd) >= 0.20:
+                                flags.append(f"categorical drift (TVD={tvd_val:.3f})")
                     except Exception as exc:
                         logger.debug("suppressed error in %s: %s", "column_drift_rows", exc)
 
