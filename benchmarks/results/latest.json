@@ -7,11 +7,12 @@
     "os": "Windows 11",
     "architecture": "AMD64",
     "cpu_count_logical": 12,
-    "git_commit": "c2d653e",
+    "git_commit": "47a6edf",
     "git_dirty": true,
     "caliper_source_version": "3.0.0",
+    "caliper_installed_version": "3.0.0",
     "packages": {
-      "caliper": "2.2.0",
+      "caliper": "3.0.0",
       "numpy": "2.5.4",
       "pandas": "3.1.1",
       "scipy": "1.18.1",
@@ -26,13 +27,13 @@
       "rows": 600,
       "cols": 10,
       "source_url": "https://archive.ics.uci.edu/dataset/222/bank+marketing",
-      "licence": "CC BY 4.0 (schema inspired; generated deterministically offline seed=2026)",
-      "retrieval_note": "Deterministic 600-row temporal/account campaign panel generated offline.",
-      "feature_source": "synthetic_panel",
+      "licence": "CC BY 4.0 (schema inspired; frozen deterministic offline panel seed=2026)",
+      "retrieval_note": "Frozen offline 600-row LF CSV temporal/account campaign panel.",
+      "feature_source": "frozen_synthetic_panel",
       "metadata_source": "synthetic_account_and_timestamps",
-      "sha256": "c0b11fa74a017484a862c1333aaed816d71a249207f1137487e91587c4a71270",
-      "elapsed_seconds": 10.07,
-      "peak_traced_mb": 0.49,
+      "sha256": "3fd4a5d208ea6e49a6232022d5051b135ce806173253a1ba8d4c371a86650d98",
+      "elapsed_seconds": 15.7167,
+      "peak_traced_mb": 0.44,
       "faults": {
         "F1_exact_duplicate_overlap": {
           "triggered": 20,
@@ -164,12 +165,12 @@
       "cols": 34,
       "source_url": "https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic",
       "licence": "CC BY 4.0",
-      "retrieval_note": "Loaded deterministically via scikit-learn built-in dataset with cohort/time columns.",
-      "feature_source": "real_sklearn_uci_features",
+      "retrieval_note": "Frozen offline LF CSV fixture exported from scikit-learn UCI breast cancer features with deterministic cohort/time columns.",
+      "feature_source": "frozen_real_uci_breast_cancer_features",
       "metadata_source": "generated_clinic_group_and_timestamps",
-      "sha256": "356be0dfd4d1613dfa4f74678ebe0182327a5096a30c02e808ce564ff4b87082",
-      "elapsed_seconds": 35.2582,
-      "peak_traced_mb": 3.04,
+      "sha256": "5413f0169ef6a7745448203744de6e690a40bd6b48a336392aa44d06dd4415f7",
+      "elapsed_seconds": 57.4225,
+      "peak_traced_mb": 1.39,
       "faults": {
         "F1_exact_duplicate_overlap": {
           "triggered": 20,
@@ -301,12 +302,12 @@
       "cols": 14,
       "source_url": "https://www4.stat.ncsu.edu/~boos/var.select/diabetes.html",
       "licence": "BSD-3-Clause (scikit-learn distribution)",
-      "retrieval_note": "Loaded deterministically via scikit-learn built-in dataset with cohort/time columns.",
-      "feature_source": "real_sklearn_diabetes_features",
+      "retrieval_note": "Frozen offline LF CSV fixture exported from scikit-learn diabetes features with deterministic cohort/time columns.",
+      "feature_source": "frozen_real_diabetes_features",
       "metadata_source": "generated_cohort_and_timestamps",
-      "sha256": "2c063d5eb65d0793c1eda4c075af19ee9ee4feb40c0ff4652cec5ab13c7700d5",
-      "elapsed_seconds": 8.7023,
-      "peak_traced_mb": 0.97,
+      "sha256": "540e4b03027ca7a9341f6bb82c9c3c58e6de03dff17e9a0d57c6bf18d81559b8",
+      "elapsed_seconds": 13.0081,
+      "peak_traced_mb": 0.43,
       "faults": {
         "F1_exact_duplicate_overlap": {
           "triggered": 20,
@@ -438,12 +439,12 @@
       "cols": 26,
       "source_url": "https://archive.ics.uci.edu/dataset/174/parkinsons",
       "licence": "CC BY 4.0",
-      "retrieval_note": "Committed offline at examples/data/parkinsons.csv (195 rows, 32 subjects).",
+      "retrieval_note": "Committed offline LF CSV at examples/data/parkinsons.csv (195 rows, 32 subjects).",
       "feature_source": "real_uci_recordings",
       "metadata_source": "real_subject_id_with_generated_timestamps",
-      "sha256": "b60718a25f91efb86314386b9329d6a585b7e2a669d9a740e70bef85a4cd8d84",
-      "elapsed_seconds": 23.4148,
-      "peak_traced_mb": 1.08,
+      "sha256": "00d791aa615e21f0acdede48319eb314ce3dce549ae20a708127a05cb2bbdbae",
+      "elapsed_seconds": 34.9532,
+      "peak_traced_mb": 0.38,
       "faults": {
         "F1_exact_duplicate_overlap": {
           "triggered": 20,
@@ -1531,8 +1532,8 @@
   "audit_throughput_probe": {
     "train_rows": 10000,
     "test_rows": 2500,
-    "elapsed_seconds": 0.216,
-    "rows_per_second": 57883
+    "elapsed_seconds": 0.3178,
+    "rows_per_second": 39328
   },
-  "generated_at": "2026-12-05T09:23:02Z"
+  "generated_at": "2026-12-05T10:43:01Z"
 }
