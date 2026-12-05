@@ -1235,7 +1235,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         ds = downsample_timeseries(df, x_col="ts", y_col="val", max_points=100)
         self.assertLessEqual(len(ds), 100)
         # Chronological sort invariant: output timestamps must be strictly monotonic ascending
-        self.assertTrue((ds["ts"].iloc[:-1].values <= ds["ts"].iloc[1:].values).all())
+        self.assertTrue(ds["ts"].is_monotonic_increasing)
         # Envelope extrema preserved
         self.assertIn(999.0, ds["val"].values)
         self.assertIn(-888.0, ds["val"].values)

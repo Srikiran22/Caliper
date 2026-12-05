@@ -111,6 +111,21 @@ class CheckResultTests(unittest.TestCase):
         df_float = pd.DataFrame({"i": [1.0, 2.0], "f": [0.0, np.nan], "s": ["alpha", "beta"], "ts": df_pos_zero["ts"]})
         self.assertNotEqual(dataframe_fingerprint(df_pos_zero), dataframe_fingerprint(df_float))
 
+    def test_parse_min_time_gap_does_not_emit_pandas_deprecation_warnings(self):
+        import warnings
+
+        import pandas as pd
+
+        from caliper.policy import parse_min_time_gap
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            td_days = parse_min_time_gap("7d")
+            td_hours = parse_min_time_gap("12h")
+        self.assertEqual(td_days, pd.Timedelta(days=7))
+        self.assertEqual(td_hours, pd.Timedelta(hours=12))
+        self.assertEqual(caught, [], f"Unexpected warnings: {[str(w.message) for w in caught]}")
+
 
 if __name__ == "__main__":
     unittest.main()

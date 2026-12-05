@@ -796,10 +796,23 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def launch_ui(argv: Sequence[str] | None = None) -> int:
-    """Launch the optional Streamlit workbench from a source checkout when `[ui]` is installed."""
+    """Launch the optional source-checkout Streamlit workbench when `[ui]` is installed."""
     import importlib.util
     import os
     import subprocess
+
+    extra_args = list(argv) if argv is not None else sys.argv[1:]
+    if any(arg in {"-h", "--help"} for arg in extra_args):
+        print(
+            "usage: caliper-ui [STREAMLIT_ARGS...]\n\n"
+            "Launch the optional Streamlit workbench (`app.py`, `pages/`, `utils/`).\n\n"
+            "Distribution contract:\n"
+            "  - Installing `caliper` (even `pip install \"caliper[ui]\"`) ships only the headless\n"
+            "    `src/caliper/` SDK and CLI; `[ui]` installs runtime UI packages only.\n"
+            "  - Run `caliper-ui` from a Caliper source checkout or set `CALIPER_APP_PATH=/path/to/app.py`.\n\n"
+            "Exit codes: 0 (normal exit), 2 (missing `caliper[ui]` extra or missing `app.py`)."
+        )
+        return 0
 
     if importlib.util.find_spec("streamlit") is None:
         print(
@@ -814,12 +827,12 @@ def launch_ui(argv: Sequence[str] | None = None) -> int:
     app_path = next((p for p in candidates if p.is_file()), None)
     if app_path is None:
         print(
-            "caliper-ui could not locate app.py. Run from a Caliper checkout or set CALIPER_APP_PATH.",
+            "caliper-ui could not locate app.py (the wheel ships the headless SDK only). "
+            "Run from a Caliper checkout or set CALIPER_APP_PATH.",
             file=sys.stderr,
         )
         return 2
 
-    extra_args = list(argv) if argv is not None else sys.argv[1:]
     proc = subprocess.run([sys.executable, "-m", "streamlit", "run", str(app_path), *extra_args])
     return int(proc.returncode)
 

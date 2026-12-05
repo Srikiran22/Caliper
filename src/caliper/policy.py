@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -98,7 +99,9 @@ def parse_min_time_gap(value: Any) -> pd.Timedelta | float | None:
         import pandas as pd
 
         try:
-            td = pd.Timedelta(text)
+            # Normalize lowercase day tokens (e.g. "7d" -> "7D") for Pandas 4+ compatibility.
+            normalized = re.sub(r"(?<=\d)\s*d(?=\s|$)", "D", text)
+            td = pd.Timedelta(normalized)
         except ValueError as exc:
             raise ValueError(f"Invalid duration string for audit.min_time_gap: {value!r}") from exc
         if pd.isna(td) or td < pd.Timedelta(0):
