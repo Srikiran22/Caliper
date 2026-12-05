@@ -11,14 +11,14 @@ class TestAppVersion(unittest.TestCase):
 
     def test_version_resolved_from_installed_metadata(self):
         """When package metadata is installed, version is resolved from metadata directly."""
-        with mock.patch.object(app.metadata, "version", return_value="2.2.0") as mock_version:
-            self.assertEqual(app._get_version(), "2.2.0")
+        with mock.patch.object(app.metadata, "version", return_value="3.0.0") as mock_version:
+            self.assertEqual(app._get_version(), "3.0.0")
         mock_version.assert_called_once_with("caliper")
 
     def test_version_resolved_from_pyproject_when_metadata_missing(self):
         """When package metadata is missing in source checkout, version is resolved from pyproject.toml."""
         with mock.patch.object(app.metadata, "version", side_effect=app.metadata.PackageNotFoundError):
-            self.assertEqual(app._get_version(), "2.2.0")
+            self.assertEqual(app._get_version(), "3.0.0")
 
     def test_version_raises_runtime_error_when_both_missing(self):
         """When neither package metadata nor pyproject.toml is available, RuntimeError is raised."""

@@ -1,108 +1,64 @@
-# Caliper benchmarks
+# Benchmarks & Fault-Detection Evidence
 
-Measured runtime and statistical drift sensitivity of Caliper modules on synthetic benchmark inputs from `scripts/benchmark.py` (separate from UI sample datasets such as `saas_customers_q1.csv`).
-
-## Environment
-
-- OS: Windows 11 (10.0.26300)
-- Architecture: AMD64 (12 logical CPUs)
-- Processor: Intel64 Family 6 Model 154 Stepping 3, GenuineIntel
-- Python: 3.15.2
-- Key libraries: `pandas==3.1.1`, `numpy==2.5.4`, `scikit-learn==1.9.1`, `scipy==1.18.1`, `pyarrow==26.0.1`, `joblib==1.6.0`, `streamlit==1.67.0`
-
-## Reproduction
+Generated automatically by [`benchmarks/run.py`](../benchmarks/run.py) from measured outputs stored in [`benchmarks/results/latest.json`](../benchmarks/results/latest.json). Numbers on this page are never hand-edited.
 
 ```bash
-python scripts/benchmark.py --suite all --json-out benchmark_results.json
-# Verify generated demo pair with KS+FDR and TVD drift checks:
-python scripts/generate_demo_data.py --verify-drift
+python benchmarks/run.py --tier full --update-docs
 ```
 
-## 1. Ingestion and memory limits (ADR-005)
+## 1. Execution Environment
 
-Measured with `utils.paths.read_tabular` on 8-column mixed numeric and categorical CSV inputs (`chunk_size = 25_000` in `utils/parsing/bounds.py`). Timing runs report the median of 3 passes without `tracemalloc`; peak traced memory reports the maximum across 3 separate `tracemalloc` passes.
+- **Tier:** `full` (`20` seeds per dataset)
+- **Runtime:** Python `3.15.2` on `Windows 11` (`AMD64`, `12` logical CPUs)
+- **Core Libraries:** `numpy 2.5.4`, `pandas 3.1.1`, `scikit-learn 1.9.1`, `scipy 1.18.1`
 
-| Rows | Columns | CSV size (MB) | Median parse time (s) | Throughput (rows/s) | Peak `tracemalloc` (MB) | DataFrame deep RAM (MB) |
-|---:|---:|---:|---:|---:|---:|---:|
-| 10,000 | 8 | 0.40 | 0.0103 | 967,539 | 0.95 | 0.68 |
-| 100,000 | 8 | 4.09 | 0.0567 | 1,765,082 | 9.36 | 6.83 |
-| 500,000 | 8 | 20.89 | 0.2411 | 2,073,563 | 46.20 | 34.13 |
+## 2. Checksummed Datasets
 
-Fail-fast validation checks rejected an oversized upload (>200 MB) in `0.024 ms` (`True`) and a wide schema (>200 cols) in `7.492 ms` (`True`).
+| Dataset | Problem | Rows x Cols | Checksum (`sha256` prefix) | Runtime (s) | Peak Traced RAM (MB) |
+|---|---|---:|---|---:|---:|
+| Bank Marketing Temporal Cohort Simulation ([spec](../benchmarks/datasets/bank_marketing_temporal.toml)) | Classification | 600 x 10 | `c0b11fa74a01...` | 9.2242 | 0.49 |
+| UCI Wisconsin Diagnostic Breast Cancer ([spec](../benchmarks/datasets/breast_cancer.toml)) | Classification | 569 x 34 | `356be0dfd4d1...` | 45.8717 | 3.04 |
+| Diabetes Disease Progression Regression ([spec](../benchmarks/datasets/diabetes.toml)) | Regression | 442 x 14 | `2c063d5eb65d...` | 10.9838 | 0.97 |
+| UCI Oxford Parkinsons Voice Recordings ([spec](../benchmarks/datasets/parkinsons.toml)) | Classification | 195 x 26 | `b60718a25f91...` | 30.3188 | 1.07 |
 
-## 2. Training and OOF threshold sweep latency
+## 3. Fault Detection Recall & Negative Controls (95% Wilson CIs)
 
-Measured with `utils.ml.train_and_evaluate_model` (80/20 split, fold-isolated `ColumnTransformer`, `Dummy` baseline, 5-fold CV, and 5-fold `cross_val_predict` OOF sweep across 19 thresholds `0.05` to `0.95` using `evaluate_threshold_metrics` to pick the cutoff maximizing positive-class F1).
+| Fault ID | Expected Before Run | Target Check | Triggered / Trials | Rate | 95% Wilson CI |
+|---|---|---|---:|---:|---:|
+| `F1_exact_duplicate_overlap` | `should_detect` | `exact_duplicate_overlap` | 80 / 80 | 1.0000 | `[0.9542, 1.0000]` |
+| `F2_type_normalized_duplicate` | `should_detect` | `exact_duplicate_overlap` | 80 / 80 | 1.0000 | `[0.9542, 1.0000]` |
+| `F3_group_leakage` | `should_detect` | `group_leakage` | 80 / 80 | 1.0000 | `[0.9542, 1.0000]` |
+| `F4_temporal_lookahead` | `should_detect` | `temporal_leakage` | 80 / 80 | 1.0000 | `[0.9542, 1.0000]` |
+| `F5_label_window_overlap` | `should_detect` | `temporal_leakage` | 80 / 80 | 1.0000 | `[0.9542, 1.0000]` |
+| `F6_target_proxy_feature` | `should_detect` | `target_proxy` | 80 / 80 | 1.0000 | `[0.9542, 1.0000]` |
+| `F7_near_duplicate_noise` | `out_of_scope` | `exact_duplicate_overlap` | 0 / 80 | 0.0000 | `[0.0000, 0.0458]` |
+| `F8_renamed_group_ids` | `out_of_scope` | `group_leakage` | 0 / 80 | 0.0000 | `[0.0000, 0.0458]` |
+| `F9_group_case_whitespace` | `out_of_scope` | `group_leakage` | 0 / 80 | 0.0000 | `[0.0000, 0.0458]` |
+| `F10_covariate_drift_shift` | `should_detect` | `feature_drift` | 80 / 80 | 1.0000 | `[0.9542, 1.0000]` |
+| `N1_negative_control_clean_split` | `negative_control` | `audit_gate` | 0 / 80 | 0.0000 | `[0.0000, 0.0458]` |
 
-### Classification
+### Per-Dataset Negative-Control False-Alarm Summary
 
-| Model | Rows | Train + 5-fold CV + OOF (s) | Threshold sweep (ms) | CV Macro-F1 | Holdout Macro-F1 | Optimal OOF cutoff |
-|---|---:|---:|---:|---:|---:|---:|
-| Logistic Regression | 5,000 | 0.4219 | 282.16 | 0.5912 | 0.6181 | 0.60 |
-| Decision Tree | 5,000 | 0.4883 | 276.02 | 0.5585 | 0.5529 | 0.05 |
-| Random Forest | 5,000 | 3.8851 | 278.31 | 0.6154 | 0.6216 | 0.45 |
-| Gradient Boosting | 5,000 | 5.2858 | 270.12 | 0.5570 | 0.5418 | 0.20 |
+- **Clean audit hard-failure FPR (aggregate):** `0.0000` (`0 / 80`, 95% Wilson CI `[0.0000, 0.0458]`)
+- **Unshifted drift warning FPR (aggregate):** `0.3625` (95% Wilson CI `[0.2657, 0.4719]`)
 
-### Regression
+## 4. Real-Dataset Optimism Gap (`caliper compare-splits`)
 
-| Model | Rows | Train + 5-fold CV (s) | CV R² | Holdout R² | Holdout RMSE |
-|---|---:|---:|---:|---:|---:|
-| Linear Regression | 5,000 | 0.1405 | 0.9272 | 0.9282 | 28,555.71 |
-| Ridge Regression | 5,000 | 0.1173 | 0.9272 | 0.9282 | 28,555.70 |
-| Random Forest | 5,000 | 3.2317 | 0.9048 | 0.9120 | 31,616.14 |
-| Gradient Boosting | 5,000 | 1.4565 | 0.9205 | 0.9234 | 29,502.72 |
+Measured on [`examples/data/parkinsons.csv`](../examples/data/parkinsons.csv) (`195` recordings across `32` subjects; `9/10` paired two-class repeats):
 
-## 3. Drift sensitivity (KS, BH-FDR, and TVD)
+| Metric | Naive Random Mean | Subject-Grouped Mean | Optimism Gap (`naive - safe`) | 95% Student-t CI |
+|---|---:|---:|---:|---:|
+| `roc_auc` | `0.9533` | `0.7833` | `+0.1700` | `[0.0681, 0.2719]` |
 
-Measured with `utils.compare_logic.column_drift_rows` over `30` Monte Carlo trials (`2,000` rows per split, 5 numeric + 3 categorical columns; median audit time `16.15 ms`). Per-column FPR measures false positives across individual columns (`q < 0.05` under BH-FDR), whereas trial-level false alarm rate counts trials where at least one of the 8 columns triggers a flag.
+## 5. Audit Micro-Throughput Probe
 
-### Unshifted baseline false-positive rate
+- Audited `10,000` train + `2,500` test rows across duplicate, group, and temporal checks in `0.2972 s` (`42,058 rows/s`). Run `python scripts/benchmark.py --suite audit` for 500k-row stress measurements.
 
-| Metric | Measured rate |
-|---|---:|
-| Numeric KS + BH-FDR (q < 0.05) per-column FPR | 0.0333 |
-| Categorical TVD (>= 0.20) per-column FPR | 0.0000 |
-| Trial-level false alarm rate (any of 8 columns flagged) | 0.1667 |
+## 6. What Caliper Misses & Known Limitations
 
-### Numeric mean shift power (2 shifted + 3 unshifted numeric columns)
+Caliper explicitly documents fault classes outside its detection guarantees (verified with `0.0000` recall above):
 
-| Shift magnitude (sigma) | Mean KS stat | Detection power (TPR) | Unshifted bystander FPR |
-|---:|---:|---:|---:|
-| 0.05 | 0.0348 | 0.0833 | 0.0111 |
-| 0.10 | 0.0566 | 0.7167 | 0.0333 |
-| 0.20 | 0.0906 | 1.0000 | 0.0000 |
-| 0.35 | 0.1459 | 1.0000 | 0.0111 |
-| 0.50 | 0.2084 | 1.0000 | 0.0667 |
-
-### Numeric variance shift power (zero mean shift)
-
-| Std multiplier | Mean KS stat | Detection power (TPR) |
-|---:|---:|---:|
-| 1.50x | 0.1108 | 1.0000 |
-| 2.00x | 0.1719 | 1.0000 |
-
-### Categorical shift power (`TVD >= 0.20`)
-
-| True TVD | Mean observed TVD | Detection power (TPR) |
-|---:|---:|---:|
-| 0.05 | 0.0540 | 0.0000 |
-| 0.15 | 0.1536 | 0.0000 |
-| 0.25 | 0.2529 | 1.0000 |
-| 0.35 | 0.3574 | 1.0000 |
-
-## 4. Real-dataset fault-injection detection rates (`scripts/evaluate_fault_injection.py`)
-
-Measured across `20` randomized trials on the public UCI Oxford Parkinsons dataset ([`examples/data/parkinsons.csv`](../examples/data/parkinsons.csv), `195` recordings across `32` repeated subjects) using `caliper.run_audit()`:
-
-```bash
-python scripts/evaluate_fault_injection.py --trials 20
-```
-
-| Evaluation scenario | Trials | Outcome metric | Measured rate |
-|---|---:|---|---:|
-| Clean grouped and ordered splits | 20 | False alarm rate (FPR) | 0.0000 (`0 / 20`) |
-| Exact duplicate overlap injected into test | 20 | Detection recall (TPR) | 1.0000 (`20 / 20`) |
-| Group leakage via row-level random split | 20 | Detection recall (TPR) | 1.0000 (`20 / 20`) |
-| Future rows injected into training split | 20 | Detection recall (TPR) | 1.0000 (`20 / 20`) |
-
-
+1. **Near-duplicate rows with small numeric noise (`F7_near_duplicate_noise`):** Duplicate checks hash canonicalized exact row values (`BLAKE2b`). Perturbations of $10^{-3}\sigma$ do not collide without locality-sensitive hashing (intentionally excluded from scope).
+2. **Opaque bijectively renamed group keys (`F8_renamed_group_ids`):** When entity IDs are remapped across splits without sharing a lookup key (`subj_1` -> `opaque_1`), string/numeric set intersection cannot infer entity identity.
+3. **Unnormalized group whitespace/case variants (`F9_group_case_whitespace`):** Group keys preserve casing and whitespace unless explicitly normalized upstream (`normalize_strings` applies to feature values, not entity keys).
+4. **Unlabeled drift uncertainty:** Covariate drift findings without ground-truth current labels warn about distribution shift and cannot quantify production accuracy drop.

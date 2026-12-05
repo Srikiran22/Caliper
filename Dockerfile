@@ -19,7 +19,7 @@ FROM python:3.11-slim AS runner
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH="/app:/app/deps/lib/python3.11/site-packages" \
+    PYTHONPATH="/app:/app/src:/app/deps/lib/python3.11/site-packages" \
     PATH="/app/deps/bin:$PATH"
 
 WORKDIR /app

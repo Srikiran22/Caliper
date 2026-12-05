@@ -253,6 +253,8 @@ pg = st.navigation(
             st.Page("pages/predict.py", title="Batch Prediction", icon=":material/batch_prediction:"),
         ],
         "Audit & Reports": [
+            st.Page("pages/audit.py", title="Split Audit & Optimism Gap", icon=":material/fact_check:"),
+            st.Page("pages/release.py", title="Release Bundle Gate", icon=":material/verified_user:"),
             st.Page("pages/report.py", title="PDF Report", icon=":material/description:"),
         ],
     },

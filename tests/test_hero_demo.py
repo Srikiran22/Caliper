@@ -7,6 +7,8 @@ import sys
 import unittest
 from pathlib import Path
 
+from tests._subprocess_env import build_subprocess_env
+
 HERO_SCRIPT = Path("examples/hero_demo.py")
 DATASET_PATH = Path("examples/data/parkinsons.csv")
 
@@ -28,6 +30,7 @@ class HeroDemoTests(unittest.TestCase):
             [sys.executable, str(HERO_SCRIPT)],
             capture_output=True,
             text=True,
+            env=build_subprocess_env(),
         )
         self.assertEqual(proc.returncode, 0, f"hero_demo failed:\n{proc.stderr}\n{proc.stdout}")
         out = proc.stdout

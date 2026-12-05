@@ -109,6 +109,50 @@ The chosen `decision_threshold` and `positive_class` persist in the signed bundl
 
 Because `joblib` wraps `pickle`, untrusted `.joblib` files risk arbitrary code execution. `save_trained_model()` and `load_trained_model()` enforce:
 1. Path containment in `MODELS_DIR` (`Models/`) and a `100 MB` file cap (`MAX_MODEL_FILE_SIZE`).
-2. Atomic `0o600` creation of a 32-byte key (`Models/.model_signing_key`) via `os.open(..., os.O_CREAT | O_EXCL)`.
+2. Atomic `0o600` creation of a 32-byte key (`Models/.model_signing_key`) via private temp-file write + `fsync` + `os.link` (with `O_CREAT | O_EXCL` fallback).
 3. Sidecar `.joblib.sig` JSON storing the `HMAC-SHA256` hex digest over artifact bytes and filename.
 4. In-memory read and constant-time `hmac.compare_digest` verification before `joblib.load(io.BytesIO(content))`.
+
+## 8. Audit v2 checks and evidence sufficiency (`src/caliper/audit/`)
+
+Every check returns a `CheckResult` carrying `status` (`PASS`, `WARN`, `FAIL`, `SKIPPED`, `NOT_APPLICABLE`, `ERROR`), `sufficient_evidence`, and an `evidence` dictionary.
+
+### 8.1 Canonical duplicate fingerprints (`fingerprint_version = "1"`)
+
+`check_exact_duplicate_overlap()` and `check_conflicting_labels()` hash feature vectors in 25,000-row chunks using 16-byte `BLAKE2b` over sorted columns (excluding `target_col` and `id_col`):
+- Null forms (`None`, `NaN`, `pd.NA`, `NaT`) map to a shared null tag.
+- Booleans (`bool`/`np.bool_`) are tagged separately from numbers so `True != 1`.
+- Integral numeric values (`1` and `1.0`, `-0.0` and `0.0`) normalize to identical canonical integer bytes.
+- Strings are compared verbatim unless `normalize_strings=True` is requested.
+- `check_conflicting_labels()` emits `WARN` when identical features carry different labels, or `FAIL` when `max_conflicting_label_rows` is explicitly exceeded.
+
+### 8.2 Group, temporal, contract, proxy, and schema checks
+
+- **Group leakage (`check_group_leakage`):** Canonicalizes group identifiers across numeric/string dtypes and checks both holdout splits and optional CV fold columns (`--folds`).
+- **Temporal leakage (`check_temporal_leakage`):** Normalizes mixed timezones to UTC, rejects boolean or non-finite time columns, catches boundary ties (`train == test_min`) by default, and enforces duration embargoes (`min_time_gap`), prediction-time ordering (`--prediction-time-col`), and label windows (`--label-end-col`).
+- **Feature contract (`check_feature_contract`):** Emits `FAIL` if any column declared in `[features].forbidden_columns` or `--exclude-cols` remains in active features, and `NOT_APPLICABLE` when none are declared.
+- **Target-proxy and missingness screening (`check_target_proxy`):** Screens univariate AUC, $R^2$, mutual information, and missingness-indicator association on training data only (`WARN` by default; promoted to `FAIL` only via `audit.promote_warnings`).
+- **Schema and category novelty (`check_schema_novelty`):** Flags missing/extra columns, dtype changes, missingness shifts $\ge 10\%$, and unseen non-entity/non-time categories (`WARN`).
+
+### 8.3 Minimum sufficiency thresholds
+
+| Check | Insufficient Evidence Condition | Outcome |
+|---|---|---|
+| `group_leakage` | No `--group-col` or 0 non-null values in train/test | `SKIPPED`, `sufficient_evidence = false` |
+| `temporal_leakage` | No `--time-col` or 0 non-null values in train/test | `SKIPPED`, `sufficient_evidence = false` |
+| `target_proxy` | No `--target-col`, $< 20$ non-null training rows, $< 2$ target values, or 0 candidate features | `SKIPPED`, `sufficient_evidence = false` |
+| `group_leakage` / `temporal_leakage` | Null rate $> 50\%$ (`max_null_rate`) without leakage | `WARN` with null rates recorded |
+
+## 9. Cross-fitted evaluation, calibration, worst-slice analysis, and optimism gaps (`src/caliper/evaluation/`)
+
+1. **Unified cross-fitting (`src/caliper/splitting/crossfit.py`):** `collect_oof_predictions()` supports IID, stratified, group/stratified-group, and chronological `TimeSeriesSplit` folds. Folds lacking target class diversity are skipped, and `oof_indices` records only the row indices actually scored—never fabricating predictions for initial prefixes or skipped folds.
+2. **Holdout isolation & calibration (`calibration.py`, `thresholds.py`):** Holdout data never enters CV, cross-fitted `CalibratedClassifierCV` (`sigmoid` or `isotonic` fitted strictly inside outer-train folds), or OOF decision threshold search. Binary calibration requires `min_calibration_positives` positives per outer training fold (else `SKIPPED`, `sufficient_evidence = false`) and returns `NOT_APPLICABLE` for regression, multiclass targets, or estimators without `predict_proba()`.
+3. **Bounded worst-slice evaluation (`slices.py`):** Evaluates up to `max_slices` candidate subsets (depth $\le 2$, prioritizing pre-specified `slice_cols`, then categorical values and numeric quartiles) meeting $\max(\text{min\_slice\_rows}, \lceil \text{min\_slice\_fraction} \cdot N_{\text{holdout}} \rceil)$. Classification measures accuracy gaps ($\text{overall} - \text{slice}$); regression measures relative MAE inflation ($(\text{MAE}_{\text{slice}} - \text{MAE}_{\text{overall}}) / \max(\text{MAE}_{\text{overall}}, 10^{-9})$). A slice check emits `FAIL` against `max_worst_slice_gap` only when its seeded bootstrap 95% CI excludes zero ($\text{CI}_{\text{low}} > 0$).
+4. **Optimism-gap quantification (`optimism.py`):** `caliper compare-splits` evaluates the same estimator across $R$ paired random splits vs. group-disjoint or rolling chronological splits and reports the paired mean difference and 95% Student-$t$ confidence interval.
+
+## 10. Evidence-first distribution drift (`src/caliper/drift/`)
+
+1. **Numeric effect sizes & significance:** Numeric features run two-sample Kolmogorov-Smirnov tests corrected with Benjamini-Hochberg FDR ($\alpha = 0.05$) alongside Wasserstein-1 distance normalized by reference interquartile range ($\text{IQR} = Q_3 - Q_1$). When reference $\text{IQR} = 0$, normalized Wasserstein is explicitly reported as `undefined` without dividing by an artificial epsilon.
+2. **Categorical shift & novelty:** Categorical features report Total Variation Distance ($\text{TVD} = \frac{1}{2}\sum |p_{\text{ref}} - p_{\text{cur}}|$) and the unseen-category fraction in non-null current rows.
+3. **Reference profiles (`--save-profile` / `--profile`):** Reference quantile grids (201 quantiles), IQRs, missingness rates, and category frequency maps serialize to JSON for offline reuse without raw reference rows.
+4. **Honest decision semantics:** Drift findings emit `WARN` (`decision = "APPROVED"`, exit code `0`) under default policy unless `drift.fail_on_drift = true` or a column listed in `drift.critical_features` shifts. When ground-truth labels are absent, the report explicitly states that model error impact is unknown.

@@ -8,11 +8,11 @@ Keep changes small, tested, offline, and within existing module boundaries.
 2. Run lint, typecheck, static checks, and tests before pushing:
    ```bash
    ruff check .
-   mypy utils pages app.py scripts
+   mypy utils pages app.py scripts src/caliper
    python scripts/verify_pipeline.py --check-only
-   pytest --cov=utils --cov-report=term-missing --cov-fail-under=75
+   pytest --cov=utils --cov=src/caliper --cov-report=term-missing --cov-fail-under=80
    ```
-   Or use the `Makefile` shortcuts (`make lint`, `make typecheck`, `make verify`, `make test`).
+   Or use the `Makefile` shortcuts (`make lint`, `make typecheck`, `make verify`, `make test`, `make gate`). If running `mypy` locally on Python 3.13+ where newer NumPy stubs require 3.12+ syntax, pass `--python-version 3.12` (CI pins Python 3.11 in `pyproject.toml`).
 
 ## Branching and review workflow
 

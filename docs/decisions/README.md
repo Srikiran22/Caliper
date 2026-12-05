@@ -11,3 +11,7 @@ Each record moves from Proposed to Accepted, and later to Superseded or Deprecat
 | [ADR-003](0003-statistical-drift-ks-fdr-and-tvd.md) | Statistical drift checks with two-sample KS, Benjamini-Hochberg FDR, and TVD | Accepted | 2026-11-16 |
 | [ADR-004](0004-hmac-signed-model-artifacts.md) | HMAC-SHA256 signing boundary for joblib model files | Accepted | 2026-11-11 |
 | [ADR-005](0005-bounded-ingestion-and-memory-ceilings.md) | Bounded local ingestion and memory limits | Accepted | 2026-11-11 |
+| [ADR-006](0006-product-identity-release-gate.md) | Product identity as a tabular ML validation and release-gate toolkit | Accepted | 2026-12-05 |
+| [ADR-007](0007-sdk-and-thin-ui-boundary.md) | Standalone SDK in `src/caliper` with Streamlit UI as a thin client | Accepted | 2026-12-05 |
+| [ADR-008](0008-lean-headless-packaging-and-extras.md) | Lean headless `caliper` distribution with optional UI and data extras | Accepted | 2026-12-05 |
+| [ADR-009](0009-ed25519-bundle-manifest-and-release-gate.md) | Ed25519 signed release manifests, RFC 8785 digests, and joblib serialization policy | Accepted | 2026-12-05 |

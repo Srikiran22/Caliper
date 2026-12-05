@@ -25,6 +25,8 @@ class TestPageSmoke(unittest.TestCase):
         "pages/visualization.py",
         "pages/ml.py",
         "pages/predict.py",
+        "pages/audit.py",
+        "pages/release.py",
         "pages/report.py",
         "pages/dashboard.py",
     ]

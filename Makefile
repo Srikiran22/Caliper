@@ -1,6 +1,6 @@
 PYTHON ?= python
 
-.PHONY: help install install-lock lint typecheck test verify demo benchmark run lock
+.PHONY: help install install-lock lint typecheck test verify demo benchmark run lock gate
 
 help:
 	@echo "Targets: install, install-lock, lint, typecheck, test, verify, demo, benchmark, run, lock"
@@ -19,7 +19,15 @@ typecheck:
 	mypy utils pages app.py scripts src/caliper
 
 test:
-	pytest --cov=utils --cov-report=term-missing --cov-fail-under=75
+	pytest --cov=utils --cov=src/caliper --cov-report=term-missing --cov-fail-under=80
+
+gate:
+	ruff check .
+	mypy utils pages app.py scripts src/caliper
+	$(PYTHON) scripts/verify_pipeline.py --check-only
+	pytest -q --cov=utils --cov=src/caliper --cov-fail-under=80
+	$(PYTHON) examples/hero_demo.py
+	caliper audit --help
 
 verify:
 	$(PYTHON) scripts/verify_pipeline.py --check-only

@@ -59,3 +59,13 @@ class TestThemeAndBoundaries(unittest.TestCase):
         p = Path(__file__).resolve().parent.parent / "utils" / "theme.py"
         content = p.read_text(encoding="utf-8")
         self.assertIn("SEMANTIC_TOKENS", content)
+
+    def test_pages_do_not_import_sklearn_or_scipy(self):
+        pages_dir = Path(__file__).resolve().parent.parent / "pages"
+        for py_file in sorted(pages_dir.glob("*.py")):
+            lines = py_file.read_text(encoding="utf-8").splitlines()
+            for line in lines:
+                stripped = line.strip()
+                if stripped.startswith(("import ", "from ")):
+                    self.assertNotIn("sklearn", stripped, f"{py_file.name} imports sklearn directly: {stripped}")
+                    self.assertNotIn("scipy", stripped, f"{py_file.name} imports scipy directly: {stripped}")
