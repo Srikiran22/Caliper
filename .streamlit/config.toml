@@ -1,6 +1,6 @@
 # Caliper theme configuration.
 #
-# Matches the color tokens in utils/theme.py so Streamlit widgets and custom HTML
+# Matches the color tokens in workbench/ui/theme.py so Streamlit widgets and custom HTML
 # panels share the same palette in light and dark modes. Appearance follows the
 # OS or browser theme by default and can be changed under Menu -> Settings -> Theme.
 [theme]

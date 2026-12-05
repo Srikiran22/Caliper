@@ -13,36 +13,40 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
-from utils.charts import (
-    create_histogram_plot,
-)
-from utils.compare_logic import benjamini_hochberg_correction, column_drift_rows
-from utils.dataset_ui import (
-    save_and_activate_dataset,
-)
-from utils.ml import (
-    _datetime_to_epoch,
-    _get_or_create_model_signing_key,
-    load_trained_model,
-    predict_with_model,
-    save_trained_model,
-    sign_model_artifact,
-    train_and_evaluate_model,
-    verify_model_artifact_signature,
-)
-from utils.paths import (
-    _detect_csv_delimiter,
-    get_dataset_row_count,
+from caliper.io.delimited import _detect_csv_delimiter
+from caliper.io.frames import sanitize_for_csv_export
+from workbench.config import (
     list_dataset_files,
     list_ready_datasets,
-    read_tabular,
-    safe_stem,
-    sanitize_for_csv_export,
 )
-from utils.pdf import generate_pdf_report, validate_report_template
-from utils.preprocessing import fill_missing_values
-from utils.sampling import sample_for_analysis, sample_for_visualization
-from utils.theme import CHART_PALETTE, SEMANTIC_TOKENS, get_semantic_tokens
+from workbench.data import (
+    get_dataset_row_count,
+    read_tabular,
+)
+from workbench.data.drift import benjamini_hochberg_correction, column_drift_rows
+from workbench.data.preprocessing import fill_missing_values
+from workbench.data.sampling import sample_for_analysis, sample_for_visualization
+from workbench.ml import (
+    _datetime_to_epoch,
+    predict_with_model,
+    train_and_evaluate_model,
+)
+from workbench.pdf import generate_pdf_report, validate_report_template
+from workbench.security import (
+    _get_or_create_model_signing_key,
+    load_trained_model,
+    safe_stem,
+    save_trained_model,
+    sign_model_artifact,
+    verify_model_artifact_signature,
+)
+from workbench.ui.charts import (
+    create_histogram_plot,
+)
+from workbench.ui.session import (
+    save_and_activate_dataset,
+)
+from workbench.ui.theme import CHART_PALETTE, SEMANTIC_TOKENS, get_semantic_tokens
 
 
 def _malicious_trigger():
@@ -331,7 +335,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         """read_tabular rejects files exceeding MAX_INGESTION_CELLS."""
         # 1 row × 3 columns = 3 cells > 2 cells
         buf = io.BytesIO(b"a,b,c\n1,2,3\n")
-        with patch("utils.limits.MAX_INGESTION_CELLS", 2):
+        with patch("workbench.config.limits.MAX_INGESTION_CELLS", 2):
             with self.assertRaises(ValueError) as ctx:
                 read_tabular(buf, filename="test.csv")
             self.assertIn("exceeds the maximum supported limit", str(ctx.exception).lower())
@@ -369,7 +373,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
     # -------------------------------------------------------------------------
     def test_get_dataset_row_count_cheap(self):
         """get_dataset_row_count returns cheap line count for CSV, None if not cheap."""
-        with patch("utils.limits.DATASETS_DIR", self.test_path):
+        with patch("workbench.config.limits.DATASETS_DIR", self.test_path):
             csv_path = self.test_path / "test.csv"
             csv_path.write_text("a,b\n1,2\n3,4\n", encoding="utf-8")
             self.assertEqual(get_dataset_row_count("test.csv"), 2)
@@ -385,7 +389,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         (datasets_dir / "document.pdf").write_bytes(b"%PDF-1.4")
         (datasets_dir / "notes.txt").write_text("notes", encoding="utf-8")
 
-        with patch("utils.limits.DATASETS_DIR", datasets_dir):
+        with patch("workbench.config.limits.DATASETS_DIR", datasets_dir):
             ready = list_ready_datasets()
             tabular_files = list_dataset_files(tabular_only=True)
 
@@ -515,7 +519,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
             "formula_col": ["=cmd|' /C calc'!A0", "@SUM(A1:B2)", "-calc()", "+999", "safe_val"],
             "numeric_col": [-42.5, 100, 0, -1, 5],
         })
-        with patch("utils.limits.DATASETS_DIR", self.test_path):
+        with patch("workbench.config.limits.DATASETS_DIR", self.test_path):
             saved_path = save_and_activate_dataset(df_raw, "test_sanitize.csv", sanitize=True)
             self.assertTrue(saved_path.is_file())
 
@@ -538,7 +542,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
     def test_save_and_activate_dataset_windows_reserved_name(self):
         """save_and_activate_dataset normalizes Windows reserved filenames (e.g., CON.csv -> CON_safe.csv)."""
         df = pd.DataFrame({"a": [1, 2, 3]})
-        with patch("utils.limits.DATASETS_DIR", self.test_path):
+        with patch("workbench.config.limits.DATASETS_DIR", self.test_path):
             saved_path = save_and_activate_dataset(df, "CON.csv")
             self.assertIn("CON_safe", saved_path.name)
             self.assertTrue(saved_path.is_file())
@@ -688,7 +692,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
     # Finding 3.11: Centralized semantic design tokens
     # -------------------------------------------------------------------------
     def test_semantic_design_tokens(self):
-        """utils.theme exposes structured semantic color tokens and chart palettes."""
+        """workbench.ui.theme exposes structured semantic color tokens and chart palettes."""
         tokens_light = get_semantic_tokens(dark=False)
         tokens_dark = get_semantic_tokens(dark=True)
         self.assertIn("accent", tokens_light)

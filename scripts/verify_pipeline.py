@@ -54,10 +54,10 @@ def check_core_dependencies() -> bool:
 
 
 def check_directory_structure(create_missing: bool = True) -> bool:
-    source_dirs = ["pages", "utils", "scripts", "tests", "docs"]
+    source_dirs = ["workbench", "pages", "scripts", "tests", "docs"]
     missing = [d for d in source_dirs if not (PROJECT_ROOT / d).is_dir()]
     if create_missing:
-        from utils.paths import ensure_project_directories
+        from workbench.config import ensure_project_directories
 
         ensure_project_directories()
         runtime_dirs = ["Datasets", "Models", "Reports"]
@@ -99,7 +99,10 @@ def check_cryptographic_signing() -> bool:
         from sklearn.linear_model import LogisticRegression
         from sklearn.pipeline import Pipeline
 
-        from utils.ml import load_trained_model, save_trained_model
+        from workbench.security import (
+            load_trained_model,
+            save_trained_model,
+        )
 
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
@@ -147,7 +150,7 @@ def run_unit_tests() -> bool:
 
 
 def main():
-    from utils.logsys import get_logger, run_context, timed_operation
+    from workbench.config.logging import get_logger, run_context, timed_operation
 
     parser = argparse.ArgumentParser(description="Caliper automated pipeline verification suite.")
     parser.add_argument("--check-only", action="store_true", help="Run static configuration and crypto checks without executing unit tests")

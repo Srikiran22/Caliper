@@ -9,7 +9,7 @@ import os
 import unittest
 from unittest.mock import patch
 
-import utils.logsys as logsys
+import workbench.config.logging as logsys
 
 
 class StructuredObservabilityTests(unittest.TestCase):

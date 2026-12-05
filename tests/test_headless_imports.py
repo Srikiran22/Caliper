@@ -16,19 +16,14 @@ HEADLESS_MODULES = (
     "caliper",
     "caliper.audit",
     "caliper.cli",
+    "caliper.io",
     "caliper.policy",
     "caliper.results",
-    "utils.checks",
-    "utils.limits",
-    "utils.paths",
-    "utils.parsing",
-    "utils.ml",
-    "utils.model_security",
-    "utils.compare_logic",
-    "utils.quality",
-    "utils.eda_logic",
-    "utils.feature_engineering",
-    "utils.pdf",
+    "workbench.config",
+    "workbench.security",
+    "workbench.data",
+    "workbench.ml",
+    "workbench.pdf",
 )
 
 
@@ -57,9 +52,9 @@ class HeadlessImportIsolationTests(unittest.TestCase):
                     f"Importing {mod_name} failed without streamlit:\n{proc.stderr}",
                 )
 
-    def test_utils_parsing_imports_standalone_without_circular_import(self):
+    def test_caliper_io_and_workbench_data_import_standalone_without_circular_import(self):
         proc = subprocess.run(
-            [sys.executable, "-c", "import utils.parsing"],
+            [sys.executable, "-c", "import caliper.io; import workbench.data"],
             capture_output=True,
             text=True,
             env=build_subprocess_env(),
@@ -67,12 +62,13 @@ class HeadlessImportIsolationTests(unittest.TestCase):
         self.assertEqual(
             proc.returncode,
             0,
-            f"Standalone import utils.parsing failed:\n{proc.stderr}",
+            f"Standalone import caliper.io / workbench.data failed:\n{proc.stderr}",
         )
 
-    def test_src_caliper_has_no_utils_pages_ui_or_eager_data_imports(self):
+    def test_src_caliper_has_no_workbench_pages_ui_or_eager_data_imports(self):
         forbidden_always = {
             "utils",
+            "workbench",
             "pages",
             "app",
             "streamlit",
@@ -155,7 +151,7 @@ class HeadlessImportIsolationTests(unittest.TestCase):
                     f"Importing {mod_name} failed without UI/data extras:\n{proc.stderr}",
                 )
 
-    def test_utils_paths_imports_without_pyarrow_or_openpyxl(self):
+    def test_workbench_data_imports_without_pyarrow_or_openpyxl(self):
         script = (
             "import sys\n"
             "class _BlockData:\n"
@@ -163,8 +159,9 @@ class HeadlessImportIsolationTests(unittest.TestCase):
             "        if fullname.split('.')[0] in {'pyarrow', 'openpyxl', 'xlrd'}:\n"
             "            raise ImportError('data extra blocked')\n"
             "sys.meta_path.insert(0, _BlockData())\n"
-            "import utils.paths\n"
-            "import utils.paths.readers\n"
+            "import caliper.io.readers\n"
+            "import workbench.data\n"
+            "import workbench.data.readers\n"
         )
         proc = subprocess.run(
             [sys.executable, "-c", script],
@@ -172,7 +169,7 @@ class HeadlessImportIsolationTests(unittest.TestCase):
             text=True,
             env=build_subprocess_env(),
         )
-        self.assertEqual(proc.returncode, 0, f"utils.paths failed without pyarrow/openpyxl:\n{proc.stderr}")
+        self.assertEqual(proc.returncode, 0, f"workbench.data failed without pyarrow/openpyxl:\n{proc.stderr}")
 
     def test_verify_and_cli_import_without_heavy_ml_packages(self):
         heavy = ("pandas", "numpy", "scipy", "sklearn", "joblib")

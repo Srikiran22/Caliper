@@ -3,29 +3,29 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from utils.dataset_ui import (
+from workbench.config.logging import get_logger
+from workbench.ml import (
+    detect_problem_type,
+    is_likely_id_column,
+    train_and_evaluate_model,
+)
+from workbench.security import save_trained_model
+from workbench.ui.ml_helpers import (
+    render_classification_evaluation,
+    render_model_export_section,
+    render_regression_evaluation,
+)
+from workbench.ui.session import (
     dataframe_fingerprint,
     render_sidebar,
     results_match_active,
     select_working_dataset,
 )
-from utils.logsys import get_logger
-from utils.ml import (
-    detect_problem_type,
-    is_likely_id_column,
-    save_trained_model,
-    train_and_evaluate_model,
-)
-from utils.theme import (
+from workbench.ui.theme import (
     page_header,
     sanitize_error_message,
     section_card_header,
     trust_pill,
-)
-from utils.ui_ml_helpers import (
-    render_classification_evaluation,
-    render_model_export_section,
-    render_regression_evaluation,
 )
 
 logger = get_logger("ML_Page")

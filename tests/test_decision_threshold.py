@@ -5,7 +5,10 @@ import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 
-from utils.ml import evaluate_threshold_metrics, predict_with_model
+from workbench.ml import (
+    evaluate_threshold_metrics,
+    predict_with_model,
+)
 
 
 class TestDecisionThreshold(unittest.TestCase):

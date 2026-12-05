@@ -5,11 +5,11 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from utils.charts import create_box_violin_plot, create_histogram_plot, create_hygiene_gauge
-from utils.dataset_ui import dataframe_fingerprint, render_sidebar, select_working_dataset
-from utils.quality import quality_metrics
-from utils.sampling import sample_for_visualization
-from utils.theme import chart_palette, is_dark, metric_card, page_header, section_card_header
+from workbench.data.quality import quality_metrics
+from workbench.data.sampling import sample_for_visualization
+from workbench.ui.charts import create_box_violin_plot, create_histogram_plot, create_hygiene_gauge
+from workbench.ui.session import dataframe_fingerprint, render_sidebar, select_working_dataset
+from workbench.ui.theme import chart_palette, is_dark, metric_card, page_header, section_card_header
 
 page_header(
     "Data Health & Profiler",

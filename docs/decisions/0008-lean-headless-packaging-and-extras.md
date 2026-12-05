@@ -14,7 +14,7 @@ Package `caliper` as a single lean wheel sourced exclusively from `src/caliper` 
 - Core dependencies stay minimal for tabular validation: `numpy`, `pandas`, `scipy`, `scikit-learn`, and `joblib`.
 - Optional capabilities are split into `[data]` (`pyarrow`, `openpyxl`, `xlrd`), `[ui]` (`streamlit`, `plotly`, `statsmodels`), `[report]` (`reportlab`, `matplotlib`), `[security]` (`cryptography`), `[dev]`, and `[all]`.
 - `caliper.io` lazy-imports `pyarrow`, `openpyxl`, and `xlrd` inside format handlers and raises `MissingOptionalDependencyError` (mapped to CLI exit code `2` with an install hint) when absent.
-- The Streamlit workbench (`app.py`, `pages/`, `utils/`) stays runnable from the repository or Docker container (`PYTHONPATH=/app:/app/src`) without polluting `site-packages`.
+- The Streamlit workbench (`app.py`, `pages/`, `workbench/` — originally `utils/`) stays runnable from the repository or Docker container (`PYTHONPATH=/app:/app/src`) without polluting `site-packages`.
 
 ## Alternatives considered
 
@@ -27,7 +27,7 @@ Leaves CI installs unnecessarily heavy and couples headless validation gates to 
 ## Consequences
 - `pip install caliper` yields a working headless `caliper audit` CLI for CSV/TSV/JSON/JSONL with zero UI/PDF packages.
 - Parquet and Excel audits require `pip install "caliper[data]"`.
-- Top-level `utils` and `pages` are no longer installed into `site-packages`.
+- Top-level `utils`, `workbench`, and `pages` are not installed into `site-packages`.
 
 ## Verification
 - Modules: [pyproject.toml](../../pyproject.toml), [Dockerfile](../../Dockerfile), [src/caliper/io/readers.py](../../src/caliper/io/readers.py), [src/caliper/io/structured.py](../../src/caliper/io/structured.py)

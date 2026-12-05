@@ -4,27 +4,29 @@ from pathlib import Path
 import plotly.express as px
 import streamlit as st
 
-from utils.dataset_ui import (
+from caliper.io.frames import sanitize_for_csv_export
+from workbench.config import (
+    MODELS_DIR,
+    SUPPORTED_DATASET_EXTENSIONS,
+)
+from workbench.config.logging import get_logger
+from workbench.data import read_tabular
+from workbench.ml import (
+    coerce_and_validate_inference_features,
+    generate_standalone_inference_code,
+    predict_with_model,
+    resolve_positive_class,
+)
+from workbench.security import (
+    list_saved_models,
+    load_trained_model,
+)
+from workbench.ui.session import (
     dataframe_fingerprint,
     render_sidebar,
     select_working_dataset,
 )
-from utils.logsys import get_logger
-from utils.ml import (
-    coerce_and_validate_inference_features,
-    generate_standalone_inference_code,
-    list_saved_models,
-    load_trained_model,
-    predict_with_model,
-    resolve_positive_class,
-)
-from utils.paths import (
-    MODELS_DIR,
-    SUPPORTED_DATASET_EXTENSIONS,
-    read_tabular,
-    sanitize_for_csv_export,
-)
-from utils.theme import page_header, plot_template, section_card_header, style_plotly_fig, trust_pill
+from workbench.ui.theme import page_header, plot_template, section_card_header, style_plotly_fig, trust_pill
 
 logger = get_logger("Predict")
 

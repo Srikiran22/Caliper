@@ -9,9 +9,12 @@ import streamlit as st
 
 from caliper import audit, compare_splits, render_audit_html
 from caliper.io.readers import read_tabular
-from utils.dataset_ui import render_sidebar
-from utils.paths import DATASETS_DIR, list_ready_datasets
-from utils.theme import metric_card, page_header, sanitize_error_message, section_card_header
+from workbench.config import (
+    DATASETS_DIR,
+    list_ready_datasets,
+)
+from workbench.ui.session import render_sidebar
+from workbench.ui.theme import metric_card, page_header, sanitize_error_message, section_card_header
 
 page_header(
     "Split Audit & Optimism Gap",

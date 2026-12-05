@@ -10,7 +10,8 @@ import pandas as pd
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 
-from utils.ml import generate_standalone_inference_code, save_trained_model
+from workbench.ml import generate_standalone_inference_code
+from workbench.security import save_trained_model
 
 
 class TestInferenceScriptGeneration(unittest.TestCase):

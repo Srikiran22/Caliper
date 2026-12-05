@@ -9,16 +9,16 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
-from utils.charts import create_bar_count_plot, create_pie_treemap_plot
-from utils.compare_logic import column_drift_rows, schema_diff
-from utils.ml import (
+from caliper.io.frames import normalize_and_deduplicate_columns
+from workbench.data.drift import column_drift_rows, schema_diff
+from workbench.ml import (
     _datetime_to_epoch,
-    save_trained_model,
     train_and_evaluate_model,
 )
-from utils.paths import normalize_and_deduplicate_columns
-from utils.pdf import generate_pdf_report
-from utils.privacy import detect_sensitive_columns
+from workbench.pdf import generate_pdf_report
+from workbench.security import save_trained_model
+from workbench.security.privacy import detect_sensitive_columns
+from workbench.ui.charts import create_bar_count_plot, create_pie_treemap_plot
 
 
 class MLHardeningTests(unittest.TestCase):
@@ -327,12 +327,12 @@ class EDAOutlierDecouplingTests(unittest.TestCase):
 class FingerprintFreshnessAndCacheInvalidationTests(unittest.TestCase):
     def test_results_match_active_detects_content_replacement(self):
 
-        from utils.dataset_ui import (
+        from workbench.config import DATASETS_DIR
+        from workbench.ui.session import (
             dataset_fingerprint,
             invalidate_dataset_cache,
             results_match_active,
         )
-        from utils.paths import DATASETS_DIR
         DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         test_file = DATASETS_DIR / "temp_fresh_probe.csv"
         test_file.write_text("x,y\n1,2", encoding="utf-8")
@@ -356,7 +356,7 @@ class FingerprintFreshnessAndCacheInvalidationTests(unittest.TestCase):
 
 class UnhashableCellOptimizationTests(unittest.TestCase):
     def test_pure_numeric_columns_fast_path(self):
-        from utils.paths import _sanitize_unhashable_cells
+        from caliper.io.frames import _sanitize_unhashable_cells
         df = pd.DataFrame({"ints": range(10), "floats": [1.1 * i for i in range(10)]})
         # Should return quickly without modifying dtypes
         sanitized = _sanitize_unhashable_cells(df)
@@ -364,7 +364,7 @@ class UnhashableCellOptimizationTests(unittest.TestCase):
         self.assertTrue(pd.api.types.is_float_dtype(sanitized["floats"]))
 
     def test_compound_structures_in_object_columns_serialized(self):
-        from utils.paths import _sanitize_unhashable_cells
+        from caliper.io.frames import _sanitize_unhashable_cells
         df = pd.DataFrame({"mixed": [{"a": 1}, [2, 3], "plain_str", 42]})
         sanitized = _sanitize_unhashable_cells(df)
         self.assertEqual(sanitized["mixed"].iloc[0], '{"a": 1}')
@@ -376,7 +376,7 @@ class PDFPIIRedactionTests(unittest.TestCase):
     def test_pdf_report_redacts_sensitive_modal_values(self):
         from reportlab.platypus import Paragraph, SimpleDocTemplate, Table
 
-        from utils.pdf import generate_pdf_report
+        from workbench.pdf import generate_pdf_report
 
         captured_text: list[str] = []
         orig_build = SimpleDocTemplate.build
@@ -408,7 +408,10 @@ class PDFPIIRedactionTests(unittest.TestCase):
 
 class MLInputValidationAndFeatureImportanceTests(unittest.TestCase):
     def test_predict_with_model_validates_numeric_features(self):
-        from utils.ml import predict_with_model, train_and_evaluate_model
+        from workbench.ml import (
+            predict_with_model,
+            train_and_evaluate_model,
+        )
 
         train_df = pd.DataFrame({
             "age": [25, 30, 35, 40, 45, 50],
@@ -427,7 +430,7 @@ class MLInputValidationAndFeatureImportanceTests(unittest.TestCase):
             predict_with_model(res, bad_df)
 
     def test_grouped_feature_importances_aggregates_encoded_levels(self):
-        from utils.ml import train_and_evaluate_model
+        from workbench.ml import train_and_evaluate_model
 
         train_df = pd.DataFrame({
             "country": ["US", "UK", "DE", "FR", "US", "DE", "UK", "FR"],
@@ -448,7 +451,7 @@ class MLInputValidationAndFeatureImportanceTests(unittest.TestCase):
 
 class DataHygieneReframingTests(unittest.TestCase):
     def test_hygiene_metrics_returns_heuristic_scores(self):
-        from utils.quality import hygiene_index, hygiene_metrics, quality_metrics
+        from workbench.data.quality import hygiene_index, hygiene_metrics, quality_metrics
 
         df = pd.DataFrame({"a": [1, 2, 3], "b": ["x", "y", "z"]})
         m = hygiene_metrics(df)

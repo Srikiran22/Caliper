@@ -49,7 +49,7 @@ pip install -e ".[all,dev]"
 pip install -r requirements-lock.txt
 ```
 
-> **Distribution boundary:** Installing `caliper` (including `pip install "caliper[ui]"`) installs only the headless `src/caliper/` SDK and CLI (plus Streamlit/Plotly/statsmodels runtime packages when `[ui]` is requested). The optional Streamlit workbench (`app.py`, `pages/`, `utils/`) lives at the repository root and runs from a source checkout (or when `CALIPER_APP_PATH` points to `app.py`). Run `caliper-ui --help` to inspect the launcher contract.
+> **Distribution boundary:** Installing `caliper` (including `pip install "caliper[ui]"`) installs only the headless `src/caliper/` SDK and CLI (plus Streamlit/Plotly/statsmodels runtime packages when `[ui]` is requested). The optional Streamlit workbench (`app.py`, `pages/`, `workbench/`) lives at the repository root and runs from a source checkout (or when `CALIPER_APP_PATH` points to `app.py`). Run `caliper-ui --help` to inspect the launcher contract.
 
 ## 3. Running Caliper
 
@@ -94,8 +94,8 @@ python scripts/verify_pipeline.py
 
 # Lint, typecheck, and pytest with 80% coverage gate (or run `make gate`)
 ruff check .
-mypy utils pages app.py scripts src/caliper benchmarks
-pytest --cov=utils --cov=src/caliper --cov-report=term-missing --cov-fail-under=80
+mypy workbench pages app.py scripts src/caliper benchmarks
+pytest --cov=workbench --cov=src/caliper --cov-report=term-missing --cov-fail-under=80
 ```
 
 ## 5. Troubleshooting

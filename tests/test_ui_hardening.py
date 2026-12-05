@@ -1,7 +1,7 @@
 import tomllib
 import unittest
 
-from utils.theme import sanitize_error_message
+from workbench.ui.theme import sanitize_error_message
 
 
 class TestUIHardening(unittest.TestCase):

@@ -9,17 +9,19 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from utils.batch import merge_frames
-from utils.dataset_ui import (
+from workbench.config import (
+    UnstructuredInputError,
+    get_unique_filename,
+)
+from workbench.data import (
+    MAX_TEXT_EXTRACT_CHARS,
+    get_dataset_row_count,
+    read_tabular,
+)
+from workbench.data.batch import merge_frames
+from workbench.ui.session import (
     dataframe_fingerprint,
     select_working_dataset,
-)
-from utils.paths import (
-    MAX_TEXT_EXTRACT_CHARS,
-    UnstructuredInputError,
-    get_dataset_row_count,
-    get_unique_filename,
-    read_tabular,
 )
 
 
@@ -170,8 +172,8 @@ class DatasetIdentityTests(unittest.TestCase):
         import os
         import uuid
 
-        from utils.dataset_ui import dataset_fingerprint
-        from utils.paths import DATASETS_DIR
+        from workbench.config import DATASETS_DIR
+        from workbench.ui.session import dataset_fingerprint
         DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         name = f"_fp_{uuid.uuid4().hex[:8]}.csv"
         path = DATASETS_DIR / name
@@ -193,8 +195,8 @@ class DatasetIdentityTests(unittest.TestCase):
         import time as _time
         import uuid
 
-        from utils.dataset_ui import dataset_fingerprint, results_match_active
-        from utils.paths import DATASETS_DIR
+        from workbench.config import DATASETS_DIR
+        from workbench.ui.session import dataset_fingerprint, results_match_active
         DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         name = f"_match_{uuid.uuid4().hex[:8]}.csv"
         path = DATASETS_DIR / name
@@ -223,8 +225,8 @@ class DatasetCacheBehaviorTests(unittest.TestCase):
     def test_row_limits_apply_without_breaking_full_load(self):
         import uuid
 
-        from utils.dataset_ui import load_dataset_cached
-        from utils.paths import DATASETS_DIR
+        from workbench.config import DATASETS_DIR
+        from workbench.ui.session import load_dataset_cached
         DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         name = f"_cache_probe_{uuid.uuid4().hex[:8]}.csv"
         path = DATASETS_DIR / name
@@ -241,8 +243,8 @@ class DatasetCacheBehaviorTests(unittest.TestCase):
 class SessionStateContractTests(unittest.TestCase):
     def test_init_session_state_provides_safe_defaults(self):
         fake_st = SimpleNamespace(session_state={})
-        with patch("utils.dataset_ui.st", fake_st):
-            from utils.dataset_ui import init_session_state, set_active_dataset
+        with patch("workbench.ui.session.st", fake_st):
+            from workbench.ui.session import init_session_state, set_active_dataset
             init_session_state()
             self.assertIsNone(fake_st.session_state["current_df"])
             self.assertIsNone(fake_st.session_state["dataset_name"])
@@ -253,7 +255,7 @@ class SessionStateContractTests(unittest.TestCase):
     def test_file_named_like_the_session_label_still_loads_as_a_file(self):
         # regression: startswith("Active Session") used to hijack a stored
         # file whose name begins with the session label and return no frame
-        from utils import dataset_ui
+        from workbench.ui import session as dataset_ui
 
         session_df = pd.DataFrame({"a": [1]})
         loaded = []
@@ -358,9 +360,9 @@ class PreserveUnsavedWorkingDataTests(unittest.TestCase):
             stop=lambda: None,
         )
 
-        with patch("utils.dataset_ui.st", fake_st), \
-             patch("utils.dataset_ui.list_dataset_files", return_value=["stored.csv"]), \
-             patch("utils.dataset_ui.load_dataset_cached", return_value=stored_df):
+        with patch("workbench.ui.session.st", fake_st), \
+             patch("workbench.ui.session.list_dataset_files", return_value=["stored.csv"]), \
+             patch("workbench.ui.session.load_dataset_cached", return_value=stored_df):
             loaded_df, chosen_name = select_working_dataset("Choose:")
 
             # The page receives the stored dataset to view
@@ -381,7 +383,7 @@ class BoundedBatchReportTests(unittest.TestCase):
             lines = ["id,val\n"] + [f"{i},{i*2}\n" for i in range(500)]
             csv_path.write_text("".join(lines), encoding="utf-8")
 
-            with patch("utils.limits.DATASETS_DIR", tmp_path):
+            with patch("workbench.config.limits.DATASETS_DIR", tmp_path):
                 total_rows = get_dataset_row_count("large.csv")
                 self.assertEqual(total_rows, 500)
 
@@ -408,7 +410,7 @@ class RowCountEdgeCaseTests(unittest.TestCase):
             tmp_path = Path(tmp)
             csv_path = tmp_path / "single_row.csv"
             csv_path.write_text("col_a,col_b\nval1,val2", encoding="utf-8")
-            with patch("utils.limits.DATASETS_DIR", tmp_path):
+            with patch("workbench.config.limits.DATASETS_DIR", tmp_path):
                 self.assertEqual(get_dataset_row_count("single_row.csv"), 1)
 
     def test_csv_header_only_without_newline_returns_zero(self):
@@ -416,7 +418,7 @@ class RowCountEdgeCaseTests(unittest.TestCase):
             tmp_path = Path(tmp)
             csv_path = tmp_path / "header_only.csv"
             csv_path.write_text("col_a,col_b", encoding="utf-8")
-            with patch("utils.limits.DATASETS_DIR", tmp_path):
+            with patch("workbench.config.limits.DATASETS_DIR", tmp_path):
                 self.assertEqual(get_dataset_row_count("header_only.csv"), 0)
 
     def test_csv_with_multiline_quoted_fields_counts_logical_records(self):
@@ -425,7 +427,7 @@ class RowCountEdgeCaseTests(unittest.TestCase):
             csv_path = tmp_path / "multiline.csv"
             content = 'id,comment\n1,"first line\nsecond line\nthird line"\n2,"single line"'
             csv_path.write_text(content, encoding="utf-8")
-            with patch("utils.limits.DATASETS_DIR", tmp_path):
+            with patch("workbench.config.limits.DATASETS_DIR", tmp_path):
                 self.assertEqual(get_dataset_row_count("multiline.csv"), 2)
 
     def test_jsonl_without_trailing_newline_returns_correct_count(self):
@@ -434,19 +436,19 @@ class RowCountEdgeCaseTests(unittest.TestCase):
             jsonl_path = tmp_path / "data.jsonl"
             content = '{"id": 1, "name": "a"}\n{"id": 2, "name": "b"}'
             jsonl_path.write_text(content, encoding="utf-8")
-            with patch("utils.limits.DATASETS_DIR", tmp_path):
+            with patch("workbench.config.limits.DATASETS_DIR", tmp_path):
                 self.assertEqual(get_dataset_row_count("data.jsonl"), 2)
 
 
 class FingerprintCacheRealLookupTests(unittest.TestCase):
     def test_real_cache_hit_does_not_reread_unchanged_file(self):
-        from utils.dataset_ui import dataset_fingerprint, invalidate_dataset_cache
+        from workbench.ui.session import dataset_fingerprint, invalidate_dataset_cache
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             fpath = tmp_path / "probe.csv"
             fpath.write_text("a,b\n1,2", encoding="utf-8")
 
-            with patch("utils.limits.DATASETS_DIR", tmp_path):
+            with patch("workbench.config.limits.DATASETS_DIR", tmp_path):
                 invalidate_dataset_cache("probe.csv")
                 fp1 = dataset_fingerprint("probe.csv")
 
@@ -458,13 +460,13 @@ class FingerprintCacheRealLookupTests(unittest.TestCase):
                     self.assertEqual(fp1, fp2)
 
     def test_cache_misses_and_recomputes_after_file_modification(self):
-        from utils.dataset_ui import dataset_fingerprint, invalidate_dataset_cache
+        from workbench.ui.session import dataset_fingerprint, invalidate_dataset_cache
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             fpath = tmp_path / "probe_mod.csv"
             fpath.write_text("a,b\n1,2", encoding="utf-8")
 
-            with patch("utils.limits.DATASETS_DIR", tmp_path):
+            with patch("workbench.config.limits.DATASETS_DIR", tmp_path):
                 invalidate_dataset_cache("probe_mod.csv")
                 fp1 = dataset_fingerprint("probe_mod.csv")
 
@@ -473,14 +475,14 @@ class FingerprintCacheRealLookupTests(unittest.TestCase):
                 self.assertNotEqual(fp1, fp2)
 
     def test_same_size_same_mtime_invalidation_and_force_refresh(self):
-        from utils.dataset_ui import dataset_fingerprint, invalidate_dataset_cache
+        from workbench.ui.session import dataset_fingerprint, invalidate_dataset_cache
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             fpath = tmp_path / "probe_same.csv"
             fpath.write_text("a,b\n1,2", encoding="utf-8")
             orig_stat = fpath.stat()
 
-            with patch("utils.limits.DATASETS_DIR", tmp_path):
+            with patch("workbench.config.limits.DATASETS_DIR", tmp_path):
                 invalidate_dataset_cache("probe_same.csv")
                 fp1 = dataset_fingerprint("probe_same.csv")
                 self.assertEqual(len(fp1), 64)
@@ -507,7 +509,7 @@ class FingerprintCacheRealLookupTests(unittest.TestCase):
 
 class CleaningUploadDiskCollisionTests(unittest.TestCase):
     def test_upload_with_same_name_as_disk_file_uses_dataframe_fingerprint(self):
-        from utils.dataset_ui import dataframe_fingerprint, dataset_fingerprint
+        from workbench.ui.session import dataframe_fingerprint, dataset_fingerprint
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             disk_file = tmp_path / "data.csv"
@@ -515,7 +517,7 @@ class CleaningUploadDiskCollisionTests(unittest.TestCase):
 
             uploaded_df = pd.DataFrame({"a": [99, 100], "b": [200, 300]})
 
-            with patch("utils.limits.DATASETS_DIR", tmp_path):
+            with patch("workbench.config.limits.DATASETS_DIR", tmp_path):
                 disk_fp = dataset_fingerprint("data.csv")
                 upload_fp = dataframe_fingerprint(uploaded_df)
                 self.assertNotEqual(disk_fp, upload_fp)

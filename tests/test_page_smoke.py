@@ -7,9 +7,9 @@ from pathlib import Path
 import pandas as pd
 from streamlit.testing.v1 import AppTest
 
-from utils import paths
-from utils.ml import detect_problem_type
-from utils.paths import ensure_project_directories
+from workbench import config as paths
+from workbench.config import ensure_project_directories
+from workbench.ml import detect_problem_type
 
 
 class TestPageSmoke(unittest.TestCase):

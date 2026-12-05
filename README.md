@@ -71,7 +71,7 @@ See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for measured multi-dataset fault re
 Caliper has two clearly separated layers ([ADR-007](docs/decisions/0007-sdk-and-thin-ui-boundary.md)):
 
 1. **Standalone SDK & CLI (`src/caliper/`, shipped in the `caliper` wheel/sdist):** zero Streamlit/Plotly runtime dependencies. Handles bounded tabular I/O (`caliper.io`), split audits (`caliper audit`), evaluation (`caliper evaluate`, `caliper compare-splits`), drift checks (`caliper drift`), Ed25519 release bundling (`caliper package`, `caliper verify`), and release gating (`caliper release check`).
-2. **Optional Streamlit Workbench (repository root: `app.py`, `pages/`, `utils/`):** local interactive exploration, training, and PDF reporting backed by `caliper.io`, `caliper.drift`, and single-host `HMAC-SHA256` convenience signing in `Models/`.
+2. **Optional Streamlit Workbench (repository root: `app.py`, `pages/`, `workbench/`):** local interactive exploration, training, and PDF reporting backed by `caliper.io`, `caliper.drift`, and single-host `HMAC-SHA256` convenience signing in `Models/`.
 
 ```mermaid
 flowchart LR
@@ -91,7 +91,7 @@ flowchart LR
     Bundle --> Gate
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module boundaries and [docs/decisions/README.md](docs/decisions/README.md) for `ADR-001` through `ADR-009`.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module boundaries and [docs/decisions/README.md](docs/decisions/README.md) for `ADR-001` through `ADR-010`.
 
 ---
 
@@ -117,7 +117,7 @@ pip install .                  # core headless CLI (numpy, pandas, scipy, scikit
 pip install ".[security]"      # adds cryptography for Ed25519 keygen, package, verify, release check
 ```
 
-> **Distribution boundary:** Installing `caliper` (even `pip install "caliper[ui]"`) ships only the headless `src/caliper/` SDK and CLI; `[ui]` installs runtime UI packages only (`streamlit`, `plotly`, `statsmodels`) and does **not** bundle `app.py`, `pages/`, or `utils/` into the wheel. To run `caliper-ui` or `streamlit run app.py`, run from a Caliper source checkout or set `CALIPER_APP_PATH=/path/to/app.py` (run `caliper-ui --help` for launcher details).
+> **Distribution boundary:** Installing `caliper` (even `pip install "caliper[ui]"`) ships only the headless `src/caliper/` SDK and CLI; `[ui]` installs runtime UI packages only (`streamlit`, `plotly`, `statsmodels`) and does **not** bundle `app.py`, `pages/`, or `workbench/` into the wheel. To run `caliper-ui` or `streamlit run app.py`, run from a Caliper source checkout or set `CALIPER_APP_PATH=/path/to/app.py` (run `caliper-ui --help` for launcher details).
 
 ### Full end-to-end CI release gate (source checkout)
 
@@ -175,8 +175,8 @@ Expected output: container builds cleanly as non-root `appuser`, binds `127.0.0.
 | `python examples/ci_release_gate/run_release_gate.py` | Run complete `audit -> evaluate -> drift -> package -> release check` CI example |
 | `python benchmarks/run.py --tier pr` | Reproduce fast multi-dataset fault-injection & negative-control benchmark |
 | `ruff check .` | Lint codebase per `pyproject.toml` |
-| `mypy utils pages app.py scripts src/caliper benchmarks` | Run static typechecks across core SDK, UI, scripts, and benchmarks |
-| `pytest --cov=utils --cov=src/caliper --cov-report=term-missing --cov-fail-under=80` | Run full test suite with 80% coverage gate |
+| `mypy workbench pages app.py scripts src/caliper benchmarks` | Run static typechecks across core SDK, UI, scripts, and benchmarks |
+| `pytest --cov=workbench --cov=src/caliper --cov-report=term-missing --cov-fail-under=80` | Run full test suite with 80% coverage gate |
 | `python scripts/verify_pipeline.py` | Run layout, dependency, HMAC tamper-rejection, and unit tests |
 
 ---
@@ -195,9 +195,9 @@ Start with the [Documentation Index](docs/README.md):
 - [Statistical and ML methodology](docs/METHODOLOGY.md)
 - [Python SDK API Reference](docs/reference/python-api.md) (`src/caliper/` public API)
 - [CLI Reference](docs/reference/cli.md) (`caliper` & `caliper-ui`)
-- [Internal Workbench API (`utils/`)](docs/workbench/internal-api.md) (source-checkout UI services & compatibility shims; see [API migration index](docs/API.md))
+- [Internal Workbench API (`workbench/`)](docs/workbench/internal-api.md) (source-checkout UI domain packages; see [API migration index](docs/API.md))
 - [Benchmarks](docs/BENCHMARKS.md)
-- [Architecture decision records](docs/decisions/README.md) (`ADR-001` through `ADR-009`)
+- [Architecture decision records](docs/decisions/README.md) (`ADR-001` through `ADR-010`)
 - [Security policy](SECURITY.md)
 - [Setup and troubleshooting](docs/SETUP.md)
 - [Testing strategy](docs/TESTING.md)

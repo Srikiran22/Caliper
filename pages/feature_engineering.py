@@ -1,20 +1,23 @@
 import streamlit as st
 
-from utils.dataset_ui import (
-    dataframe_fingerprint,
-    render_sidebar,
-    save_and_activate_dataset,
-    select_working_dataset,
-)
-from utils.feature_engineering import (
+from workbench.data.feature_engineering import (
     compute_mutual_information,
     create_interaction_feature,
     encode_features,
     scale_features,
     transform_power,
 )
-from utils.ml import detect_problem_type, is_likely_id_column
-from utils.theme import metric_card, page_header, section_card_header
+from workbench.ml import (
+    detect_problem_type,
+    is_likely_id_column,
+)
+from workbench.ui.session import (
+    dataframe_fingerprint,
+    render_sidebar,
+    save_and_activate_dataset,
+    select_working_dataset,
+)
+from workbench.ui.theme import metric_card, page_header, section_card_header
 
 page_header(
     "Feature Engineering",

@@ -23,6 +23,6 @@ Start here to install Caliper, configure split policies, integrate `caliper` int
 - [Statistical and ML Methodology](METHODOLOGY.md): KS + BH-FDR, normalized Wasserstein, TVD, VIF, cross-fitted calibration, and worst-slice CIs.
 - [Python SDK API Reference](reference/python-api.md): supported public headless Python API in `src/caliper/`.
 - [CLI Reference](reference/cli.md): supported `caliper` and `caliper-ui` commands, flags, defaults, and exit codes.
-- [Internal Workbench API (`utils/`)](workbench/internal-api.md): internal workbench services and SDK compatibility shims (not part of the public SDK; see [API index](API.md)).
+- [Internal Workbench API (`workbench/`)](workbench/internal-api.md): domain-structured internal workbench packages (not part of the public SDK; see [API index](API.md)).
 - [Testing Strategy](TESTING.md): offline unit tests, `AppTest` smoke suites, and coverage gates.
-- [Architecture Decision Records](decisions/README.md): `ADR-001` through `ADR-009`.
+- [Architecture Decision Records](decisions/README.md): `ADR-001` through `ADR-010`.

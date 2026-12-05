@@ -25,10 +25,10 @@ Automated hyperparameter search can raise peak accuracy, yet unbounded CPU time 
 
 ## Consequences
 - Metrics in `pages/ml.py` stay isolated from holdout leakage during training and threshold tuning.
-- Interactive transforms on `pages/feature_engineering.py` (`utils/feature_engineering.py`) still fit across the full active DataFrame; feeding globally scaled columns into Model Training leaks global statistics unless done inside the pipeline.
+- Interactive transforms on `pages/feature_engineering.py` (`workbench/data/feature_engineering.py`) still fit across the full active DataFrame; feeding globally scaled columns into Model Training leaks global statistics unless done inside the pipeline.
 - When `time_series_cv=True`, `TimeSeriesSplit` lacks validation folds for the first block, so `cross_val_predict` fails and is caught (`oof_proba = None`), and validation threshold metrics stay unset.
 - `predict_with_model` and exported CLI scripts run offline batch scoring rather than an HTTP serving daemon.
 
 ## Verification
-- Modules: [utils/ml/training.py](../../utils/ml/training.py), [utils/ml/evaluation.py](../../utils/ml/evaluation.py), [utils/ml/thresholds.py](../../utils/ml/thresholds.py), [utils/ml/inference.py](../../utils/ml/inference.py), [utils/ml/export.py](../../utils/ml/export.py), [pages/ml.py](../../pages/ml.py), [pages/predict.py](../../pages/predict.py)
+- Modules: [workbench/ml/training.py](../../workbench/ml/training.py), [workbench/ml/evaluation.py](../../workbench/ml/evaluation.py), [workbench/ml/thresholds.py](../../workbench/ml/thresholds.py), [workbench/ml/inference.py](../../workbench/ml/inference.py), [workbench/ml/export.py](../../workbench/ml/export.py), [pages/ml.py](../../pages/ml.py), [pages/predict.py](../../pages/predict.py)
 - Tests: [tests/test_ml_and_drift.py](../../tests/test_ml_and_drift.py), [tests/test_decision_threshold.py](../../tests/test_decision_threshold.py), [tests/test_workbench_ml_and_quality.py](../../tests/test_workbench_ml_and_quality.py), [tests/test_inference_script_generation.py](../../tests/test_inference_script_generation.py)

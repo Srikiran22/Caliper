@@ -9,32 +9,32 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
-from utils.charts import (
+from workbench.config import (
+    DATASETS_DIR,
+    MAX_UPLOAD_BYTES,
+    ensure_project_directories,
+    get_unique_filename,
+)
+from workbench.data import read_tabular
+from workbench.data.drift import column_drift_rows
+from workbench.data.quality import quality_index, quality_metrics
+from workbench.ml import train_and_evaluate_model
+from workbench.pdf import generate_pdf_report
+from workbench.security import (
+    enforce_size_limit,
+    load_trained_model,
+    save_trained_model,
+)
+from workbench.ui.charts import (
     create_correlation_heatmap,
     create_line_chart,
     create_pie_treemap_plot,
 )
-from utils.compare_logic import column_drift_rows
-from utils.dataset_ui import (
+from workbench.ui.session import (
     dataframe_fingerprint,
     dataset_fingerprint,
     load_dataset_cached,
 )
-from utils.ml import (
-    load_trained_model,
-    save_trained_model,
-    train_and_evaluate_model,
-)
-from utils.paths import (
-    DATASETS_DIR,
-    MAX_UPLOAD_BYTES,
-    enforce_size_limit,
-    ensure_project_directories,
-    get_unique_filename,
-    read_tabular,
-)
-from utils.pdf import generate_pdf_report
-from utils.quality import quality_index, quality_metrics
 
 ensure_project_directories()
 
@@ -179,7 +179,7 @@ class DatasetIdentityAndStateTests(unittest.TestCase):
             self.assertEqual(stat2.st_mtime_ns, stat1.st_mtime_ns)
             self.assertEqual(stat2.st_size, stat1.st_size)
 
-            from utils.dataset_ui import invalidate_dataset_cache
+            from workbench.ui.session import invalidate_dataset_cache
             invalidate_dataset_cache("temp_midbyte_probe.csv")
             fp2 = dataset_fingerprint("temp_midbyte_probe.csv")
             df2 = load_dataset_cached("temp_midbyte_probe.csv")
@@ -191,7 +191,7 @@ class DatasetIdentityAndStateTests(unittest.TestCase):
                 test_file.unlink()
 
     def test_invalidate_dataset_cache_clears_entries(self):
-        from utils.dataset_ui import _CONTENT_HASH_CACHE, invalidate_dataset_cache
+        from workbench.ui.session import _CONTENT_HASH_CACHE, invalidate_dataset_cache
         DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         test_file = DATASETS_DIR / "temp_inval_probe.csv"
         test_file.write_text("x,y\n10,20", encoding="utf-8")
@@ -214,7 +214,7 @@ class MLPipelineHardeningTests(unittest.TestCase):
             "target": [0, 1] * (n_rows // 2),
             "high_card": [f"cat_{i}" for i in range(n_rows)],
         })
-        with patch("utils.ml.contracts.ML_MAX_TRAIN_CELLS", 10_000):
+        with patch("workbench.ml.contracts.ML_MAX_TRAIN_CELLS", 10_000):
             with self.assertRaises(ValueError) as ctx:
                 train_and_evaluate_model(
                     df, "target", ["high_card"], "Logistic Regression", "Classification"
@@ -329,9 +329,9 @@ class DependencyCompatibilityTests(unittest.TestCase):
 
 import unittest
 
-from utils.charts import downsample_timeseries
-from utils.dataset_ui import BoundedDatasetMemoryCache
-from utils.paths import _reject_dtd
+from workbench.data import _reject_dtd
+from workbench.ui.charts import downsample_timeseries
+from workbench.ui.session import BoundedDatasetMemoryCache
 
 
 class TestBoundedJSONParsing(unittest.TestCase):
@@ -599,7 +599,11 @@ class TestAtomicFilenameReservation(unittest.TestCase):
     """Concurrency-safe atomic kernel filesystem reservations."""
 
     def test_concurrent_reservations_do_not_collide(self):
-        from utils.paths import atomic_write, get_unique_filename, release_filename_reservation
+        from workbench.config import (
+            atomic_write,
+            get_unique_filename,
+            release_filename_reservation,
+        )
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
             f1 = get_unique_filename("data.csv", directory=tmp_path)
@@ -619,7 +623,7 @@ class TestPDFPrivacyAndExcludedColumns(unittest.TestCase):
     """PII redaction and sensitive column exclusion from correlations and charts."""
 
     def test_pdf_report_excludes_sensitive_columns(self):
-        from utils.pdf import generate_pdf_report
+        from workbench.pdf import generate_pdf_report
         df = pd.DataFrame({
             "social_security_number": [111223333, 222334444, 333445555, 444556666, 555667777],
             "feature_x": [10.0, 20.0, 30.0, 40.0, 50.0],
@@ -640,7 +644,7 @@ class TestChartHueAndCategoryCapping(unittest.TestCase):
     """High-cardinality hue and category capping preventing UI hang."""
 
     def test_histogram_and_box_plots_cap_high_cardinality(self):
-        from utils.charts import create_box_violin_plot, create_histogram_plot
+        from workbench.ui.charts import create_box_violin_plot, create_histogram_plot
         np.random.seed(42)
         df = pd.DataFrame({
             "val": np.random.randn(500),
@@ -657,7 +661,7 @@ class TestMLFeatureContractAndSemantics(unittest.TestCase):
     """F-13 & F-15: ML schema contract, strict coercion, and explicit metric attribution."""
 
     def test_ml_contract_and_unparseable_string_rejection(self):
-        from utils.ml import predict_with_model
+        from workbench.ml import predict_with_model
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
             df = pd.DataFrame({
@@ -785,7 +789,7 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
             self.assertEqual(bundle.get("target_col"), "churned")
 
     def test_schema_extraction_excludes_holdout_only_categories(self):
-        from utils.ml import detect_inference_category_drift
+        from workbench.ml import detect_inference_category_drift
 
         df = pd.DataFrame({
             "cat": ["A", "B"] * 8 + ["C", "C", "C", "C"],
@@ -812,7 +816,7 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
         from sklearn.linear_model import LogisticRegression
         from sklearn.pipeline import Pipeline
 
-        from utils.ml import evaluate_classification
+        from workbench.ml import evaluate_classification
 
         X_train = pd.DataFrame({"x": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]})
         X_test = pd.DataFrame({"x": [9.0, 10.0]})
@@ -863,7 +867,7 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
         self.assertNotIn("positive_class", res)
 
     def test_oof_cross_val_predict_respects_cv_sample_cap(self):
-        from utils.ml import evaluation as eval_mod
+        from workbench.ml import evaluation as eval_mod
 
         rng = np.random.RandomState(42)
         df = pd.DataFrame({

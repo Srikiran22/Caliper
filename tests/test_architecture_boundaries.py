@@ -8,7 +8,7 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SDK_ROOT = PROJECT_ROOT / "src" / "caliper"
-WORKBENCH_UTILS_ROOT = PROJECT_ROOT / "utils"
+WORKBENCH_ROOT = PROJECT_ROOT / "workbench"
 WORKBENCH_PAGES_ROOT = PROJECT_ROOT / "pages"
 
 FORBIDDEN_SDK_TOP_LEVEL_MODULES = frozenset(
@@ -25,21 +25,33 @@ FORBIDDEN_SDK_TOP_LEVEL_MODULES = frozenset(
         "streamlit",
         "tests",
         "utils",
+        "workbench",
     }
 )
 
+# Strictly acyclic subpackage layer DAG inside workbench/:
+#   ui -> pdf -> data -> security -> ml -> config
+WORKBENCH_LAYER_DEPS: dict[str, frozenset[str]] = {
+    "config": frozenset(),
+    "ml": frozenset({"config"}),
+    "security": frozenset({"config", "ml"}),
+    "data": frozenset({"config", "security"}),
+    "pdf": frozenset({"config", "security", "data"}),
+    "ui": frozenset({"config", "security", "data", "ml", "pdf"}),
+}
+
 UI_STREAMLIT_ALLOWLIST = frozenset(
     {
-        "utils/dataset_ui.py",
-        "utils/theme.py",
-        "utils/ui_ml_helpers.py",
+        "workbench/ui/ml_helpers.py",
+        "workbench/ui/session.py",
+        "workbench/ui/theme.py",
     }
 )
 
 UI_CHART_REPORT_ALLOWLIST = frozenset(
     {
-        "utils/charts.py",
-        "utils/ui_ml_helpers.py",
+        "workbench/ui/charts.py",
+        "workbench/ui/ml_helpers.py",
     }
 )
 
@@ -94,7 +106,7 @@ def _find_import_cycles(files: list[Path]) -> list[str]:
 
     for path, src_mod in mod_by_file.items():
         for _, module, imported_names in _extract_imported_modules(path, top_level_only=True):
-            # When importing submodules from a package (`from utils.ml import training`),
+            # When importing submodules from a package (`from workbench.ml import training`),
             # prefer the exact child module target so parent re-export barrels don't mask real edges.
             resolved_children = [
                 f"{module}.{name}" for name in imported_names if f"{module}.{name}" in known_mods
@@ -151,17 +163,34 @@ class ArchitectureBoundaryTests(unittest.TestCase):
             [],
             "Circular top-level imports detected in src/caliper/:\n" + "\n".join(sdk_cycles),
         )
-        utils_cycles = _find_import_cycles(_iter_python_files(WORKBENCH_UTILS_ROOT))
+        workbench_cycles = _find_import_cycles(_iter_python_files(WORKBENCH_ROOT))
         self.assertEqual(
-            utils_cycles,
+            workbench_cycles,
             [],
-            "Circular top-level imports detected in utils/:\n" + "\n".join(utils_cycles),
+            "Circular top-level imports detected in workbench/:\n" + "\n".join(workbench_cycles),
         )
 
     def test_workbench_direction_and_ui_isolation_rules(self) -> None:
         violations: list[str] = []
 
-        # Pages and app.py only call public caliper APIs and utils, never cross-page or app imports.
+        # Legacy utils/ package is retired; no production module or test may import it.
+        python_roots = [
+            PROJECT_ROOT / "app.py",
+            *_iter_python_files(SDK_ROOT),
+            *_iter_python_files(WORKBENCH_ROOT),
+            *_iter_python_files(WORKBENCH_PAGES_ROOT),
+            *_iter_python_files(PROJECT_ROOT / "scripts"),
+            *_iter_python_files(PROJECT_ROOT / "examples"),
+            *_iter_python_files(PROJECT_ROOT / "benchmarks"),
+            *_iter_python_files(PROJECT_ROOT / "tests"),
+        ]
+        for path in python_roots:
+            rel = path.relative_to(PROJECT_ROOT).as_posix()
+            for lineno, module, _ in _extract_imported_modules(path):
+                if module == "utils" or module.startswith("utils."):
+                    violations.append(f"{rel}:{lineno}: forbidden legacy utils import '{module}'")
+
+        # Pages and app.py only call public caliper APIs and workbench, never cross-page or app imports.
         workbench_entrypoints = [PROJECT_ROOT / "app.py", *_iter_python_files(WORKBENCH_PAGES_ROOT)]
         for path in workbench_entrypoints:
             rel = path.relative_to(PROJECT_ROOT).as_posix()
@@ -175,17 +204,32 @@ class ArchitectureBoundaryTests(unittest.TestCase):
                         f"{rel}:{lineno}: UI must use public caliper APIs instead of private '{module}'"
                     )
 
-        # Non-UI utils modules must remain headless (no streamlit/plotly/reportlab/matplotlib).
-        for path in _iter_python_files(WORKBENCH_UTILS_ROOT):
+        # Enforce acyclic subpackage layers and keep UI dependencies isolated to workbench/ui and workbench/pdf.
+        for path in _iter_python_files(WORKBENCH_ROOT):
             rel = path.relative_to(PROJECT_ROOT).as_posix()
+            rel_parts = path.relative_to(WORKBENCH_ROOT).parts
+            src_layer = rel_parts[0] if len(rel_parts) > 1 else None
+            allowed_layers = WORKBENCH_LAYER_DEPS.get(src_layer or "", frozenset())
             for lineno, module, _ in _extract_imported_modules(path):
                 top = module.split(".")[0]
+                if top == "workbench":
+                    mod_parts = module.split(".")
+                    target_layer = mod_parts[1] if len(mod_parts) > 1 else None
+                    if (
+                        src_layer is not None
+                        and target_layer in WORKBENCH_LAYER_DEPS
+                        and target_layer != src_layer
+                        and target_layer not in allowed_layers
+                    ):
+                        violations.append(
+                            f"{rel}:{lineno}: workbench.{src_layer} must not depend on workbench.{target_layer} ('{module}')"
+                        )
                 if top == "streamlit" and rel not in UI_STREAMLIT_ALLOWLIST:
-                    violations.append(f"{rel}:{lineno}: unexpected streamlit import in headless helper")
+                    violations.append(f"{rel}:{lineno}: unexpected streamlit import outside workbench/ui/")
                 if top == "plotly" and rel not in UI_CHART_REPORT_ALLOWLIST and rel not in UI_STREAMLIT_ALLOWLIST:
-                    violations.append(f"{rel}:{lineno}: unexpected plotly import outside charts/UI helpers")
-                if top in {"reportlab", "matplotlib"} and not rel.startswith("utils/pdf/"):
-                    violations.append(f"{rel}:{lineno}: unexpected PDF/matplotlib import outside utils/pdf/")
+                    violations.append(f"{rel}:{lineno}: unexpected plotly import outside workbench/ui/")
+                if top in {"reportlab", "matplotlib"} and not rel.startswith("workbench/pdf/"):
+                    violations.append(f"{rel}:{lineno}: unexpected PDF/matplotlib import outside workbench/pdf/")
 
         self.assertEqual(
             violations,

@@ -7,7 +7,19 @@ import os
 import pandas as pd
 import streamlit as st
 
-from utils.dataset_ui import (
+from workbench.config import (
+    REPORT_TEMPLATES_DIR,
+    REPORTS_DIR,
+    atomic_write,
+    get_unique_filename,
+    list_ready_datasets,
+    resolve_dataset_path,
+)
+from workbench.data import get_dataset_row_count
+from workbench.pdf import generate_pdf_report, parse_bool, validate_report_template
+from workbench.security import safe_stem
+from workbench.security.privacy import detect_sensitive_columns
+from workbench.ui.session import (
     dataframe_fingerprint,
     dataset_fingerprint,
     load_dataset_cached,
@@ -15,19 +27,7 @@ from utils.dataset_ui import (
     results_match_active,
     select_working_dataset,
 )
-from utils.paths import (
-    REPORT_TEMPLATES_DIR,
-    REPORTS_DIR,
-    atomic_write,
-    get_dataset_row_count,
-    get_unique_filename,
-    list_ready_datasets,
-    resolve_dataset_path,
-    safe_stem,
-)
-from utils.pdf import generate_pdf_report, parse_bool, validate_report_template
-from utils.privacy import detect_sensitive_columns
-from utils.theme import page_header, section_card_header
+from workbench.ui.theme import page_header, section_card_header
 
 page_header(
     "Audit Report",

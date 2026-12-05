@@ -11,25 +11,24 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
-from utils.compare_logic import column_drift_rows
-from utils.ml import (
-    save_trained_model,
-)
-from utils.paths import (
+from caliper.io.delimited import _read_delimited_text
+from workbench.config import (
     MAX_INGESTION_COLUMNS,
     MAX_INGESTION_ROWS,
-    MAX_TEXT_EXTRACT_CHARS,
     UnstructuredInputError,
-    _check_zip_bomb,
-    _read_delimited_text,
+    atomic_write,
+    list_dataset_files,
+)
+from workbench.data import (
+    MAX_TEXT_EXTRACT_CHARS,
     _read_html_from_buffer,
     _read_json_from_buffer,
     _read_parquet_from_buffer,
     _read_xml_from_buffer,
-    atomic_write,
-    list_dataset_files,
     read_tabular,
 )
+from workbench.data.drift import column_drift_rows
+from workbench.security import _check_zip_bomb, save_trained_model
 
 
 class PathsHardeningTests(unittest.TestCase):
@@ -66,7 +65,7 @@ class PathsHardeningTests(unittest.TestCase):
     def test_max_ingestion_rows_enforced_in_read_tabular(self):
         """read_tabular must reject datasets exceeding MAX_INGESTION_ROWS."""
         # Mock underlying parser returning MAX_INGESTION_ROWS + 1
-        with patch("utils.paths.readers._read_csv_from_buffer") as mock_csv:
+        with patch("workbench.data.readers._read_csv_from_buffer") as mock_csv:
             mock_csv.return_value = pd.DataFrame({"a": range(MAX_INGESTION_ROWS + 1)})
             with self.assertRaises(ValueError) as ctx:
                 read_tabular(b"a\n1", filename="oversized.csv")
@@ -130,7 +129,7 @@ class PathsHardeningTests(unittest.TestCase):
         import zipfile
         from unittest.mock import patch
 
-        from utils.paths import get_dataset_row_count
+        from workbench.data import get_dataset_row_count
 
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_p = Path(tmpdir)
@@ -140,7 +139,7 @@ class PathsHardeningTests(unittest.TestCase):
                 zf.writestr("xl/worksheets/sheet1.xml", b"0" * (55 * 1024 * 1024))
             xlsx_path.write_bytes(buf.getvalue())
 
-            with patch("utils.limits.DATASETS_DIR", tmp_p), patch(
+            with patch("workbench.config.limits.DATASETS_DIR", tmp_p), patch(
                 "openpyxl.load_workbook", side_effect=AssertionError("openpyxl should not open flagged xlsx")
             ):
                 with self.assertRaises(ValueError):
@@ -449,7 +448,7 @@ class ConcurrencyAndManifestHardeningTests(unittest.TestCase):
         import tempfile
         from pathlib import Path
 
-        from utils.paths import get_unique_filename
+        from workbench.config import get_unique_filename
 
         with tempfile.TemporaryDirectory() as tmpdir:
             target_dir = Path(tmpdir)
@@ -470,7 +469,7 @@ class ConcurrencyAndManifestHardeningTests(unittest.TestCase):
 
 class DatasetDeletionTests(unittest.TestCase):
     def test_delete_dataset_traversal_protection(self):
-        from utils.paths import delete_dataset
+        from workbench.config import delete_dataset
         with self.assertRaises(ValueError):
             delete_dataset("../../etc/passwd")
 
@@ -499,7 +498,7 @@ class QuickPasteStreamingBoundaryTests(unittest.TestCase):
         self.assertEqual(df_io.shape, (2, 2))
 
     def test_quick_paste_streaming_row_limit_enforced(self):
-        with patch("utils.parsing.pd.read_csv") as mock_read:
+        with patch("caliper.io.bounds.pd.read_csv") as mock_read:
             mock_chunk = pd.DataFrame({"a": range(1_000_001)})
             mock_read.return_value = [mock_chunk]
             with self.assertRaises(ValueError) as ctx:
@@ -516,14 +515,14 @@ class QuickPasteStreamingBoundaryTests(unittest.TestCase):
 
     def test_quick_paste_cell_limit_enforced(self):
         buf = io.BytesIO(b"a|b|c\n1|2|3\n")
-        with patch("utils.limits.MAX_INGESTION_CELLS", 2):
+        with patch("workbench.config.limits.MAX_INGESTION_CELLS", 2):
             with self.assertRaises(ValueError) as ctx:
                 read_tabular(buf, filename="pasted.csv", sep="|")
             self.assertIn("exceeds the maximum supported limit", str(ctx.exception).lower())
 
     def test_quick_paste_memory_ceiling_enforced(self):
         buf = io.BytesIO(b"a,b\n1,2\n")
-        with patch("utils.limits.ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES", 10):
+        with patch("workbench.config.limits.ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES", 10):
             with self.assertRaises(ValueError) as ctx:
                 read_tabular(buf, filename="pasted.csv", sep=",")
             self.assertIn("exceeds the maximum allowed memory budget", str(ctx.exception).lower())
@@ -561,7 +560,7 @@ class MarkupAndParquetHardeningTests(unittest.TestCase):
         buf = io.BytesIO()
         pq.write_table(tbl, buf, row_group_size=1000)
         buf.seek(0)
-        with patch("utils.limits.ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES", 1024):
+        with patch("workbench.config.limits.ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES", 1024):
             with self.assertRaisesRegex(ValueError, "memory"):
                 read_tabular(buf, filename="big.parquet")
 

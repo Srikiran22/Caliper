@@ -3,7 +3,7 @@
 Caliper installs two entry points defined in `pyproject.toml`:
 
 - `caliper` (`caliper.cli:main`): Headless validation, evaluation, drift, bundle signing/verification, and CI release-gate CLI shipped in the `caliper` wheel.
-- `caliper-ui` (`caliper.cli:launch_ui`): Optional launcher for the Streamlit workbench (`app.py`, `pages/`, `utils/`). Installing `caliper[ui]` installs the UI runtime packages (`streamlit`, `plotly`, `statsmodels`), **not** the workbench application source files. `caliper-ui` must run from a Caliper source checkout or with `CALIPER_APP_PATH=/path/to/app.py` set.
+- `caliper-ui` (`caliper.cli:launch_ui`): Optional launcher for the Streamlit workbench (`app.py`, `pages/`, `workbench/`). Installing `caliper[ui]` installs the UI runtime packages (`streamlit`, `plotly`, `statsmodels`), **not** the workbench application source files. `caliper-ui` must run from a Caliper source checkout or with `CALIPER_APP_PATH=/path/to/app.py` set.
 
 ## Exit Codes
 

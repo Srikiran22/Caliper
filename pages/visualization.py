@@ -5,7 +5,8 @@ from collections.abc import Sequence
 import pandas as pd
 import streamlit as st
 
-from utils.charts import (
+from workbench.ml import is_likely_id_column
+from workbench.ui.charts import (
     create_bar_count_plot,
     create_box_violin_plot,
     create_correlation_heatmap,
@@ -15,9 +16,8 @@ from utils.charts import (
     create_scatter_plot,
     downsample_timeseries,
 )
-from utils.dataset_ui import render_sidebar, select_working_dataset
-from utils.ml import is_likely_id_column
-from utils.theme import page_header, section_card_header
+from workbench.ui.session import render_sidebar, select_working_dataset
+from workbench.ui.theme import page_header, section_card_header
 
 page_header(
     "Interactive Visual Analytics",
