@@ -57,9 +57,9 @@ htmlcov/
 *.pkcs12
 
 # Local application data, reports, model artifacts, and benchmark outputs
-Datasets/
-Reports/
-Models/
+/Datasets/
+/Reports/
+/Models/
 *.joblib
 *.joblib*
 *.pickle

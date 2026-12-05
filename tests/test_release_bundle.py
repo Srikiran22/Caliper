@@ -408,3 +408,149 @@ class Phase5ReleaseBundleTests(unittest.TestCase):
             text = py_file.read_text(encoding="utf-8")
             self.assertNotIn("joblib.load(", text, f"Disallowed joblib.load in {py_file}")
             self.assertNotIn("pickle.load", text, f"Disallowed pickle.load in {py_file}")
+
+    def test_load_model_toctou_swap_rejected_and_single_read_invariant(self) -> None:
+        import caliper.bundle.loader as loader_mod
+        import caliper.bundle.verify as verify_mod
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            canary_pre = root / "canary_pre_read.txt"
+            canary_post = root / "canary_post_read.txt"
+            audit_p, eval_p, model_p = _write_clean_evidence(root)
+            priv_p = root / "keys" / "toctou.pem"
+            kr_p = root / "keyring.json"
+            generate_ed25519_keypair("toctou-key", priv_p, keyring_path=kr_p)
+
+            bundle_dir = root / "bundle"
+            package_bundle(
+                bundle_dir,
+                audit_path=audit_p,
+                evaluation_path=eval_p,
+                model=model_p,
+                private_key_path=priv_p,
+                key_id="toctou-key",
+                include_timestamp=False,
+            )
+
+            pre_canary_bytes = root / "pre_canary.joblib"
+            joblib.dump(_CanaryPicklePayload(str(canary_pre)), pre_canary_bytes)
+            post_canary_bytes = root / "post_canary.joblib"
+            joblib.dump(_CanaryPicklePayload(str(canary_post)), post_canary_bytes)
+            original_model_bytes = (bundle_dir / "model.joblib").read_bytes()
+
+            # Window A: attacker swaps model.joblib AFTER bounds/signature check and BEFORE single byte read.
+            orig_verify_sig = verify_mod.verify_manifest_signature
+            swapped_once = False
+
+            def _swap_before_read(*args: Any, **kwargs: Any) -> str:
+                nonlocal swapped_once
+                res = orig_verify_sig(*args, **kwargs)
+                if not swapped_once:
+                    swapped_once = True
+                    (bundle_dir / "model.joblib").write_bytes(pre_canary_bytes.read_bytes())
+                return res
+
+            try:
+                verify_mod.verify_manifest_signature = _swap_before_read  # type: ignore[assignment]
+                with self.assertRaises(BundleVerificationError):
+                    load_model(bundle_dir, keyring=kr_p)
+            finally:
+                verify_mod.verify_manifest_signature = orig_verify_sig  # type: ignore[assignment]
+            self.assertFalse(canary_pre.exists(), "Swapped bytes before single read must never be deserialized!")
+
+            # Restore clean model.joblib for Window B.
+            (bundle_dir / "model.joblib").write_bytes(original_model_bytes)
+
+            # Window B: attacker swaps model.joblib AFTER single verified read, right before joblib.load().
+            orig_read_verified = loader_mod.read_verified_artifact_bytes
+
+            def _swap_after_verified_read(*args: Any, **kwargs: Any) -> Any:
+                report, raw = orig_read_verified(*args, **kwargs)
+                (bundle_dir / "model.joblib").write_bytes(post_canary_bytes.read_bytes())
+                return report, raw
+
+            try:
+                loader_mod.read_verified_artifact_bytes = _swap_after_verified_read  # type: ignore[assignment]
+                loaded_clf = load_model(bundle_dir, keyring=kr_p)
+            finally:
+                loader_mod.read_verified_artifact_bytes = orig_read_verified  # type: ignore[assignment]
+            self.assertTrue(hasattr(loaded_clf, "predict"))
+            self.assertFalse(
+                canary_post.exists(),
+                "load_model must deserialize only the verified in-memory buffer, never re-reading disk!",
+            )
+
+    def test_verify_bounds_and_release_warning_escalation(self) -> None:
+        env = build_subprocess_env()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            audit_p, eval_p, model_p = _write_clean_evidence(root)
+            priv_p = root / "keys" / "edge.pem"
+            kr_p = root / "keyring.json"
+            generate_ed25519_keypair("edge-key", priv_p, keyring_path=kr_p)
+
+            bundle_dir = root / "bundle"
+            package_bundle(
+                bundle_dir,
+                audit_path=audit_p,
+                evaluation_path=eval_p,
+                model=model_p,
+                private_key_path=priv_p,
+                key_id="edge-key",
+                include_timestamp=False,
+            )
+            self.assertEqual(verify_bundle(root / "missing_bundle", keyring_path=kr_p).exit_code, 4)
+            (bundle_dir / "extra_unlisted.txt").write_text("rogue", encoding="utf-8")
+            unlisted_rep = verify_bundle(bundle_dir, keyring_path=kr_p)
+            self.assertEqual(unlisted_rep.exit_code, 4)
+            self.assertIn("unlisted", (unlisted_rep.error or "").lower())
+            (bundle_dir / "extra_unlisted.txt").unlink()
+
+            (bundle_dir / "manifest.sig").unlink()
+            self.assertEqual(verify_bundle(bundle_dir, require_signature=True).exit_code, 4)
+            self.assertEqual(verify_bundle(bundle_dir, require_signature=False).exit_code, 0)
+
+            cli_key = root / "keys" / "cli.pem"
+            cli_kr = root / "cli-keyring.json"
+            r_kg = subprocess.run(
+                [sys.executable, "-m", "caliper", "keygen", "--key-id", "cli-1", "--private-key", str(cli_key), "--keyring", str(cli_kr), "--no-timestamp"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(r_kg.returncode, 0, msg=r_kg.stderr + r_kg.stdout)
+
+            warn_audit = json.loads(audit_p.read_text(encoding="utf-8"))
+            warn_audit["checks"].append(
+                {
+                    "check_id": "target_proxy",
+                    "status": "WARN",
+                    "message": "Simulated target proxy warning",
+                    "metric": 0.96,
+                    "threshold": 0.95,
+                    "check_version": "1",
+                    "sufficient_evidence": True,
+                    "evidence": {},
+                    "details": {},
+                }
+            )
+            warn_audit_p = root / "warn_audit.json"
+            warn_audit_p.write_text(json.dumps(warn_audit), encoding="utf-8")
+            pol_warn = root / "warn.toml"
+            pol_warn.write_text('[release]\nrequired_checks = ["group_leakage"]\nfail_on_warning = true\n', encoding="utf-8")
+            b_warn = root / "bundle_warn"
+            package_bundle(
+                b_warn,
+                audit_path=warn_audit_p,
+                evaluation_path=eval_p,
+                model=model_p,
+                policy_path=pol_warn,
+                private_key_path=cli_key,
+                key_id="cli-1",
+                include_timestamp=False,
+            )
+            r_rel = release_check(b_warn, policy=pol_warn, keyring=cli_kr, include_timestamp=False)
+            self.assertEqual(r_rel.decision, "REJECTED")
+            self.assertEqual(r_rel.exit_code, 1)
