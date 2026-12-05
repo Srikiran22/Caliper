@@ -10,6 +10,7 @@ import json
 import math
 import os
 import platform
+import subprocess
 import sys
 import time
 import tracemalloc
@@ -27,9 +28,14 @@ if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
 from benchmarks.datasets import BenchmarkDataset, list_benchmark_datasets, load_benchmark_dataset  # noqa: E402
-from benchmarks.faults import FAULT_CATALOGUE, evaluate_fault_trial  # noqa: E402
+from benchmarks.faults import (  # noqa: E402
+    FAULT_CATALOGUE,
+    evaluate_drift_effect_trial,
+    evaluate_fault_trial,
+)
 from caliper.audit import check_exact_duplicate_overlap, check_group_leakage, check_temporal_leakage  # noqa: E402
 from caliper.evaluation import compare_splits  # noqa: E402
+from caliper.fingerprint import get_caliper_version  # noqa: E402
 
 DEFAULT_RESULTS_PATH = PROJECT_ROOT / "benchmarks" / "results" / "latest.json"
 DEFAULT_DOCS_PATH = PROJECT_ROOT / "docs" / "BENCHMARKS.md"
@@ -56,12 +62,37 @@ def _pkg_version(dist: str) -> str:
         return "not-installed"
 
 
+def _collect_git_revision() -> tuple[str, bool]:
+    try:
+        sha = subprocess.check_output(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=PROJECT_ROOT,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        dirty = bool(
+            subprocess.check_output(
+                ["git", "status", "--porcelain"],
+                cwd=PROJECT_ROOT,
+                stderr=subprocess.DEVNULL,
+                text=True,
+            ).strip()
+        )
+        return (sha or "unavailable", dirty)
+    except Exception:
+        return ("unavailable", False)
+
+
 def _collect_environment() -> dict[str, Any]:
+    git_commit, git_dirty = _collect_git_revision()
     return {
         "python": platform.python_version(),
         "os": f"{platform.system()} {platform.release()}",
         "architecture": platform.machine(),
         "cpu_count_logical": os.cpu_count() or 1,
+        "git_commit": git_commit,
+        "git_dirty": git_dirty,
+        "caliper_source_version": get_caliper_version(),
         "packages": {
             "caliper": _pkg_version("caliper"),
             "numpy": _pkg_version("numpy"),
@@ -111,8 +142,10 @@ def run_benchmark_suite(
         for f in FAULT_CATALOGUE
     }
 
+    loaded_datasets: list[BenchmarkDataset] = []
     for ds_name in dataset_names:
         ds: BenchmarkDataset = load_benchmark_dataset(ds_name)
+        loaded_datasets.append(ds)
         t0 = time.perf_counter()
 
         ds_fault_results: dict[str, dict[str, Any]] = {}
@@ -129,13 +162,13 @@ def run_benchmark_suite(
                     drift_hits += 1
 
             rate, ci_lo, ci_hi = wilson_ci(trig, n_seeds)
-            ds_entry = {
+            ds_entry: dict[str, Any] = {
                 "triggered": trig,
                 "trials": n_seeds,
                 "rate": rate,
                 "ci_95": [ci_lo, ci_hi],
             }
-            if fault.expected_outcome == "negative_control":
+            if fault.expected_outcome.startswith("negative_control"):
                 d_rate, d_lo, d_hi = wilson_ci(drift_hits, n_seeds)
                 ds_entry["drift_flagged"] = drift_hits
                 ds_entry["drift_fpr"] = d_rate
@@ -165,6 +198,8 @@ def run_benchmark_suite(
                 "source_url": ds.source_url,
                 "licence": ds.licence,
                 "retrieval_note": ds.retrieval_note,
+                "feature_source": ds.feature_source,
+                "metadata_source": ds.metadata_source,
                 "sha256": ds.sha256_actual,
                 "elapsed_seconds": round(elapsed, 4),
                 "peak_traced_mb": round(peak_bytes / (1024 * 1024), 2),
@@ -188,11 +223,58 @@ def run_benchmark_suite(
             "ci_95": [ci_lo, ci_hi],
             "per_dataset": agg["per_dataset"],
         }
-        if fault.expected_outcome == "negative_control":
+        if fault.expected_outcome.startswith("negative_control"):
             d_rate, d_lo, d_hi = wilson_ci(agg["drift_flagged"], agg["trials"])
+            item["drift_flagged"] = agg["drift_flagged"]
             item["drift_fpr"] = d_rate
             item["drift_ci_95"] = [d_lo, d_hi]
         aggregated_faults.append(item)
+
+    # Controlled IID covariate-drift effect-size sweep (0.25 SD to 1.50 SD)
+    drift_effect_sweep: list[dict[str, Any]] = []
+    for effect_sd in (0.25, 0.50, 1.00, 1.50):
+        det_total = 0
+        trials_total = 0
+        ref_sizes: list[int] = []
+        cur_sizes: list[int] = []
+        per_ds_sweep: dict[str, Any] = {}
+        for ds in loaded_datasets:
+            det_ds = 0
+            ref_n = 0
+            cur_n = 0
+            for seed in range(n_seeds):
+                sweep_res = evaluate_drift_effect_trial(ds, effect_sd=effect_sd, seed=seed)
+                if sweep_res["detected"]:
+                    det_ds += 1
+                ref_n = int(sweep_res["ref_rows"])
+                cur_n = int(sweep_res["current_rows"])
+            ref_sizes.append(ref_n)
+            cur_sizes.append(cur_n)
+            s_rate, s_lo, s_hi = wilson_ci(det_ds, n_seeds)
+            per_ds_sweep[ds.name] = {
+                "detected": det_ds,
+                "trials": n_seeds,
+                "rate": s_rate,
+                "ci_95": [s_lo, s_hi],
+                "ref_rows": ref_n,
+                "current_rows": cur_n,
+            }
+            det_total += det_ds
+            trials_total += n_seeds
+        agg_rate, agg_lo, agg_hi = wilson_ci(det_total, trials_total)
+        drift_effect_sweep.append(
+            {
+                "effect_sd": effect_sd,
+                "detected": det_total,
+                "trials": trials_total,
+                "seeds_per_dataset": n_seeds,
+                "ref_rows_range": [min(ref_sizes), max(ref_sizes)] if ref_sizes else [0, 0],
+                "current_rows_range": [min(cur_sizes), max(cur_sizes)] if cur_sizes else [0, 0],
+                "rate": agg_rate,
+                "ci_95": [agg_lo, agg_hi],
+                "per_dataset": per_ds_sweep,
+            }
+        )
 
     # Measure live Parkinsons optimism gap (signature differentiator) from committed dataset
     park_ds = load_benchmark_dataset("parkinsons")
@@ -230,6 +312,7 @@ def run_benchmark_suite(
         "environment": _collect_environment(),
         "datasets": dataset_summaries,
         "faults": aggregated_faults,
+        "drift_effect_sweep": drift_effect_sweep,
         "optimism_gap_parkinsons": {
             "metric": cmp_rep.metric,
             "naive_mean": cmp_rep.naive_mean,
@@ -265,6 +348,8 @@ def render_benchmarks_markdown(results: dict[str, Any], *, results_rel_path: str
         "Generated automatically by [`benchmarks/run.py`](../benchmarks/run.py) from measured outputs stored in "
         f"[`benchmarks/results/latest.json`]({results_rel_path}). Numbers on this page are never hand-edited.",
         "",
+        "Controlled fault-injection recall measures whether Caliper detects the specific faults it is designed to catch under tested splits, not arbitrary real-world accuracy across unseen schemas.",
+        "",
         "```bash",
         "python benchmarks/run.py --tier full --update-docs",
         "```",
@@ -272,25 +357,29 @@ def render_benchmarks_markdown(results: dict[str, Any], *, results_rel_path: str
         "## 1. Execution Environment",
         "",
         f"- **Tier:** `{tier}` (`{n_seeds}` seeds per dataset)",
+        f"- **Source revision:** `caliper {env.get('caliper_source_version', env['packages']['caliper'])}` (`git {env.get('git_commit', 'unavailable')}`, dirty=`{env.get('git_dirty', False)}`)",
         f"- **Runtime:** Python `{env['python']}` on `{env['os']}` (`{env['architecture']}`, `{env['cpu_count_logical']}` logical CPUs)",
         f"- **Core Libraries:** `numpy {env['packages']['numpy']}`, `pandas {env['packages']['pandas']}`, "
         f"`scikit-learn {env['packages']['scikit-learn']}`, `scipy {env['packages']['scipy']}`",
         "",
-        "## 2. Checksummed Datasets",
+        "## 2. Checksummed Datasets & Provenance",
         "",
-        "| Dataset | Problem | Rows x Cols | Checksum (`sha256` prefix) | Runtime (s) | Peak Traced RAM (MB) |",
-        "|---|---|---:|---|---:|---:|",
+        "Real public feature matrices and generated group/timestamp metadata columns are labeled separately below.",
+        "",
+        "| Dataset | Problem | Rows x Cols | Feature Source | Group & Time Metadata | Checksum (`sha256` prefix) | Runtime (s) | Peak Traced RAM (MB) |",
+        "|---|---|---:|---|---|---|---:|---:|",
     ]
     for ds in results["datasets"]:
         lines.append(
             f"| {ds['title']} ([spec](../benchmarks/datasets/{ds['name']}.toml)) | {ds['problem_type']} | "
-            f"{ds['rows']} x {ds['cols']} | `{ds['sha256'][:12]}...` | {ds['elapsed_seconds']:.4f} | {ds['peak_traced_mb']:.2f} |"
+            f"{ds['rows']} x {ds['cols']} | `{ds.get('feature_source', 'unknown')}` | `{ds.get('metadata_source', 'unknown')}` | "
+            f"`{ds['sha256'][:12]}...` | {ds['elapsed_seconds']:.4f} | {ds['peak_traced_mb']:.2f} |"
         )
 
     lines.extend(
         [
             "",
-            "## 3. Fault Detection Recall & Negative Controls (95% Wilson CIs)",
+            "## 3. Controlled Fault-Injection Recall & Negative Controls (95% Wilson CIs)",
             "",
             "| Fault ID | Expected Before Run | Target Check | Triggered / Trials | Rate | 95% Wilson CI |",
             "|---|---|---|---:|---:|---:|",
@@ -303,17 +392,38 @@ def render_benchmarks_markdown(results: dict[str, Any], *, results_rel_path: str
             f"{f['triggered']} / {f['trials']} | {f['rate']:.4f} | `[{lo:.4f}, {hi:.4f}]` |"
         )
 
-    neg = next(f for f in results["faults"] if f["expected_outcome"] == "negative_control")
-    d_lo, d_hi = neg.get("drift_ci_95", [0.0, 0.0])
+    neg_iid = next(f for f in results["faults"] if f["fault_id"] == "N1_iid_no_shift")
+    iid_lo, iid_hi = neg_iid.get("drift_ci_95", [0.0, 0.0])
+    neg_grp = next(f for f in results["faults"] if f["fault_id"] == "N2_grouped_temporal_clean_split")
+    grp_lo, grp_hi = neg_grp.get("drift_ci_95", [0.0, 0.0])
     lines.extend(
         [
             "",
-            "### Per-Dataset Negative-Control False-Alarm Summary",
+            "### Negative-Control False-Alarm Breakdown (Kept Strictly Separate)",
             "",
-            f"- **Clean audit hard-failure FPR (aggregate):** `{neg['rate']:.4f}` (`{neg['triggered']} / {neg['trials']}`, 95% Wilson CI `[{neg['ci_95'][0]:.4f}, {neg['ci_95'][1]:.4f}]`)",
-            f"- **Unshifted drift warning FPR (aggregate):** `{neg.get('drift_fpr', 0.0):.4f}` (95% Wilson CI `[{d_lo:.4f}, {d_hi:.4f}]`)",
+            f"- **IID no-shift duplicate-overlap hard FPR (`N1_iid_no_shift`):** `{neg_iid['rate']:.4f}` (`{neg_iid['triggered']} / {neg_iid['trials']}`, 95% Wilson CI `[{neg_iid['ci_95'][0]:.4f}, {neg_iid['ci_95'][1]:.4f}]`)",
+            f"- **IID no-shift statistical drift false-alarm rate (`N1_iid_no_shift`):** `{neg_iid.get('drift_fpr', 0.0):.4f}` (`{neg_iid.get('drift_flagged', 0)} / {neg_iid['trials']}`, 95% Wilson CI `[{iid_lo:.4f}, {iid_hi:.4f}]`)",
+            f"- **Clean grouped & chronological audit hard FPR (`N2_grouped_temporal_clean_split`):** `{neg_grp['rate']:.4f}` (`{neg_grp['triggered']} / {neg_grp['trials']}`, 95% Wilson CI `[{neg_grp['ci_95'][0]:.4f}, {neg_grp['ci_95'][1]:.4f}]`)",
+            f"- **Clean grouped & chronological split drift warning rate (`N2_grouped_temporal_clean_split`):** `{neg_grp.get('drift_fpr', 0.0):.4f}` (`{neg_grp.get('drift_flagged', 0)} / {neg_grp['trials']}`, 95% Wilson CI `[{grp_lo:.4f}, {grp_hi:.4f}]`) — reflects real feature variance across disjoint cohorts/time windows rather than statistical null calibration.",
             "",
-            "## 4. Real-Dataset Optimism Gap (`caliper compare-splits`)",
+            "## 4. Controlled Drift Effect-Size Sweep (IID Baseline)",
+            "",
+            "| Shift Magnitude | Reference Rows (range) | Current Rows (range) | Detected / Trials | Rate | 95% Wilson CI |",
+            "|---:|---|---|---:|---:|---:|",
+        ]
+    )
+    for sw in results.get("drift_effect_sweep", []):
+        slo, shi = sw["ci_95"]
+        r_lo, r_hi = sw["ref_rows_range"]
+        c_lo, c_hi = sw["current_rows_range"]
+        lines.append(
+            f"| `+{sw['effect_sd']:.2f} SD` | `{r_lo}..{r_hi}` | `{c_lo}..{c_hi}` | "
+            f"{sw['detected']} / {sw['trials']} | {sw['rate']:.4f} | `[{slo:.4f}, {shi:.4f}]` |"
+        )
+    lines.extend(
+        [
+            "",
+            "## 5. Real-Dataset Optimism Gap (`caliper compare-splits`)",
             "",
             f"Measured on [`examples/data/parkinsons.csv`](../examples/data/parkinsons.csv) (`195` recordings across `32` subjects; "
             f"`{opt['repeats_completed']}/{opt['repeats_requested']}` paired two-class repeats):",
@@ -323,12 +433,12 @@ def render_benchmarks_markdown(results: dict[str, Any], *, results_rel_path: str
             f"| `{opt['metric']}` | `{opt['naive_mean']:.4f}` | `{opt['safe_mean']:.4f}` | "
             f"`+{opt['gap_mean']:.4f}` | `[{opt['ci_95'][0]:.4f}, {opt['ci_95'][1]:.4f}]` |",
             "",
-            "## 5. Audit Micro-Throughput Probe",
+            "## 6. Audit Micro-Throughput Probe",
             "",
             f"- Audited `{tp['train_rows']:,}` train + `{tp['test_rows']:,}` test rows across duplicate, group, and temporal checks in "
             f"`{tp['elapsed_seconds']:.4f} s` (`{tp['rows_per_second']:,} rows/s`). Run `python scripts/benchmark.py --suite audit` for 500k-row stress measurements.",
             "",
-            "## 6. What Caliper Misses & Known Limitations",
+            "## 7. What Caliper Misses & Known Limitations",
             "",
             "Caliper explicitly documents fault classes outside its detection guarantees (verified with `0.0000` recall above):",
             "",

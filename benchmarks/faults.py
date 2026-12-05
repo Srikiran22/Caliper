@@ -96,13 +96,29 @@ FAULT_CATALOGUE: tuple[FaultSpec, ...] = (
         description="Shifts primary numeric feature distribution by +1.5 reference std in current split.",
     ),
     FaultSpec(
-        fault_id="N1_negative_control_clean_split",
+        fault_id="N1_iid_no_shift",
+        title="IID no-shift negative control",
+        expected_outcome="negative_control_iid",
+        target_check="drift_and_overlap",
+        description="Independent identically distributed 75/25 random split with zero injected shift; measures statistical false alarms.",
+    ),
+    FaultSpec(
+        fault_id="N2_grouped_temporal_clean_split",
         title="Clean disjoint grouped & chronological split",
-        expected_outcome="negative_control",
+        expected_outcome="negative_control_grouped",
         target_check="audit_gate",
-        description="Disjoint entity groups and strictly separated chronological windows; measures false alarms.",
+        description="Disjoint entity groups and strictly separated chronological windows; measures audit hard-FPR and realistic grouped drift warning rate.",
     ),
 )
+
+
+def _iid_clean_split(ds: BenchmarkDataset, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
+    df = ds.df.copy().reset_index(drop=True)
+    if ds.problem_type == "Classification" and int(df[ds.target_col].value_counts().min()) >= 2:
+        tr, te = train_test_split(df, test_size=0.25, stratify=df[ds.target_col], random_state=seed)
+    else:
+        tr, te = train_test_split(df, test_size=0.25, random_state=seed)
+    return tr.reset_index(drop=True), te.reset_index(drop=True)
 
 
 def _clean_disjoint_split(ds: BenchmarkDataset, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -123,7 +139,33 @@ def evaluate_fault_trial(ds: BenchmarkDataset, fault: FaultSpec, *, seed: int) -
     feats = list(ds.feature_cols)
     fid = fault.fault_id
 
-    if fid == "N1_negative_control_clean_split":
+    if fid == "N1_iid_no_shift":
+        tr, te = _iid_clean_split(ds, seed)
+        # Measure clean duplicate-overlap hard failure separately from statistical IID drift false alarms.
+        dup_res = run_audit(
+            tr,
+            te,
+            target_col=ds.target_col,
+            id_col=ds.id_col,
+            feature_cols=feats,
+        )
+        hard_fail = compute_exit_code(dup_res) != 0
+        drift_rep = run_drift(
+            reference=tr[feats],
+            current=te[feats],
+            seed=seed,
+        )
+        return {
+            "triggered": hard_fail,
+            "audit_exit_code": compute_exit_code(dup_res),
+            "warn_count": sum(1 for r in dup_res if r.status == CheckStatus.WARN),
+            "drift_flagged": drift_rep.summary["drifted_features_count"] > 0,
+            "per_check_failures": {
+                r.check_id: (r.status == CheckStatus.FAIL) for r in dup_res
+            },
+        }
+
+    if fid == "N2_grouped_temporal_clean_split":
         tr, te = _clean_disjoint_split(ds, seed)
         results = run_audit(
             tr,
@@ -135,7 +177,7 @@ def evaluate_fault_trial(ds: BenchmarkDataset, fault: FaultSpec, *, seed: int) -
             feature_cols=feats,
         )
         hard_fail = compute_exit_code(results) != 0
-        # Also test unshifted split drift false alarm separately via drift check
+        # Reported separately from IID false-positive rate as grouped/chronological split warning rate.
         drift_rep = run_drift(
             reference=tr[feats],
             current=te[feats],
@@ -285,3 +327,35 @@ def evaluate_fault_trial(ds: BenchmarkDataset, fault: FaultSpec, *, seed: int) -
         return {"triggered": feat_chk.status in {CheckStatus.WARN, CheckStatus.FAIL} and target_feat in rep.summary["drifted_features"]}
 
     raise ValueError(f"Unknown fault_id: {fid}")
+
+
+def evaluate_drift_effect_trial(
+    ds: BenchmarkDataset,
+    *,
+    effect_sd: float,
+    seed: int,
+) -> dict[str, Any]:
+    """Run one IID-baseline drift power trial shifting the primary numeric feature by ``effect_sd`` SD."""
+    feats = list(ds.feature_cols)
+    tr, te = _iid_clean_split(ds, seed)
+    num_feats = [
+        c
+        for c in feats
+        if pd.api.types.is_numeric_dtype(tr[c]) and not pd.api.types.is_bool_dtype(tr[c])
+    ]
+    target_feat = num_feats[0]
+    std = max(float(tr[target_feat].std()), 1e-3)
+    te_shift = te.copy()
+    te_shift[target_feat] = te_shift[target_feat].astype(float) + float(effect_sd) * std
+    rep = run_drift(reference=tr[feats], current=te_shift[feats], seed=seed)
+    feat_chk = next(c for c in rep.results if c.check_id == "feature_drift")
+    detected = (
+        feat_chk.status in {CheckStatus.WARN, CheckStatus.FAIL}
+        and target_feat in rep.summary["drifted_features"]
+    )
+    return {
+        "detected": bool(detected),
+        "target_feature": target_feat,
+        "ref_rows": int(len(tr)),
+        "current_rows": int(len(te)),
+    }

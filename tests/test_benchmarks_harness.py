@@ -29,8 +29,17 @@ class BenchmarkHarnessTests(unittest.TestCase):
             ds = load_benchmark_dataset(name)
             self.assertGreater(len(ds.df), 100)
             self.assertGreater(len(ds.feature_cols), 3)
-            if ds.sha256_expected:
-                self.assertEqual(ds.sha256_actual, ds.sha256_expected)
+            self.assertTrue(ds.sha256_expected, f"Expected sha256 digest in spec for {name}")
+            self.assertEqual(ds.sha256_actual, ds.sha256_expected)
+            self.assertNotEqual(ds.feature_source, "unknown")
+            self.assertNotEqual(ds.metadata_source, "unknown")
+
+        from benchmarks.datasets import _verify_expected_sha256
+
+        with self.assertRaises(ValueError):
+            _verify_expected_sha256({}, "abc", label="dummy")
+        with self.assertRaises(ValueError):
+            _verify_expected_sha256({"sha256": "0" * 64}, "1" * 64, label="dummy")
 
     def test_pr_tier_benchmark_runs_cleanly_and_reports_honest_misses(self) -> None:
         results = run_benchmark_suite(tier="pr", seeds=3, include_timestamp=False)
@@ -40,6 +49,8 @@ class BenchmarkHarnessTests(unittest.TestCase):
         self.assertGreater(results["optimism_gap_parkinsons"]["gap_mean"], 0.05)
 
         by_id = {f["fault_id"]: f for f in results["faults"]}
+        self.assertIn("N1_iid_no_shift", by_id)
+        self.assertIn("N2_grouped_temporal_clean_split", by_id)
         for fid, entry in by_id.items():
             if entry["expected_outcome"] == "should_detect":
                 self.assertGreaterEqual(
@@ -53,11 +64,18 @@ class BenchmarkHarnessTests(unittest.TestCase):
                     0.0,
                     msg=f"Expected documented miss for out_of_scope fault {fid}: {entry}",
                 )
-            elif entry["expected_outcome"] == "negative_control":
+            elif entry["expected_outcome"].startswith("negative_control"):
                 self.assertLessEqual(entry["rate"], 0.05)
+
+        sweep = results.get("drift_effect_sweep", [])
+        self.assertEqual([s["effect_sd"] for s in sweep], [0.25, 0.50, 1.00, 1.50])
+        self.assertGreaterEqual(sweep[-1]["rate"], sweep[0]["rate"])
 
         md = render_benchmarks_markdown(results)
         self.assertIn("What Caliper Misses & Known Limitations", md)
+        self.assertIn("Controlled Drift Effect-Size Sweep", md)
+        self.assertIn("N1_iid_no_shift", md)
+        self.assertIn("N2_grouped_temporal_clean_split", md)
         self.assertIn("F7_near_duplicate_noise", md)
 
     def test_committed_latest_results_trace_and_cli_execution(self) -> None:
