@@ -79,11 +79,7 @@ def _fail_report(
         check_version="1",
         sufficient_evidence=True,
     )
-    gen_ts = (
-        datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        if include_timestamp
-        else None
-    )
+    gen_ts = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if include_timestamp else None
     return VerifyReport(
         bundle_path=str(bundle_dir),
         passed=False,
@@ -461,11 +457,7 @@ def _verify_bundle_impl(
             None,
         )
 
-    gen_ts = (
-        datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        if include_timestamp
-        else None
-    )
+    gen_ts = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if include_timestamp else None
     return (
         VerifyReport(
             bundle_path=str(b_dir),

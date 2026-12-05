@@ -34,9 +34,7 @@ def _materialize_json_records(records: list[Any], *, limits_mod: Any = None) -> 
     return _sanitize_unhashable_cells(norm_df)
 
 
-def _materialize_json_streamed(
-    streamed: list[Any] | dict[str, list[Any]], *, limits_mod: Any = None
-) -> pd.DataFrame:
+def _materialize_json_streamed(streamed: list[Any] | dict[str, list[Any]], *, limits_mod: Any = None) -> pd.DataFrame:
     active_limits = limits_mod or default_limits
     if isinstance(streamed, dict):
         if len(streamed) > active_limits.MAX_INGESTION_COLUMNS:

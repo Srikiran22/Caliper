@@ -10,16 +10,20 @@ import pandas as pd
 import caliper
 
 rng = np.random.default_rng(42)
-ref_df = pd.DataFrame({
-    "age": rng.normal(40, 10, size=300),
-    "spend": rng.lognormal(3.0, 0.5, size=300),
-    "plan": rng.choice(["free", "pro", "team"], size=300, p=[0.6, 0.3, 0.1]),
-})
-cur_df = pd.DataFrame({
-    "age": rng.normal(52, 10, size=300),  # +1.2 SD mean shift
-    "spend": rng.lognormal(3.0, 0.5, size=300),
-    "plan": rng.choice(["free", "pro", "enterprise"], size=300, p=[0.5, 0.3, 0.2]),
-})
+ref_df = pd.DataFrame(
+    {
+        "age": rng.normal(40, 10, size=300),
+        "spend": rng.lognormal(3.0, 0.5, size=300),
+        "plan": rng.choice(["free", "pro", "team"], size=300, p=[0.6, 0.3, 0.1]),
+    }
+)
+cur_df = pd.DataFrame(
+    {
+        "age": rng.normal(52, 10, size=300),  # +1.2 SD mean shift
+        "spend": rng.lognormal(3.0, 0.5, size=300),
+        "plan": rng.choice(["free", "pro", "enterprise"], size=300, p=[0.5, 0.3, 0.2]),
+    }
+)
 
 profile = caliper.build_reference_profile(ref_df)
 caliper.save_reference_profile(profile, "reference_profile.json")

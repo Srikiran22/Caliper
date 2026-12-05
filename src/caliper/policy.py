@@ -72,9 +72,7 @@ _ALLOWED_EVALUATION_KEYS = frozenset(
         "positive_class",
     }
 )
-_ALLOWED_EVAL_METRICS = frozenset(
-    {"f1", "f1_macro", "accuracy", "roc_auc", "pr_auc", "mcc", "rmse", "mae", "r2"}
-)
+_ALLOWED_EVAL_METRICS = frozenset({"f1", "f1_macro", "accuracy", "roc_auc", "pr_auc", "mcc", "rmse", "mae", "r2"})
 _ALLOWED_CALIBRATION_METHODS = frozenset({"sigmoid", "isotonic", "none"})
 _ALLOWED_CALIBRATION_BINNINGS = frozenset({"uniform", "quantile"})
 _ALLOWED_SLICE_METRICS = frozenset({"accuracy", "f1", "f1_macro", "recall", "precision", "balanced_accuracy"})
@@ -187,18 +185,24 @@ class AuditPolicy:
             or not math.isfinite(float(self.max_duplicate_overlap_rate))
             or not (0.0 <= float(self.max_duplicate_overlap_rate) <= 1.0)
         ):
-            raise ValueError(
-                "audit.max_duplicate_overlap_rate must be a finite float in [0.0, 1.0]."
-            )
+            raise ValueError("audit.max_duplicate_overlap_rate must be a finite float in [0.0, 1.0].")
         if self.max_conflicting_label_rows is not None and (
             isinstance(self.max_conflicting_label_rows, bool)
             or not isinstance(self.max_conflicting_label_rows, int)
             or self.max_conflicting_label_rows < 0
         ):
             raise ValueError("audit.max_conflicting_label_rows must be a non-negative integer or null.")
-        if isinstance(self.max_shared_groups, bool) or not isinstance(self.max_shared_groups, int) or self.max_shared_groups < 0:
+        if (
+            isinstance(self.max_shared_groups, bool)
+            or not isinstance(self.max_shared_groups, int)
+            or self.max_shared_groups < 0
+        ):
             raise ValueError("audit.max_shared_groups must be a non-negative integer.")
-        if isinstance(self.max_future_leak_rows, bool) or not isinstance(self.max_future_leak_rows, int) or self.max_future_leak_rows < 0:
+        if (
+            isinstance(self.max_future_leak_rows, bool)
+            or not isinstance(self.max_future_leak_rows, int)
+            or self.max_future_leak_rows < 0
+        ):
             raise ValueError("audit.max_future_leak_rows must be a non-negative integer.")
         if (
             isinstance(self.max_null_rate, bool)
@@ -310,7 +314,10 @@ class EvaluationPolicy:
             "max_ece",
             _validate_finite_float(self.max_ece, "evaluation.max_ece", min_value=0.0, max_value=1.0),
         )
-        if not isinstance(self.calibration_method, str) or self.calibration_method.strip() not in _ALLOWED_CALIBRATION_METHODS:
+        if (
+            not isinstance(self.calibration_method, str)
+            or self.calibration_method.strip() not in _ALLOWED_CALIBRATION_METHODS
+        ):
             raise ValueError(
                 "evaluation.calibration_method must be one of 'sigmoid', 'isotonic', 'none'; "
                 f"got {self.calibration_method!r}"
@@ -321,8 +328,7 @@ class EvaluationPolicy:
             or self.calibration_binning.strip() not in _ALLOWED_CALIBRATION_BINNINGS
         ):
             raise ValueError(
-                "evaluation.calibration_binning must be one of 'uniform', 'quantile'; "
-                f"got {self.calibration_binning!r}"
+                f"evaluation.calibration_binning must be one of 'uniform', 'quantile'; got {self.calibration_binning!r}"
             )
         object.__setattr__(self, "calibration_binning", self.calibration_binning.strip())
         object.__setattr__(
@@ -377,11 +383,12 @@ class EvaluationPolicy:
             "min_lift_over_baseline",
             _validate_finite_float(self.min_lift_over_baseline, "evaluation.min_lift_over_baseline", min_value=-1.0),
         )
-        if not isinstance(self.threshold_metric, str) or self.threshold_metric.strip() not in _ALLOWED_THRESHOLD_METRICS:
+        if (
+            not isinstance(self.threshold_metric, str)
+            or self.threshold_metric.strip() not in _ALLOWED_THRESHOLD_METRICS
+        ):
             allowed_tm = ", ".join(sorted(_ALLOWED_THRESHOLD_METRICS))
-            raise ValueError(
-                f"evaluation.threshold_metric must be one of {allowed_tm}; got {self.threshold_metric!r}"
-            )
+            raise ValueError(f"evaluation.threshold_metric must be one of {allowed_tm}; got {self.threshold_metric!r}")
         object.__setattr__(self, "threshold_metric", self.threshold_metric.strip())
         if self.positive_class is not None and (
             not isinstance(self.positive_class, (str, int)) or isinstance(self.positive_class, bool)
@@ -442,14 +449,14 @@ class DriftPolicy:
         object.__setattr__(
             self,
             "max_missingness_shift",
-            _validate_finite_float(self.max_missingness_shift, "drift.max_missingness_shift", min_value=0.0, max_value=1.0),
+            _validate_finite_float(
+                self.max_missingness_shift, "drift.max_missingness_shift", min_value=0.0, max_value=1.0
+            ),
         )
         object.__setattr__(
             self,
             "fdr_alpha",
-            _validate_finite_float(
-                self.fdr_alpha, "drift.fdr_alpha", min_value=0.0, max_value=1.0, exclusive_min=True
-            ),
+            _validate_finite_float(self.fdr_alpha, "drift.fdr_alpha", min_value=0.0, max_value=1.0, exclusive_min=True),
         )
         object.__setattr__(
             self,
@@ -505,9 +512,7 @@ class ReleasePolicy:
             or not isinstance(self.inconclusive_exit_code, int)
             or self.inconclusive_exit_code not in {0, 1, 4}
         ):
-            raise ValueError(
-                f"release.inconclusive_exit_code must be 0, 1, or 4; got {self.inconclusive_exit_code!r}"
-            )
+            raise ValueError(f"release.inconclusive_exit_code must be 0, 1, or 4; got {self.inconclusive_exit_code!r}")
 
 
 def resolve_policy_path(explicit_path: Path | None) -> Path | None:

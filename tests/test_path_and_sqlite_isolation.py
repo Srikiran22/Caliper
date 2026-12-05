@@ -61,9 +61,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
     # Spreadsheet formula-injection neutralization
     # -------------------------------------------------------------------------
     def test_formula_injection_strips_leading_whitespace_triggers(self):
-        df = pd.DataFrame({
-            "col": ["  =cmd|' /C calc'!A0", "\t+123", "\r-456", "   @SUM(A1:A5)", "normal text"]
-        })
+        df = pd.DataFrame({"col": ["  =cmd|' /C calc'!A0", "\t+123", "\r-456", "   @SUM(A1:A5)", "normal text"]})
         sanitized = sanitize_for_csv_export(df)
         self.assertTrue(sanitized["col"].iloc[0].startswith("'"))
         self.assertTrue(sanitized["col"].iloc[1].startswith("'"))
@@ -118,11 +116,13 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
     def test_ml_temporal_chronological_sort_and_train_cv(self):
         # Shuffled timestamps
         dates = pd.to_datetime(["2026-01-05", "2026-01-01", "2026-01-04", "2026-01-02", "2026-01-03", "2026-01-06"])
-        df = pd.DataFrame({
-            "timestamp": dates,
-            "feature": [50.0, 10.0, 40.0, 20.0, 30.0, 60.0],
-            "target": [5.0, 1.0, 4.0, 2.0, 3.0, 6.0],
-        })
+        df = pd.DataFrame(
+            {
+                "timestamp": dates,
+                "feature": [50.0, 10.0, 40.0, 20.0, 30.0, 60.0],
+                "target": [5.0, 1.0, 4.0, 2.0, 3.0, 6.0],
+            }
+        )
         res = train_and_evaluate_model(
             df=df,
             target_col="target",
@@ -177,11 +177,13 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
     # Feature importance parent grouping avoids prefix collision
     # -------------------------------------------------------------------------
     def test_feature_importance_prefix_collision(self):
-        df = pd.DataFrame({
-            "cat": ["a", "b", "a", "b"] * 10,
-            "category_type": ["x", "y", "x", "y"] * 10,
-            "target": [0, 1, 0, 1] * 10,
-        })
+        df = pd.DataFrame(
+            {
+                "cat": ["a", "b", "a", "b"] * 10,
+                "category_type": ["x", "y", "x", "y"] * 10,
+                "target": [0, 1, 0, 1] * 10,
+            }
+        )
         res = train_and_evaluate_model(
             df=df,
             target_col="target",
@@ -199,11 +201,13 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
     # P-04, P-05, P-11: Chart visualization self-sampling
     # -------------------------------------------------------------------------
     def test_charts_self_sample_large_datasets(self):
-        large_df = pd.DataFrame({
-            "x": np.random.randn(30_000),
-            "y": np.random.randn(30_000),
-            "cat": ["group_" + str(i % 10) for i in range(30_000)],
-        })
+        large_df = pd.DataFrame(
+            {
+                "x": np.random.randn(30_000),
+                "y": np.random.randn(30_000),
+                "cat": ["group_" + str(i % 10) for i in range(30_000)],
+            }
+        )
         # Scatter self-bounds
         fig_scatter = create_scatter_plot(large_df, x_col="x", y_col="y")
         self.assertIsNotNone(fig_scatter)
@@ -221,14 +225,15 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
     # -------------------------------------------------------------------------
     def test_downsample_timeseries_strictly_obeys_max_points(self):
         n = 10_000
-        df = pd.DataFrame({
-            "t": pd.date_range("2026-01-01", periods=n, freq="min"),
-            "y": np.arange(n),
-            "hue": [f"grp_{i % 500}" for i in range(n)],  # 500 groups
-        })
+        df = pd.DataFrame(
+            {
+                "t": pd.date_range("2026-01-01", periods=n, freq="min"),
+                "y": np.arange(n),
+                "hue": [f"grp_{i % 500}" for i in range(n)],  # 500 groups
+            }
+        )
         downsampled = downsample_timeseries(df, x_col="t", y_col="y", hue_col="hue", max_points=1000)
         self.assertLessEqual(len(downsampled), 1000)
-
 
     # -------------------------------------------------------------------------
     # Drive-relative and Windows reserved name rejection
@@ -242,7 +247,6 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         with self.assertRaises(ValueError) as ctx:
             delete_dataset("CON.csv")
         self.assertIn("Windows reserved device name", str(ctx.exception))
-
 
     # -------------------------------------------------------------------------
     # PDF population integrity updates analyzed_rows on sampling
@@ -263,10 +267,12 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
     # Scatter plot trendline renders successfully on sampled data
     # -------------------------------------------------------------------------
     def test_scatter_plot_trendline_on_large_sampled_df(self):
-        df = pd.DataFrame({
-            "x": [float(i) for i in range(30_000)],
-            "y": [float(i) * 2.0 for i in range(30_000)],
-        })
+        df = pd.DataFrame(
+            {
+                "x": [float(i) for i in range(30_000)],
+                "y": [float(i) * 2.0 for i in range(30_000)],
+            }
+        )
         fig = create_scatter_plot(df, x_col="x", y_col="y", add_trendline=True)
         self.assertIsNotNone(fig)
 
@@ -296,10 +302,10 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
                 fp2 = dataset_fingerprint("swap.csv", force_refresh=True)
                 self.assertNotEqual(fp1, fp2)
 
-
     def test_get_unique_filename_persistent_permission_error_bounded(self):
         """Persistent PermissionError must fail closed after attempt ceiling, not loop infinitely."""
         from unittest.mock import patch
+
         with tempfile.TemporaryDirectory() as tmp:
             tmp_p = Path(tmp)
             with patch("os.open", side_effect=PermissionError("Mocked access denied")):
@@ -309,11 +315,13 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
 
     def test_feature_importance_exact_encoder_metadata(self):
         """Feature importance grouping must use encoder metadata so overlapping names are not misattributed."""
-        df = pd.DataFrame({
-            "cat": ["food_a", "other"] * 10,
-            "cat_food": ["x", "y"] * 10,
-            "target": [0, 1] * 10,
-        })
+        df = pd.DataFrame(
+            {
+                "cat": ["food_a", "other"] * 10,
+                "cat_food": ["x", "y"] * 10,
+                "target": [0, 1] * 10,
+            }
+        )
         res = train_and_evaluate_model(
             df=df,
             target_col="target",
@@ -350,6 +358,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         from sklearn.linear_model import LinearRegression
 
         from workbench.security import load_trained_model
+
         with tempfile.TemporaryDirectory() as tmp:
             tmp_p = Path(tmp)
             lr = LinearRegression()
@@ -365,6 +374,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
             loaded = load_trained_model(m_path, allowed_dir=tmp_p)
             self.assertIsNotNone(loaded)
             self.assertIn("pipeline", loaded)
+
     def test_read_tabular_enforces_size_limit_on_raw_file_handles(self):
         """read_tabular must enforce MAX_UPLOAD_BYTES even on file handles lacking a .size attribute."""
         with tempfile.NamedTemporaryFile("wb", delete=False) as f:
@@ -379,11 +389,13 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
 
     def test_ml_single_pass_cross_validate(self):
         """train_and_evaluate_model evaluates multi-metric CV in a single pass."""
-        df = pd.DataFrame({
-            "x1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
-            "x2": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0],
-            "target": ["A", "B", "A", "B", "A", "B", "A", "B"],
-        })
+        df = pd.DataFrame(
+            {
+                "x1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+                "x2": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0],
+                "target": ["A", "B", "A", "B", "A", "B", "A", "B"],
+            }
+        )
         res = train_and_evaluate_model(
             df=df,
             target_col="target",
@@ -401,10 +413,19 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
     def test_line_chart_adversarial_chronological_ordering(self):
         """Line chart establishes chronological ordering for scrambled timestamps, duplicates, and gaps."""
         from workbench.ui.charts import create_line_chart
+
         # Scrambled timestamps across 2020, 2021, 2024, 2025, 2026
         times = [
-            "2026-05-01", "2020-01-15", "2024-03-10", "2021-08-20", "2020-01-15",
-            "2025-11-30", "2021-02-14", "2024-03-10", "2026-12-31", "2020-06-01",
+            "2026-05-01",
+            "2020-01-15",
+            "2024-03-10",
+            "2021-08-20",
+            "2020-01-15",
+            "2025-11-30",
+            "2021-02-14",
+            "2024-03-10",
+            "2026-12-31",
+            "2020-06-01",
         ]
         values = [100.0, 5.0, 50.0, 20.0, 6.0, 80.0, 15.0, 52.0, 110.0, 8.0]
         df = pd.DataFrame({"timestamp": times, "metric": values})
@@ -421,6 +442,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         import uuid
 
         from caliper.io.bounds import _check_string_cardinality_amplification
+
         # Create a buffer > 10MB with 40 unique string columns
         header = ",".join([f"col_{i}" for i in range(40)]) + "\n"
         buf = io.BytesIO()
@@ -438,13 +460,13 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
             _check_string_cardinality_amplification(buf, sep=",", encoding="utf-8")
         self.assertIn("exceeding the memory-safety limit", str(ctx.exception))
 
-
     def test_deep_dataframe_memory_guard(self):
         """read_tabular rejects DataFrames that exceed MAX_DATAFRAME_MEMORY_BYTES."""
         from unittest.mock import patch
 
         from workbench.config import ResourcePolicy
         from workbench.data import read_tabular
+
         df = pd.DataFrame({"a": range(100), "b": range(100)})
         # Patch memory ceiling to 1 KB to test fail-closed behavior
         with patch.object(ResourcePolicy, "MAX_DATAFRAME_MEMORY_BYTES", 1024):
@@ -457,6 +479,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         import uuid
 
         from workbench.data import read_tabular
+
         buf = io.BytesIO()
         header = ",".join([f"col_{i}" for i in range(40)]) + "\n"
         buf.write(header.encode("utf-8"))
@@ -478,6 +501,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         """Repeated high-cardinality values across chunks increment observations deterministically."""
 
         from caliper.io.bounds import _read_chunked_delimited_buffer
+
         # 30,000 rows (2 chunks: 25k and 5k) of 80% unique strings repeating the same set
         unique_pool = [f"token_{i}" for i in range(20000)] + ["fixed"] * 5000
         # Replicate for chunk 1 and chunk 2
@@ -495,6 +519,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
 
         from caliper.io.bounds import _read_chunked_delimited_buffer
         from workbench.config import ResourcePolicy
+
         # 1 high-cardinality column, 9 low-cardinality columns
         rows = 100
         lines = ["high,c1,c2,c3,c4,c5,c6,c7,c8,c9"]
@@ -512,6 +537,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         from unittest.mock import patch
 
         from caliper.io.bounds import _read_chunked_delimited_buffer
+
         # 60,000 rows across 3 chunks
         lines = ["c1,c2\n"] + ["1,2\n"] * 60000
         buf = io.BytesIO("".join(lines).encode("utf-8"))
@@ -523,6 +549,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
     def test_downsample_timeseries_non_iso_string_dates_chronological(self):
         """downsample_timeseries sorts non-ISO date strings chronologically by datetime, not alphabetically."""
         from workbench.ui.charts import downsample_timeseries
+
         dates = ["1/2/2024", "10/1/2023", "2/1/2024", "12/1/2023"] * 30
         df = pd.DataFrame({"date": dates, "val": range(len(dates))})
         ds = downsample_timeseries(df, x_col="date", y_col="val", max_points=20)
@@ -536,6 +563,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         import numpy as np
 
         from workbench.ui.charts import downsample_timeseries
+
         # 1000 points descending with duplicates, gaps, and extreme spikes
         rng = pd.date_range("2024-01-01", periods=1000, freq="h", tz="UTC")
         # Monotonic descending input
@@ -561,6 +589,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
 
         from workbench.config import DATASETS_DIR
         from workbench.ui.session import dataset_fingerprint
+
         DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         test_file = DATASETS_DIR / "fp_security_probe.csv"
         test_file.write_text("a,b\n1,2", encoding="utf-8")
@@ -628,8 +657,12 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
             sign_model_artifact(model_file, key_dir=tmp_p)
 
             from workbench.ml import contracts as ml_contracts
-            with patch.object(ml_contracts, "MAX_MODEL_FILE_SIZE", 10), patch.object(
-                Path, "read_bytes", side_effect=AssertionError("read_bytes must not run before stat size check")
+
+            with (
+                patch.object(ml_contracts, "MAX_MODEL_FILE_SIZE", 10),
+                patch.object(
+                    Path, "read_bytes", side_effect=AssertionError("read_bytes must not run before stat size check")
+                ),
             ):
                 with self.assertRaisesRegex(ValueError, "exceeds maximum allowed size"):
                     load_trained_model(model_file, allowed_dir=tmp_p)

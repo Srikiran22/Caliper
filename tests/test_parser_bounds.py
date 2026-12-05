@@ -139,8 +139,9 @@ class PathsHardeningTests(unittest.TestCase):
                 zf.writestr("xl/worksheets/sheet1.xml", b"0" * (55 * 1024 * 1024))
             xlsx_path.write_bytes(buf.getvalue())
 
-            with patch("workbench.config.limits.DATASETS_DIR", tmp_p), patch(
-                "openpyxl.load_workbook", side_effect=AssertionError("openpyxl should not open flagged xlsx")
+            with (
+                patch("workbench.config.limits.DATASETS_DIR", tmp_p),
+                patch("openpyxl.load_workbook", side_effect=AssertionError("openpyxl should not open flagged xlsx")),
             ):
                 with self.assertRaises(ValueError):
                     get_dataset_row_count("bomb.xlsx")
@@ -194,6 +195,7 @@ class PathsHardeningTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             from sklearn.dummy import DummyClassifier
+
             clf = DummyClassifier(strategy="most_frequent")
             clf.fit([[0], [1]], [0, 1])
             model_dir = Path(tmpdir) / "models"
@@ -264,47 +266,49 @@ class PathsHardeningTests(unittest.TestCase):
 
 class XMLMultiEncodingHardeningTests(unittest.TestCase):
     def test_utf16_internal_entity_rejected(self):
-        payload = '''<?xml version="1.0" encoding="utf-16"?>
+        payload = """<?xml version="1.0" encoding="utf-16"?>
 <!DOCTYPE lolz [
   <!ENTITY a "EXPANDED_ENTITY">
 ]>
-<root><row><val>&a;</val></row></root>'''.encode("utf-16")
+<root><row><val>&a;</val></row></root>""".encode("utf-16")
         with self.assertRaisesRegex(ValueError, "DTD/entity"):
             read_tabular(payload, filename="exploit.xml")
 
     def test_utf16le_doctype_rejected(self):
-        payload = '''<?xml version="1.0" encoding="utf-16"?>
+        payload = """<?xml version="1.0" encoding="utf-16"?>
 <!DOCTYPE root SYSTEM "evil.dtd">
-<root><row><val>1</val></row></root>'''.encode("utf-16le")
+<root><row><val>1</val></row></root>""".encode("utf-16le")
         with self.assertRaisesRegex(ValueError, "DTD/entity"):
             read_tabular(payload, filename="exploit_le.xml")
 
     def test_utf16be_doctype_rejected(self):
-        payload = '''<?xml version="1.0" encoding="utf-16"?>
+        payload = """<?xml version="1.0" encoding="utf-16"?>
 <!DOCTYPE root [ <!ENTITY test "x"> ]>
-<root><row><val>1</val></row></root>'''.encode("utf-16be")
+<root><row><val>1</val></row></root>""".encode("utf-16be")
         with self.assertRaisesRegex(ValueError, "DTD/entity"):
             read_tabular(payload, filename="exploit_be.xml")
 
     def test_utf32_doctype_rejected(self):
-        payload = '''<?xml version="1.0" encoding="utf-32"?>
+        payload = """<?xml version="1.0" encoding="utf-32"?>
 <!DOCTYPE root [ <!ENTITY x "32bit"> ]>
-<root><row><val>&x;</val></row></root>'''.encode("utf-32")
+<root><row><val>&x;</val></row></root>""".encode("utf-32")
         with self.assertRaisesRegex(ValueError, "DTD/entity"):
             read_tabular(payload, filename="exploit_32.xml")
 
     def test_padded_utf16_doctype_rejected(self):
         pad = "<!--" + "A" * 70000 + "-->"
-        payload = f'''<?xml version="1.0" encoding="utf-16"?>{pad}<!DOCTYPE root><root><row><val>1</val></row></root>'''.encode("utf-16")
+        payload = f"""<?xml version="1.0" encoding="utf-16"?>{pad}<!DOCTYPE root><root><row><val>1</val></row></root>""".encode(
+            "utf-16"
+        )
         with self.assertRaisesRegex(ValueError, "DTD/entity"):
             read_tabular(payload, filename="padded_utf16.xml")
 
     def test_valid_utf16_xml_parses_successfully(self):
-        payload = '''<?xml version="1.0" encoding="utf-16"?>
+        payload = """<?xml version="1.0" encoding="utf-16"?>
 <root>
   <row><id>1</id><name>Alice</name></row>
   <row><id>2</id><name>Bob</name></row>
-</root>'''.encode("utf-16")
+</root>""".encode("utf-16")
         df = read_tabular(payload, filename="valid_utf16.xml")
         self.assertEqual(len(df), 2)
         self.assertEqual(list(df.columns), ["id", "name"])
@@ -324,13 +328,14 @@ class IngestionBoundingTests(unittest.TestCase):
     def test_json_row_bounding(self):
         records = [{"a": i, "b": f"str_{i}"} for i in range(50)]
         import json
+
         payload = json.dumps(records).encode("utf-8")
         bounded = read_tabular(payload, filename="data.json", max_rows=4)
         self.assertEqual(len(bounded), 4)
         self.assertEqual(bounded["a"].tolist(), [0, 1, 2, 3])
 
     def test_xml_row_bounding(self):
-        rows = "".join(f"<row><id>{i}</id><val>{i*2}</val></row>" for i in range(50))
+        rows = "".join(f"<row><id>{i}</id><val>{i * 2}</val></row>" for i in range(50))
         payload = f"<root>{rows}</root>".encode()
         bounded = read_tabular(payload, filename="data.xml", max_rows=5)
         self.assertEqual(len(bounded), 5)
@@ -393,7 +398,7 @@ class AdversarialIngestionTests(unittest.TestCase):
             b"<html><body>"
             b"<table><tr><td>Nav 1</td></tr><tr><td>Nav 2</td></tr><tr><td>Nav 3</td></tr></table>"
             b"<table><tr><th>ID</th><th>Name</th><th>Score</th></tr>"
-            + b"".join(f"<tr><td>{i}</td><td>User_{i}</td><td>{i*10}</td></tr>".encode() for i in range(1, 11))
+            + b"".join(f"<tr><td>{i}</td><td>User_{i}</td><td>{i * 10}</td></tr>".encode() for i in range(1, 11))
             + b"</table></body></html>"
         )
         df = read_tabular(html_payload, filename="report.html", max_rows=2)
@@ -415,16 +420,20 @@ class AdversarialIngestionTests(unittest.TestCase):
 
     def test_column_drift_rows_unhashable_cells_accurate_uniqueness(self):
         # In-memory DataFrames with unhashable structures (lists, dicts, arrays)
-        df_a = pd.DataFrame({
-            "lists": [[1, 2], [1, 2], [3, 4], None],
-            "dicts": [{"a": 1, "b": 2}, {"b": 2, "a": 1}, {"a": 2}, None],
-            "arrays": [np.array([1, 2]), np.array([1, 2]), np.array([3, 4]), None],
-        })
-        df_b = pd.DataFrame({
-            "lists": [[1, 2], [5, 6], [7, 8], [9, 10]],
-            "dicts": [{"x": 1}, {"x": 2}, {"x": 3}, {"x": 4}],
-            "arrays": [np.array([1, 2]), np.array([5, 6]), np.array([7, 8]), np.array([9, 10])],
-        })
+        df_a = pd.DataFrame(
+            {
+                "lists": [[1, 2], [1, 2], [3, 4], None],
+                "dicts": [{"a": 1, "b": 2}, {"b": 2, "a": 1}, {"a": 2}, None],
+                "arrays": [np.array([1, 2]), np.array([1, 2]), np.array([3, 4]), None],
+            }
+        )
+        df_b = pd.DataFrame(
+            {
+                "lists": [[1, 2], [5, 6], [7, 8], [9, 10]],
+                "dicts": [{"x": 1}, {"x": 2}, {"x": 3}, {"x": 4}],
+                "arrays": [np.array([1, 2]), np.array([5, 6]), np.array([7, 8]), np.array([9, 10])],
+            }
+        )
         rows = column_drift_rows(df_a, df_b)
         self.assertEqual(len(rows), 3)
         row_map = {r["Column"]: r for r in rows}
@@ -470,6 +479,7 @@ class ConcurrencyAndManifestHardeningTests(unittest.TestCase):
 class DatasetDeletionTests(unittest.TestCase):
     def test_delete_dataset_traversal_protection(self):
         from workbench.config import delete_dataset
+
         with self.assertRaises(ValueError):
             delete_dataset("../../etc/passwd")
 
@@ -543,11 +553,7 @@ class MarkupAndParquetHardeningTests(unittest.TestCase):
         self.assertEqual(df.iloc[0]["Name"], "Alice")
 
     def test_xml_cdata_containing_doctype_text_is_not_rejected(self):
-        xml = (
-            b"<records>"
-            b"<record><id>1</id><note><![CDATA[example <!DOCTYPE html> snippet]]></note></record>"
-            b"</records>"
-        )
+        xml = b"<records><record><id>1</id><note><![CDATA[example <!DOCTYPE html> snippet]]></note></record></records>"
         df = read_tabular(xml, filename="cdata.xml")
         self.assertEqual(len(df), 1)
         self.assertIn("<!DOCTYPE html>", df.iloc[0]["note"])

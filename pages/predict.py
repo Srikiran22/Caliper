@@ -59,19 +59,17 @@ def _build_scoring_cache_id(
     """Build a cache key capturing model, dataset, and decision cutoff identity."""
     return f"{model_name}:{model_fp}::{source_name}:{data_fp}:{threshold_override}"
 
+
 page_header(
     "Batch Scoring & Simulation",
     "Verify HMAC-signed model artifacts, inspect metadata, and score new tabular datasets.",
-    badge="HMAC VERIFIED INFERENCE"
+    badge="HMAC VERIFIED INFERENCE",
 )
 
 render_sidebar()
 
 with st.container(border=True):
-    section_card_header(
-        "Select Trained Model",
-        "Cryptographically verified model artifacts signed with HMAC-SHA256"
-    )
+    section_card_header("Select Trained Model", "Cryptographically verified model artifacts signed with HMAC-SHA256")
 
     chosen_model_file = None
     bundle = None
@@ -91,18 +89,22 @@ with st.container(border=True):
             st.stop()
         else:
             if chosen_status != "Trusted":
-                st.warning(f"Artifact trust status: **{chosen_status}**. Untrusted or unsigned models will be blocked from loading to prevent code execution.")
+                st.warning(
+                    f"Artifact trust status: **{chosen_status}**. Untrusted or unsigned models will be blocked from loading to prevent code execution."
+                )
             else:
                 st.markdown(
                     f'<div class="ci-trust-row">{trust_pill("HMAC-SHA256 Verified", "ok")}'
-                    f'{trust_pill(chosen_model_file, "info")}</div>',
+                    f"{trust_pill(chosen_model_file, 'info')}</div>",
                     unsafe_allow_html=True,
                 )
 
             try:
                 bundle = load_trained_model(MODELS_DIR / chosen_model_file)
                 if bundle.get("sklearn_version_mismatch"):
-                    st.warning("This model was saved with a different scikit-learn version; execution may behave unexpectedly.")
+                    st.warning(
+                        "This model was saved with a different scikit-learn version; execution may behave unexpectedly."
+                    )
             except Exception as e:
                 logger.warning("failed to load model %s: %s", chosen_model_file, e)
                 st.error(f"Could not load model artifact: {e}")
@@ -129,7 +131,9 @@ with st.container(border=True):
 
         req_features = bundle.get("feature_cols", [])
         if req_features:
-            st.caption(f"Required predictor features ({len(req_features)}): {', '.join(f'`{f}`' for f in req_features)}")
+            st.caption(
+                f"Required predictor features ({len(req_features)}): {', '.join(f'`{f}`' for f in req_features)}"
+            )
 
         with st.expander("Export Standalone Python Inference Script", expanded=False):
             st.caption("Generate a self-contained Python script to score datasets offline using this model artifact.")
@@ -149,16 +153,13 @@ threshold_override: float | None = None
 
 if bundle is not None:
     with st.container(border=True):
-        section_card_header(
-            "Select Scoring Dataset",
-            "Choose an existing dataset or upload a new file to score"
-        )
+        section_card_header("Select Scoring Dataset", "Choose an existing dataset or upload a new file to score")
 
         data_source_mode = st.radio(
             "Scoring data source",
             ["Active workspace dataset", "Upload new scoring file"],
             horizontal=True,
-            key="predict_data_source_mode"
+            key="predict_data_source_mode",
         )
 
         if data_source_mode == "Active workspace dataset":
@@ -169,9 +170,7 @@ if bundle is not None:
         else:
             accepted_exts = sorted(ext.lstrip(".") for ext in SUPPORTED_DATASET_EXTENSIONS)
             scoring_file = st.file_uploader(
-                "Upload file for inference",
-                type=accepted_exts,
-                key="predict_file_uploader"
+                "Upload file for inference", type=accepted_exts, key="predict_file_uploader"
             )
             if scoring_file:
                 score_source_name = scoring_file.name
@@ -216,8 +215,7 @@ if bundle is not None:
 
         with st.container(border=True):
             section_card_header(
-                "Run Prediction",
-                f"Generate batch predictions for {len(score_df):,} records using `{model_disp_name}`"
+                "Run Prediction", f"Generate batch predictions for {len(score_df):,} records using `{model_disp_name}`"
             )
             st.caption(
                 "Batch prediction applies the selected model to the chosen records. "
@@ -235,7 +233,7 @@ if bundle is not None:
                     value=saved_th,
                     step=0.05,
                     key="predict_threshold_slider",
-                    help=f"Decision threshold for positive class '{pos_cls}'. Saved model default is {saved_th:.2f}."
+                    help=f"Decision threshold for positive class '{pos_cls}'. Saved model default is {saved_th:.2f}.",
                 )
 
             if st.button("Generate predictions", type="primary", key="btn_run_predictions"):
@@ -250,7 +248,9 @@ if bundle is not None:
                         if "category_drift" in preds_df.attrs:
                             drift_info = preds_df.attrs["category_drift"]
                             drift_desc = ", ".join(f"`{col}` ({len(vals)} unseen)" for col, vals in drift_info.items())
-                            st.warning(f"Category drift detected during scoring: {drift_desc}. Unseen categories were mapped to unknown per pipeline policy.")
+                            st.warning(
+                                f"Category drift detected during scoring: {drift_desc}. Unseen categories were mapped to unknown per pipeline policy."
+                            )
 
                         model_fp = _model_fingerprint(chosen_model_file)
                         data_fp = dataframe_fingerprint(score_df)
@@ -303,13 +303,21 @@ if chosen_model_file and scored_results is not None and not scored_results.empty
 
             pipe = bundle.get("pipeline")
             req_features = bundle.get("feature_cols", []) if bundle is not None else []
-            if pipe is not None and hasattr(pipe, "predict_proba") and req_features and score_df is not None and bundle is not None:
+            if (
+                pipe is not None
+                and hasattr(pipe, "predict_proba")
+                and req_features
+                and score_df is not None
+                and bundle is not None
+            ):
                 try:
                     prob_features_df = coerce_and_validate_inference_features(score_df, bundle, req_features)
                     probs = pipe.predict_proba(prob_features_df)
                     if probs.ndim == 2 and probs.shape[1] > 1:
                         raw_classes = bundle.get("classes")
-                        classes_list = list(raw_classes) if raw_classes is not None else list(getattr(pipe, "classes_", []))
+                        classes_list = (
+                            list(raw_classes) if raw_classes is not None else list(getattr(pipe, "classes_", []))
+                        )
                         if len(classes_list) >= 2:
                             pos_cls = resolve_positive_class(classes_list, bundle.get("positive_class"))
                             pos_idx = classes_list.index(pos_cls)
@@ -330,7 +338,7 @@ if chosen_model_file and scored_results is not None and not scored_results.empty
                             yaxis_title="Record Count",
                             template=plot_template(),
                             paper_bgcolor="rgba(0,0,0,0)",
-                            plot_bgcolor="rgba(0,0,0,0)"
+                            plot_bgcolor="rgba(0,0,0,0)",
                         )
                         style_plotly_fig(fig_prob)
                         st.plotly_chart(fig_prob, width="stretch", theme="streamlit")
@@ -344,8 +352,10 @@ if chosen_model_file and scored_results is not None and not scored_results.empty
                 data=csv_bytes,
                 file_name=f"scored_predictions_{src_stem}.csv",
                 mime="text/csv",
-                key="download_dedicated_predictions"
+                key="download_dedicated_predictions",
             )
             st.caption(f"Appended prediction column(s): {', '.join(f'`{c}`' for c in pred_cols)}")
     elif score_df is not None and not score_df.empty:
-        st.info("The selected model or scoring dataset has changed. Click **Generate predictions** above to score the updated dataset.")
+        st.info(
+            "The selected model or scoring dataset has changed. Click **Generate predictions** above to score the updated dataset."
+        )

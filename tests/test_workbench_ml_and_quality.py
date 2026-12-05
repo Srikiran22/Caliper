@@ -42,21 +42,23 @@ class CoreUtilityTests(unittest.TestCase):
         self.assertEqual(detect_problem_type(df, "target"), "Classification")
 
     def test_regression_requires_numeric_target_values(self):
-        df = pd.DataFrame({
-            "feature": [1, 2, 3, 4],
-            "target": ["one", "two", "three", "four"],
-        })
+        df = pd.DataFrame(
+            {
+                "feature": [1, 2, 3, 4],
+                "target": ["one", "two", "three", "four"],
+            }
+        )
         with self.assertRaisesRegex(ValueError, "numeric values"):
-            train_and_evaluate_model(
-                df, "target", ["feature"], "Linear Regression", "Regression", test_size=0.5
-            )
+            train_and_evaluate_model(df, "target", ["feature"], "Linear Regression", "Regression", test_size=0.5)
 
     def test_scatter_ignores_bad_size_column(self):
-        df = pd.DataFrame({
-            "label": ["A", "B", "C"],
-            "value": [1, 2, 3],
-            "size": [-1, 2, 3],
-        })
+        df = pd.DataFrame(
+            {
+                "label": ["A", "B", "C"],
+                "value": [1, 2, 3],
+                "size": [-1, 2, 3],
+            }
+        )
         figure = create_scatter_plot(df, "label", "value", size_col="size", add_trendline=True)
         self.assertEqual(len(figure.data), 1)
 
@@ -94,10 +96,12 @@ class CoreUtilityTests(unittest.TestCase):
 
 class ModelPersistenceTests(unittest.TestCase):
     def _train(self):
-        df = pd.DataFrame({
-            "feature": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
-            "target": [0, 0, 0, 0, 1, 1, 1, 1],
-        })
+        df = pd.DataFrame(
+            {
+                "feature": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+                "target": [0, 0, 0, 0, 1, 1, 1, 1],
+            }
+        )
         return train_and_evaluate_model(
             df, "target", ["feature"], "Logistic Regression", "Classification", test_size=0.5
         )
@@ -158,24 +162,27 @@ class AdversarialInputTests(unittest.TestCase):
         self.assertEqual(merged[cols[0]].tolist(), ["a.csv", "b.csv"])
 
     def test_ml_rejects_infinite_feature_values_with_column_names(self):
-        df = pd.DataFrame({
-            "good": range(12),
-            "hot": [1e308 * 10] * 2 + list(range(10)),
-            "bin": [i % 2 for i in range(12)],
-        })
+        df = pd.DataFrame(
+            {
+                "good": range(12),
+                "hot": [1e308 * 10] * 2 + list(range(10)),
+                "bin": [i % 2 for i in range(12)],
+            }
+        )
         with self.assertRaisesRegex(ValueError, "hot"):
-            train_and_evaluate_model(df, "bin", ["good", "hot"],
-                                     "Logistic Regression", "Classification",
-                                     test_size=0.25)
+            train_and_evaluate_model(
+                df, "bin", ["good", "hot"], "Logistic Regression", "Classification", test_size=0.25
+            )
 
     def test_ml_rejects_infinite_regression_target(self):
-        df = pd.DataFrame({
-            "f": list(range(12)),
-            "num": [float("inf")] * 2 + [float(i) for i in range(10)],
-        })
+        df = pd.DataFrame(
+            {
+                "f": list(range(12)),
+                "num": [float("inf")] * 2 + [float(i) for i in range(10)],
+            }
+        )
         with self.assertRaisesRegex(ValueError, "num"):
-            train_and_evaluate_model(df, "num", ["f"], "Linear Regression",
-                                     "Regression", test_size=0.25)
+            train_and_evaluate_model(df, "num", ["f"], "Linear Regression", "Regression", test_size=0.25)
 
     def test_pdf_flags_high_cardinality_on_modern_string_dtype(self):
         # pandas >= 3 reads CSV text as StringDtype, not object; the flags
@@ -183,7 +190,6 @@ class AdversarialInputTests(unittest.TestCase):
         from unittest.mock import patch
 
         from reportlab.platypus import Paragraph, SimpleDocTemplate, Table
-
 
         captured_text: list[str] = []
         orig_build = SimpleDocTemplate.build
@@ -220,10 +226,12 @@ class AdversarialInputTests(unittest.TestCase):
 
 class QualityIndexTests(unittest.TestCase):
     def test_quality_metrics_math(self):
-        df = pd.DataFrame({
-            "a": [1, 2, None, 4],
-            "b": [None, None, None, None],
-        })
+        df = pd.DataFrame(
+            {
+                "a": [1, 2, None, 4],
+                "b": [None, None, None, None],
+            }
+        )
         metrics = quality_metrics(df)
         self.assertEqual(metrics["rows"], 4)
         self.assertEqual(metrics["cols"], 2)
@@ -247,20 +255,21 @@ class QualityIndexTests(unittest.TestCase):
 
     def test_dashboard_and_pdf_share_one_implementation(self):
         from pathlib import Path
+
         dashboard_source = Path("pages/dashboard.py").read_text(encoding="utf-8")
-        pdf_source = "\n".join(
-            p.read_text(encoding="utf-8") for p in sorted(Path("workbench/pdf").glob("*.py"))
-        )
+        pdf_source = "\n".join(p.read_text(encoding="utf-8") for p in sorted(Path("workbench/pdf").glob("*.py")))
         self.assertIn("quality_metrics(", dashboard_source)
         self.assertIn("quality_metrics(", pdf_source)
 
 
 class PreprocessingTests(unittest.TestCase):
     def setUp(self):
-        self.df = pd.DataFrame({
-            "num": [1.0, np.nan, 3.0, 4.0],
-            "cat": ["x", None, "x", "y"],
-        })
+        self.df = pd.DataFrame(
+            {
+                "num": [1.0, np.nan, 3.0, 4.0],
+                "cat": ["x", None, "x", "y"],
+            }
+        )
 
     def test_mean_imputation(self):
         filled = fill_missing_values(self.df, numeric_strategy="mean")
@@ -335,13 +344,13 @@ class CompareLogicTests(unittest.TestCase):
 
     def test_mean_shift_is_flagged(self):
         a = pd.DataFrame({"x": [10.0] * 5})
-        b = pd.DataFrame({"x": [12.0] * 5})   # +20% relative shift
+        b = pd.DataFrame({"x": [12.0] * 5})  # +20% relative shift
         flags = column_drift_rows(a, b)[0]["Flags"]
         self.assertIn("mean shift +20.0%", flags)
 
     def test_zero_mean_column_uses_absolute_delta(self):
-        a = pd.DataFrame({"x": [-1.0, 1.0, -1.0, 1.0]})   # mean 0
-        b = pd.DataFrame({"x": [0.5, 0.5, 0.5, 0.5]})     # mean shift of +1.5
+        a = pd.DataFrame({"x": [-1.0, 1.0, -1.0, 1.0]})  # mean 0
+        b = pd.DataFrame({"x": [0.5, 0.5, 0.5, 0.5]})  # mean shift of +1.5
         flags = column_drift_rows(a, b)[0]["Flags"]
         self.assertIn("mean shift", flags)
 
@@ -369,39 +378,55 @@ class MLResourceGuardTests(unittest.TestCase):
     def test_training_refuses_oversized_workloads_with_advice(self):
         from workbench import ml as ML
         from workbench.ml import contracts as ml_contracts
-        rows = int(ml_contracts.ML_MAX_TRAIN_CELLS / 2) + 10     # half the limit, one feature
-        df = pd.DataFrame({
-            "f": range(rows),
-            "bin": [i % 2 for i in range(rows)],
-        })
+
+        rows = int(ml_contracts.ML_MAX_TRAIN_CELLS / 2) + 10  # half the limit, one feature
+        df = pd.DataFrame(
+            {
+                "f": range(rows),
+                "bin": [i % 2 for i in range(rows)],
+            }
+        )
         with (
             patch.object(ml_contracts, "ML_MAX_TRAIN_CELLS", rows // 2),
             self.assertRaisesRegex(ValueError, "safety limit"),
         ):
             ML.train_and_evaluate_model(
-                    df, "bin", ["f"], "Logistic Regression",
-                    "Classification", test_size=0.25,
-                )
+                df,
+                "bin",
+                ["f"],
+                "Logistic Regression",
+                "Classification",
+                test_size=0.25,
+            )
 
     def test_normal_sizes_train_unchanged(self):
         from workbench import ml as ML
-        df = pd.DataFrame({
-            "f": range(40),
-            "bin": [i % 2 for i in range(40)],
-        })
+
+        df = pd.DataFrame(
+            {
+                "f": range(40),
+                "bin": [i % 2 for i in range(40)],
+            }
+        )
         results = ML.train_and_evaluate_model(
-            df, "bin", ["f"], "Logistic Regression",
-            "Classification", test_size=0.25,
+            df,
+            "bin",
+            ["f"],
+            "Logistic Regression",
+            "Classification",
+            test_size=0.25,
         )
         self.assertIn("accuracy", results)
 
 
 class ModelProvenanceTests(unittest.TestCase):
     def _train(self):
-        df = pd.DataFrame({
-            "feature": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
-            "target": [0, 0, 0, 0, 1, 1, 1, 1],
-        })
+        df = pd.DataFrame(
+            {
+                "feature": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+                "target": [0, 0, 0, 0, 1, 1, 1, 1],
+            }
+        )
         return train_and_evaluate_model(
             df, "target", ["feature"], "Logistic Regression", "Classification", test_size=0.5
         )
@@ -422,6 +447,7 @@ class ModelProvenanceTests(unittest.TestCase):
 
     def test_version_mismatch_is_flagged_on_load(self):
         from workbench.security import sign_model_artifact
+
         with tempfile.TemporaryDirectory() as tmp:
             path = save_trained_model(self._train(), "stale", directory=tmp)
             bundle = joblib.load(path)
@@ -440,10 +466,12 @@ class ModelProvenanceTests(unittest.TestCase):
 
 class MLTargetFeatureSeparationTests(unittest.TestCase):
     def test_target_in_features_is_rejected(self):
-        df = pd.DataFrame({
-            "target": [0, 0, 1, 1],
-            "feat1": [1.0, 2.0, 3.0, 4.0],
-        })
+        df = pd.DataFrame(
+            {
+                "target": [0, 0, 1, 1],
+                "feat1": [1.0, 2.0, 3.0, 4.0],
+            }
+        )
         with self.assertRaisesRegex(ValueError, "cannot be included in feature columns"):
             train_and_evaluate_model(
                 df,
@@ -455,10 +483,12 @@ class MLTargetFeatureSeparationTests(unittest.TestCase):
             )
 
     def test_valid_separation_trains_successfully(self):
-        df = pd.DataFrame({
-            "target": [0, 0, 1, 1],
-            "feat1": [1.0, 2.0, 3.0, 4.0],
-        })
+        df = pd.DataFrame(
+            {
+                "target": [0, 0, 1, 1],
+                "feat1": [1.0, 2.0, 3.0, 4.0],
+            }
+        )
         res = train_and_evaluate_model(
             df,
             target_col="target",
@@ -473,6 +503,7 @@ class MLTargetFeatureSeparationTests(unittest.TestCase):
 class MLInMemoryDatasetTests(unittest.TestCase):
     def test_ml_results_match_in_memory_dataset_via_dataframe_fingerprint(self):
         from workbench.ui.session import results_match_active
+
         df = pd.DataFrame({"feat": [1, 2, 3], "target": [0, 1, 0]})
         fp = dataframe_fingerprint(df)
         results = {
@@ -488,30 +519,36 @@ class MLInMemoryDatasetTests(unittest.TestCase):
 class MLBundleVersionTests(unittest.TestCase):
     def test_newer_bundle_version_rejected(self):
         from workbench.security import load_trained_model
+
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             m_path = tmp_path / "future_model.joblib"
             import joblib
+
             joblib.dump({"bundle_version": 999, "pipeline": "mock_pipeline"}, m_path)
             with self.assertRaisesRegex(ValueError, "newer than supported version"):
                 load_trained_model(m_path, allowed_dir=tmp_path, trusted=True)
 
     def test_legacy_bundle_without_version_defaults_to_v1_and_succeeds(self):
         from workbench.security import load_trained_model
+
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             m_path = tmp_path / "legacy_v1_model.joblib"
             import joblib
+
             joblib.dump({"pipeline": "mock_pipeline"}, m_path)
             bundle = load_trained_model(m_path, allowed_dir=tmp_path, trusted=True)
             self.assertIn("pipeline", bundle)
 
     def test_invalid_bundle_version_rejected(self):
         from workbench.security import load_trained_model
+
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             m_path = tmp_path / "invalid_model.joblib"
             import joblib
+
             for bad_ver in [0, -1, "v1", 2.5]:
                 joblib.dump({"bundle_version": bad_ver, "pipeline": "mock_pipeline"}, m_path)
                 with self.assertRaises(ValueError):

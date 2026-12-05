@@ -102,15 +102,18 @@ def build_cv_splits(
             return [], notes
         if y is not None and pd.Series(y).nunique(dropna=True) >= 2:
             min_class_groups = min(
-                pd.Series(groups_arr[np.asarray(y) == cls]).nunique()
-                for cls in pd.Series(y).dropna().unique()
+                pd.Series(groups_arr[np.asarray(y) == cls]).nunique() for cls in pd.Series(y).dropna().unique()
             )
             if min_class_groups >= effective_splits:
                 sgkf = StratifiedGroupKFold(n_splits=effective_splits, shuffle=True, random_state=seed)
-                return [(np.asarray(tr, dtype=int), np.asarray(val, dtype=int)) for tr, val in sgkf.split(X, y, groups_arr)], notes
+                return [
+                    (np.asarray(tr, dtype=int), np.asarray(val, dtype=int)) for tr, val in sgkf.split(X, y, groups_arr)
+                ], notes
             notes.append("Used GroupKFold because some classes appear in fewer groups than CV folds.")
         gkf = GroupKFold(n_splits=effective_splits)
-        return [(np.asarray(tr, dtype=int), np.asarray(val, dtype=int)) for tr, val in gkf.split(X, y, groups_arr)], notes
+        return [
+            (np.asarray(tr, dtype=int), np.asarray(val, dtype=int)) for tr, val in gkf.split(X, y, groups_arr)
+        ], notes
 
     if normalized == "stratified" and y is not None:
         counts = pd.Series(y).value_counts()
@@ -170,9 +173,7 @@ def _build_inner_calibration_cv(
         seed=seed,
     )
     valid_inner = [
-        (tr, val)
-        for tr, val in inner_splits
-        if set(y_fold.iloc[tr].unique()) == expected_classes and len(val) > 0
+        (tr, val) for tr, val in inner_splits if set(y_fold.iloc[tr].unique()) == expected_classes and len(val) > 0
     ]
     return valid_inner if len(valid_inner) >= 2 else None
 
@@ -220,7 +221,11 @@ def collect_oof_predictions(
     """
     notes: list[str] = []
     if problem_type == "Classification":
-        resolved_classes = list(classes) if classes is not None else sorted(pd.Series(y).dropna().unique().tolist(), key=lambda v: (str(type(v)), str(v)))
+        resolved_classes = (
+            list(classes)
+            if classes is not None
+            else sorted(pd.Series(y).dropna().unique().tolist(), key=lambda v: (str(type(v)), str(v)))
+        )
         try:
             if classes is None:
                 resolved_classes = sorted(pd.Series(y).dropna().unique().tolist())
@@ -304,9 +309,7 @@ def collect_oof_predictions(
                 seed=seed + fold_num,
             )
             if inner_cv is None:
-                calibration_failed_reason = (
-                    f"Fold {fold_num} lacked enough inner cross-fitting splits with all classes for {calibration_method} calibration."
-                )
+                calibration_failed_reason = f"Fold {fold_num} lacked enough inner cross-fitting splits with all classes for {calibration_method} calibration."
             else:
                 try:
                     cal = CalibratedClassifierCV(

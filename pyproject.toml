@@ -111,6 +111,11 @@ known-first-party = ["caliper", "workbench", "pages"]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["E402"]
 
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
 [tool.mypy]
 python_version = "3.11"
 mypy_path = "src"

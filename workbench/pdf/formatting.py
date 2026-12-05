@@ -80,18 +80,22 @@ def validate_report_template(config: dict[str, Any]) -> dict[str, Any]:
 def _style_table(data: list[list[Any]], header_color: str, col_widths: list[float] | None = None) -> Table:
     font_reg, font_bold = _resolve_pdf_fonts()
     table = Table(data, colWidths=col_widths, repeatRows=1)
-    table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(header_color)),
-        ("TEXTCOLOR", (0, 0), (-1, 0), colors.whitesmoke),
-        ("FONTNAME", (0, 0), (-1, 0), font_bold),
-        ("FONTNAME", (0, 1), (-1, -1), font_reg),
-        ("FONTSIZE", (0, 0), (-1, -1), 7.5),
-        ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E5E7EB")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F9FAFB")]),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 3),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
-    ]))
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(header_color)),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.whitesmoke),
+                ("FONTNAME", (0, 0), (-1, 0), font_bold),
+                ("FONTNAME", (0, 1), (-1, -1), font_reg),
+                ("FONTSIZE", (0, 0), (-1, -1), 7.5),
+                ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#E5E7EB")),
+                ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F9FAFB")]),
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("TOPPADDING", (0, 0), (-1, -1), 3),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ]
+        )
+    )
     return table
 
 
@@ -107,11 +111,7 @@ def _quality_flags_for_column(series: pd.Series) -> list[str]:
         n_unique / max(len(series.dropna()), 1) > 0.95 and n_unique > 20
     ):
         flags.append("Possible ID/high-cardinality")
-    if (
-        pd.api.types.is_numeric_dtype(series)
-        and not pd.api.types.is_bool_dtype(series)
-        and not series.dropna().empty
-    ):
+    if pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series) and not series.dropna().empty:
         clean = series.dropna()
         q1, q3 = clean.quantile([0.25, 0.75])
         iqr = q3 - q1

@@ -56,9 +56,7 @@ class ReleaseDecisionReport:
         return payload
 
 
-_RESERVED_VERIFY_CHECK_IDS = frozenset(
-    {"bundle_bounds", "manifest_integrity", "artifact_signature", "manifest_hashes"}
-)
+_RESERVED_VERIFY_CHECK_IDS = frozenset({"bundle_bounds", "manifest_integrity", "artifact_signature", "manifest_hashes"})
 
 
 def _parse_bundle_checks(bundle_dir: Path) -> tuple[list[CheckResult], list[str]]:
@@ -167,11 +165,7 @@ def release_check(
         include_timestamp=include_timestamp,
     )
 
-    gen_ts = (
-        datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        if include_timestamp
-        else None
-    )
+    gen_ts = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if include_timestamp else None
 
     if not ver_res.passed:
         fail_verify_reasons: tuple[str, ...] = (ver_res.error or "Bundle cryptographic verification failed.",)
@@ -191,7 +185,9 @@ def release_check(
         if output_path is not None:
             out_p = Path(output_path)
             out_p.parent.mkdir(parents=True, exist_ok=True)
-            out_p.write_text(json.dumps(report.to_dict(include_timestamp=include_timestamp), indent=2) + "\n", encoding="utf-8")
+            out_p.write_text(
+                json.dumps(report.to_dict(include_timestamp=include_timestamp), indent=2) + "\n", encoding="utf-8"
+            )
         return report
 
     evidence_checks, missing_or_bad = _parse_bundle_checks(b_dir)
@@ -257,5 +253,7 @@ def release_check(
     if output_path is not None:
         out_p = Path(output_path)
         out_p.parent.mkdir(parents=True, exist_ok=True)
-        out_p.write_text(json.dumps(report.to_dict(include_timestamp=include_timestamp), indent=2) + "\n", encoding="utf-8")
+        out_p.write_text(
+            json.dumps(report.to_dict(include_timestamp=include_timestamp), indent=2) + "\n", encoding="utf-8"
+        )
     return report

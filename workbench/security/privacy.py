@@ -18,9 +18,19 @@ SAMPLE_ROWS = 100
 
 _EXACT_OR_TOKEN_HINTS = {"tel", "cell", "pwd", "ssn", "cvv"}
 _SUBSTRING_HINTS = (
-    "password", "passwd", "secret", "token", "api_key", "apikey",
-    "social_security", "credit_card", "card_number", "iban",
-    "phone", "mobile", "email",
+    "password",
+    "passwd",
+    "secret",
+    "token",
+    "api_key",
+    "apikey",
+    "social_security",
+    "credit_card",
+    "card_number",
+    "iban",
+    "phone",
+    "mobile",
+    "email",
 )
 _IDENTIFIER_EXACT = {"id", "uuid", "guid", "row_id", "pk"}
 _IDENTIFIER_SUFFIXES = ("_id", "_uuid", "_guid", "_pk")

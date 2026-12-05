@@ -17,5 +17,6 @@ class TestUIHardening(unittest.TestCase):
         self.assertIn("[path redacted]", sanitized)
         self.assertNotIn("C:/Users/Internal/Secret", sanitized)
 
+
 if __name__ == "__main__":
     unittest.main()

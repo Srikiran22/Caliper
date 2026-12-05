@@ -32,16 +32,18 @@ from workbench.ui.theme import page_header, section_card_header
 page_header(
     "Audit Report",
     "Compile PDF data audit reports with PII column redaction, embedded diagnostics, and saved presets.",
-    badge="PDF EXPORT"
+    badge="PDF EXPORT",
 )
 
 df, selected_file = select_working_dataset("Dataset to report")
 render_sidebar()
 
+
 def _list_templates() -> list[str]:
     if not REPORT_TEMPLATES_DIR.exists():
         return []
     return sorted(p.stem for p in REPORT_TEMPLATES_DIR.glob("*.json"))
+
 
 saved_templates = _list_templates()
 
@@ -60,9 +62,7 @@ with col_right, st.container(border=True):
     applied_template = None
     if saved_templates:
         chosen_template = st.selectbox(
-            "Load template",
-            ["(none)"] + saved_templates,
-            help="Templates store title, author, and chart settings."
+            "Load template", ["(none)"] + saved_templates, help="Templates store title, author, and chart settings."
         )
         if chosen_template != "(none)":
             try:
@@ -85,7 +85,7 @@ with col_left, st.container(border=True):
     include_charts = st.checkbox(
         "Include charts: histograms, box plots, and correlation heatmap",
         value=default_charts,
-        help="Embeds Matplotlib distribution and correlation plots in the PDF."
+        help="Embeds Matplotlib distribution and correlation plots in the PDF.",
     )
 
     sensitive_detected = list(detect_sensitive_columns(df).keys())
@@ -95,6 +95,7 @@ with col_left, st.container(border=True):
         default=[c for c in sensitive_detected if c in df.columns],
         help="Omitted from summary tables, correlations, and charts.",
     )
+
 
 def _build_report(
     dataset_name: str,
@@ -124,6 +125,7 @@ def _build_report(
     atomic_write(REPORTS_DIR / pdf_filename, pdf_bytes, mode="wb")
     return pdf_filename, pdf_bytes
 
+
 with col_right, st.container(border=True):
     section_card_header("PDF Export", "Compile active dataset report to PDF")
     if st.button("Generate PDF report", type="primary"):
@@ -136,7 +138,11 @@ with col_right, st.container(border=True):
                     except Exception:
                         total_source = None
                 pdf_filename, pdf_bytes = _build_report(
-                    selected_file, df, rep_title, author, include_charts,
+                    selected_file,
+                    df,
+                    rep_title,
+                    author,
+                    include_charts,
                     source_rows=total_source or df.shape[0],
                     analyzed_rows=df.shape[0],
                     excluded_columns=excluded_cols,
@@ -164,7 +170,7 @@ with col_right, st.container(border=True):
             label="Download PDF report",
             data=pdf_result["bytes"],
             file_name=pdf_result["filename"],
-            mime="application/pdf"
+            mime="application/pdf",
         )
 
     st.markdown("---")
@@ -180,9 +186,7 @@ with col_right, st.container(border=True):
         try:
             safe_template = safe_stem(template_name, fallback="")
             if not safe_template:
-                raise ValueError(
-                    "Template name must contain letters, numbers, spaces, '-' or '_'."
-                )
+                raise ValueError("Template name must contain letters, numbers, spaces, '-' or '_'.")
             template_file = REPORT_TEMPLATES_DIR / f"{safe_template}.json"
             if template_file.exists() and not overwrite_template:
                 raise ValueError(
@@ -195,9 +199,7 @@ with col_right, st.container(border=True):
                 "include_charts": bool(include_charts),
                 "saved_at": datetime.datetime.now().isoformat(timespec="seconds"),
             }
-            atomic_write(
-                template_file, json.dumps(config, indent=2), mode="w", encoding="utf-8"
-            )
+            atomic_write(template_file, json.dumps(config, indent=2), mode="w", encoding="utf-8")
             st.success(f"Template `{safe_template}` saved.")
         except Exception as e:
             st.error(f"Template save failed: {str(e)}")
@@ -206,12 +208,17 @@ st.markdown("---")
 with st.container(border=True):
     section_card_header("Batch Export", "Compile PDF reports across all datasets in Datasets/")
     ready_files = list_ready_datasets()
-    st.caption(f"Generates a PDF report for each of the {len(ready_files)} tabular datasets in Datasets/ using active configuration.")
+    st.caption(
+        f"Generates a PDF report for each of the {len(ready_files)} tabular datasets in Datasets/ using active configuration."
+    )
 
     max_batch = st.number_input(
         "Row limit per dataset in batch mode",
-        min_value=100, max_value=500000, value=20000, step=1000,
-        help="Caps rows loaded per dataset to keep batch runs fast."
+        min_value=100,
+        max_value=500000,
+        value=20000,
+        step=1000,
+        help="Caps rows loaded per dataset to keep batch runs fast.",
     )
 
     if st.button("Generate reports for all datasets"):
@@ -260,4 +267,3 @@ with st.container(border=True):
                 st.write("\n".join(f"- {item}" for item in failures))
         if not generated and not failures:
             st.info("No datasets found to process.")
-

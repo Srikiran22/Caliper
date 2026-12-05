@@ -20,7 +20,7 @@ from workbench.ui.theme import page_header, section_card_header, trust_pill
 page_header(
     "Dataset Drift & Compare",
     "Two-sample Kolmogorov-Smirnov tests with BH-FDR control, categorical TVD, and schema divergence.",
-    badge="KS + FDR / TVD"
+    badge="KS + FDR / TVD",
 )
 
 available = list_ready_datasets()
@@ -77,10 +77,10 @@ with st.container(border=True):
     drift_pill_text = f"{flagged_count} Drifted Feature(s)" if flagged_count > 0 else "Distribution Stable"
     st.markdown(
         f'<div class="ci-trust-row">'
-        f'{trust_pill(drift_pill_text, drift_pill_state)}'
-        f'{trust_pill("KS + BH-FDR (Q=0.05)", "info")}'
-        f'{trust_pill("TVD >= 0.20", "info")}'
-        f'</div>',
+        f"{trust_pill(drift_pill_text, drift_pill_state)}"
+        f"{trust_pill('KS + BH-FDR (Q=0.05)', 'info')}"
+        f"{trust_pill('TVD >= 0.20', 'info')}"
+        f"</div>",
         unsafe_allow_html=True,
     )
     m1, m2, m3, m4 = st.columns(4)
@@ -101,7 +101,7 @@ with st.container(border=True):
             "Drifted Features",
             f"{flagged_count} of {len(analytical_cols)}",
             delta="Stable" if flagged_count == 0 else f"{flagged_count} drift",
-            delta_color="off" if flagged_count == 0 else "inverse"
+            delta_color="off" if flagged_count == 0 else "inverse",
         )
 
 if not common:
@@ -112,7 +112,10 @@ tab_drift, tab_schema, tab_dups = st.tabs(["Drift & Changes", "Columns & Missing
 
 with tab_drift:
     with st.container(border=True):
-        section_card_header("Column-Level Metric Comparison & Statistical Drift", "Evaluated via Kolmogorov-Smirnov (KS) tests and Total Variation Distance (TVD)")
+        section_card_header(
+            "Column-Level Metric Comparison & Statistical Drift",
+            "Evaluated via Kolmogorov-Smirnov (KS) tests and Total Variation Distance (TVD)",
+        )
         if total_a > len(df_a) or total_b > len(df_b):
             st.info(
                 f"Evaluated on the first {len(df_a):,} of {total_a:,} rows for A "
@@ -120,9 +123,13 @@ with tab_drift:
             )
 
         if flagged_count > 0:
-            st.warning(f"Drift alert: significant changes detected in **{flagged_count} of {len(analytical_cols)}** analytical columns between `{name_a}` and `{name_b}`.")
+            st.warning(
+                f"Drift alert: significant changes detected in **{flagged_count} of {len(analytical_cols)}** analytical columns between `{name_a}` and `{name_b}`."
+            )
         else:
-            st.success(f"All **{len(analytical_cols)}** analytical columns are stable between `{name_a}` and `{name_b}`.")
+            st.success(
+                f"All **{len(analytical_cols)}** analytical columns are stable between `{name_a}` and `{name_b}`."
+            )
 
         display_df = drift_df.copy()
 
@@ -172,8 +179,11 @@ with tab_drift:
         for col in display_df.columns:
             if col not in ("Status", "Drift Summary", "Column"):
                 display_df[col] = display_df[col].apply(
-                    lambda v: "-" if (v is None or pd.isna(v) or str(v).strip() in {"None", "nan", "NaN"})
-                    else (f"{v:.3f}" if isinstance(v, float) else str(v))
+                    lambda v: (
+                        "-"
+                        if (v is None or pd.isna(v) or str(v).strip() in {"None", "nan", "NaN"})
+                        else (f"{v:.3f}" if isinstance(v, float) else str(v))
+                    )
                 )
 
         def _style_status(value: str) -> str:
@@ -186,8 +196,15 @@ with tab_drift:
 
         if not show_technical:
             core_cols = [
-                "Status", "Column", "Drift Summary", "Dtype Match",
-                "Missing % A", "Missing % B", "Mean A", "Mean B", "Mean Shift %"
+                "Status",
+                "Column",
+                "Drift Summary",
+                "Dtype Match",
+                "Missing % A",
+                "Missing % B",
+                "Mean A",
+                "Mean B",
+                "Mean Shift %",
             ]
             display_cols = [c for c in core_cols if c in display_df.columns]
             view = display_df[display_cols]
@@ -198,10 +215,22 @@ with tab_drift:
             )
         else:
             tech_order = [
-                "Status", "Column", "Drift Summary", "Mean Shift %",
-                "KS Stat", "KS p-adj (FDR)", "Categorical TVD",
-                "Missing % A", "Missing % B", "Dtype Match",
-                "Mean A", "Mean B", "KS p-val", "Unique A", "Unique B", "Flags",
+                "Status",
+                "Column",
+                "Drift Summary",
+                "Mean Shift %",
+                "KS Stat",
+                "KS p-adj (FDR)",
+                "Categorical TVD",
+                "Missing % A",
+                "Missing % B",
+                "Dtype Match",
+                "Mean A",
+                "Mean B",
+                "KS p-val",
+                "Unique A",
+                "Unique B",
+                "Flags",
             ]
             ordered_cols = [c for c in tech_order if c in display_df.columns] + [
                 c for c in display_df.columns if c not in tech_order

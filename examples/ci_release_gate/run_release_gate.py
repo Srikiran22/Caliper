@@ -37,8 +37,7 @@ def _run_step(cmd: list[str], *, check_zero: bool = True) -> subprocess.Complete
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if check_zero and proc.returncode != 0:
         raise RuntimeError(
-            f"Command failed (exit={proc.returncode}): {' '.join(cmd)}\n"
-            f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+            f"Command failed (exit={proc.returncode}): {' '.join(cmd)}\nSTDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
         )
     return proc
 
@@ -53,7 +52,9 @@ def _resolve_trust_inputs(
 ) -> tuple[Path | None, Path, str]:
     """Resolve signing key (external path or env secret) and pinned public keyring outside work_dir."""
     work_resolved = work_dir.resolve()
-    has_env_key = bool(os.environ.get("CALIPER_SIGNING_PRIVATE_KEY") or os.environ.get("CALIPER_SIGNING_PRIVATE_KEY_PATH"))
+    has_env_key = bool(
+        os.environ.get("CALIPER_SIGNING_PRIVATE_KEY") or os.environ.get("CALIPER_SIGNING_PRIVATE_KEY_PATH")
+    )
 
     if keyring_path is not None:
         if not keyring_path.is_file():

@@ -61,9 +61,7 @@ class CheckResult:
                 coerced = CheckStatus(self.status)
             except ValueError as exc:
                 allowed = ", ".join(s.value for s in CheckStatus)
-                raise ValueError(
-                    f"status must be one of {allowed}; got {self.status!r}"
-                ) from exc
+                raise ValueError(f"status must be one of {allowed}; got {self.status!r}") from exc
             object.__setattr__(self, "status", coerced)
 
     def to_dict(self) -> dict[str, Any]:

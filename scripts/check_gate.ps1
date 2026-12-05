@@ -5,7 +5,10 @@ $Python = if ($env:PYTHON) { $env:PYTHON } else { ".\.venv\Scripts\python.exe" }
 & $Python -m ruff check .
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-& $Python -m mypy workbench pages app.py scripts src/caliper
+& $Python -m ruff format --check .
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+& $Python -m mypy workbench pages app.py scripts src/caliper benchmarks
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 & $Python scripts/verify_pipeline.py --check-only

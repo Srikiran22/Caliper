@@ -253,7 +253,8 @@ def evaluate_calibration_gate(
     status = CheckStatus.PASS if passed else CheckStatus.FAIL
     bin_note = (
         f" Note: {holdout_metrics['sparse_bins']}/{policy.calibration_bins} uniform bins have <5 samples; consider calibration_binning='quantile'."
-        if policy.calibration_binning == "uniform" and int(holdout_metrics["sparse_bins"]) >= max(2, policy.calibration_bins // 2)
+        if policy.calibration_binning == "uniform"
+        and int(holdout_metrics["sparse_bins"]) >= max(2, policy.calibration_bins // 2)
         else None
     )
     msg = (

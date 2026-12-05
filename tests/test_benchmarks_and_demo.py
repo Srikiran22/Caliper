@@ -74,9 +74,7 @@ class TestGenerateDemoData(unittest.TestCase):
 
     def test_cli_writes_csv_files_into_temp_dir(self):
         with tempfile.TemporaryDirectory() as tmp:
-            rc = generate_demo_data.main(
-                ["--output-dir", tmp, "--rows", "100", "--seed", "11", "--verify-drift"]
-            )
+            rc = generate_demo_data.main(["--output-dir", tmp, "--rows", "100", "--seed", "11", "--verify-drift"])
             self.assertEqual(rc, 0)
             self.assertTrue((Path(tmp) / "caliper_demo_train.csv").is_file())
             self.assertTrue((Path(tmp) / "caliper_demo_drifted.csv").is_file())

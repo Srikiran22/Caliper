@@ -38,9 +38,7 @@ def _check_zip_bomb(
 ) -> None:
     """Inspect zip archive members (e.g. XLSX) using both headers and bounded streaming decompression."""
     active_limits = limits_mod or default_limits
-    limit_bytes = (
-        max_uncompressed_bytes if max_uncompressed_bytes is not None else active_limits.MAX_UPLOAD_BYTES
-    )
+    limit_bytes = max_uncompressed_bytes if max_uncompressed_bytes is not None else active_limits.MAX_UPLOAD_BYTES
     try:
         if hasattr(buffer, "seek"):
             buffer.seek(0)

@@ -23,13 +23,15 @@ class DuplicateFingerprintAndConflictingLabelsTests(unittest.TestCase):
         for trial in range(100):
             n_train = int(rng.integers(3, 18))
             n_test = int(rng.integers(2, 12))
-            train_df = pd.DataFrame({
-                "num_int": rng.choice([0, 1, 2, -0, 9], size=n_train),
-                "num_flt": rng.choice([0.0, 1.0, -0.0, np.nan, 2.5], size=n_train),
-                "flag": rng.choice([True, False], size=n_train),
-                "txt": rng.choice(["a", "b", "1", None], size=n_train),
-                "y": rng.integers(0, 2, size=n_train),
-            })
+            train_df = pd.DataFrame(
+                {
+                    "num_int": rng.choice([0, 1, 2, -0, 9], size=n_train),
+                    "num_flt": rng.choice([0.0, 1.0, -0.0, np.nan, 2.5], size=n_train),
+                    "flag": rng.choice([True, False], size=n_train),
+                    "txt": rng.choice(["a", "b", "1", None], size=n_train),
+                    "y": rng.integers(0, 2, size=n_train),
+                }
+            )
             # Sample half from train to force overlaps and half fresh
             take_idx = rng.integers(0, n_train, size=n_test)
             test_df = train_df.iloc[take_idx].copy().reset_index(drop=True)
@@ -51,30 +53,30 @@ class DuplicateFingerprintAndConflictingLabelsTests(unittest.TestCase):
         from caliper import CheckStatus
         from caliper.audit import check_conflicting_labels, check_exact_duplicate_overlap
 
-        train_df = pd.DataFrame({
-            "row_id": ["tr1", "tr2", "tr3"],
-            "x1": [1.0, 2.0, 3.0],
-            "x2": ["a", "b", "c"],
-            "y": [0, 1, 0],
-        })
-        test_df = pd.DataFrame({
-            "row_id": ["te1", "te2"],
-            "x1": [1.0, 9.0],
-            "x2": ["a", "z"],
-            "y": [1, 0],  # te1 matches tr1 features but has conflicting label y=1 vs y=0
-        })
-
-        dup_res = check_exact_duplicate_overlap(
-            train_df, test_df, target_col="y", id_col="row_id"
+        train_df = pd.DataFrame(
+            {
+                "row_id": ["tr1", "tr2", "tr3"],
+                "x1": [1.0, 2.0, 3.0],
+                "x2": ["a", "b", "c"],
+                "y": [0, 1, 0],
+            }
         )
+        test_df = pd.DataFrame(
+            {
+                "row_id": ["te1", "te2"],
+                "x1": [1.0, 9.0],
+                "x2": ["a", "z"],
+                "y": [1, 0],  # te1 matches tr1 features but has conflicting label y=1 vs y=0
+            }
+        )
+
+        dup_res = check_exact_duplicate_overlap(train_df, test_df, target_col="y", id_col="row_id")
         self.assertEqual(dup_res.status, CheckStatus.FAIL)
         self.assertEqual(dup_res.details["overlap_rows"], 1)
         self.assertIn("te1", dup_res.details["sample_overlap_ids"])
 
         # Default max_conflicting_label_rows=None emits WARN
-        conf_warn = check_conflicting_labels(
-            train_df, test_df, target_col="y", id_col="row_id"
-        )
+        conf_warn = check_conflicting_labels(train_df, test_df, target_col="y", id_col="row_id")
         self.assertEqual(conf_warn.status, CheckStatus.WARN)
         self.assertEqual(conf_warn.metric, 1)
         self.assertIn("te1", conf_warn.details["sample_conflict_ids"])
@@ -93,15 +95,19 @@ class FoldGroupLeakageAndSplittingTests(unittest.TestCase):
 
         # Holdout test groups (g9, g10) are disjoint from train (g1..g4),
         # but g1 appears in both fold 0 and fold 1 within train!
-        train_df = pd.DataFrame({
-            "gid": ["g1", "g2", "g1", "g3", "g4"],
-            "fold": [0, 0, 1, 1, 2],
-            "x": [1, 2, 3, 4, 5],
-        })
-        test_df = pd.DataFrame({
-            "gid": ["g9", "g10"],
-            "x": [6, 7],
-        })
+        train_df = pd.DataFrame(
+            {
+                "gid": ["g1", "g2", "g1", "g3", "g4"],
+                "fold": [0, 0, 1, 1, 2],
+                "x": [1, 2, 3, 4, 5],
+            }
+        )
+        test_df = pd.DataFrame(
+            {
+                "gid": ["g9", "g10"],
+                "x": [6, 7],
+            }
+        )
         res = check_group_leakage(train_df, test_df, group_col="gid", folds_col="fold")
         self.assertEqual(res.status, CheckStatus.FAIL)
         self.assertGreater(res.details["fold_shared_groups"], 0)
@@ -115,12 +121,14 @@ class FoldGroupLeakageAndSplittingTests(unittest.TestCase):
             time_holdout_split,
         )
 
-        df = pd.DataFrame({
-            "gid": [f"g{i // 3}" for i in range(30)],
-            "ts": pd.date_range("2025-01-01", periods=30, freq="D"),
-            "x": np.arange(30, dtype=float),
-            "y": ([0, 1, 0] * 10),
-        })
+        df = pd.DataFrame(
+            {
+                "gid": [f"g{i // 3}" for i in range(30)],
+                "ts": pd.date_range("2025-01-01", periods=30, freq="D"),
+                "x": np.arange(30, dtype=float),
+                "y": ([0, 1, 0] * 10),
+            }
+        )
 
         tr_a, te_a = group_holdout_split(df, group_col="gid", test_size=0.25, seed=42)
         tr_b, te_b = group_holdout_split(df, group_col="gid", test_size=0.25, seed=42)
@@ -143,21 +151,23 @@ class TemporalV2ContractProxySchemaTests(unittest.TestCase):
         from caliper import CheckStatus
         from caliper.audit import check_temporal_leakage
 
-        train_df = pd.DataFrame({
-            "obs_at": ["2025-01-01", "2025-01-10"],
-            "pred_at": ["2025-01-02", "2025-01-11"],
-            "label_end": ["2025-01-05", "2025-01-18"],
-            "x": [1.0, 2.0],
-        })
-        test_too_close = pd.DataFrame({
-            "obs_at": ["2025-01-13", "2025-01-25"],
-            "pred_at": ["2025-01-13", "2025-01-25"],
-            "x": [3.0, 4.0],
-        })
-        # Duration gap 3d < min_time_gap 7d -> FAIL
-        res_gap_fail = check_temporal_leakage(
-            train_df, test_too_close, time_col="obs_at", min_time_gap="7d"
+        train_df = pd.DataFrame(
+            {
+                "obs_at": ["2025-01-01", "2025-01-10"],
+                "pred_at": ["2025-01-02", "2025-01-11"],
+                "label_end": ["2025-01-05", "2025-01-18"],
+                "x": [1.0, 2.0],
+            }
         )
+        test_too_close = pd.DataFrame(
+            {
+                "obs_at": ["2025-01-13", "2025-01-25"],
+                "pred_at": ["2025-01-13", "2025-01-25"],
+                "x": [3.0, 4.0],
+            }
+        )
+        # Duration gap 3d < min_time_gap 7d -> FAIL
+        res_gap_fail = check_temporal_leakage(train_df, test_too_close, time_col="obs_at", min_time_gap="7d")
         self.assertEqual(res_gap_fail.status, CheckStatus.FAIL)
         self.assertGreater(res_gap_fail.details["embargo_violation_rows"], 0)
 
@@ -172,11 +182,13 @@ class TemporalV2ContractProxySchemaTests(unittest.TestCase):
         self.assertEqual(res_label_fail.status, CheckStatus.FAIL)
         self.assertGreater(res_label_fail.details["label_window_leak_rows"], 0)
 
-        test_safe = pd.DataFrame({
-            "obs_at": ["2025-01-26", "2025-01-30"],
-            "pred_at": ["2025-01-26", "2025-01-30"],
-            "x": [3.0, 4.0],
-        })
+        test_safe = pd.DataFrame(
+            {
+                "obs_at": ["2025-01-26", "2025-01-30"],
+                "pred_at": ["2025-01-26", "2025-01-30"],
+                "x": [3.0, 4.0],
+            }
+        )
         res_pass = check_temporal_leakage(
             train_df,
             test_safe,
@@ -198,9 +210,7 @@ class TemporalV2ContractProxySchemaTests(unittest.TestCase):
         res_na = check_feature_contract(train_df, test_df, target_col="tip")
         self.assertEqual(res_na.status, CheckStatus.NOT_APPLICABLE)
 
-        res_fail = check_feature_contract(
-            train_df, test_df, target_col="tip", forbidden_columns=["total_amount"]
-        )
+        res_fail = check_feature_contract(train_df, test_df, target_col="tip", forbidden_columns=["total_amount"])
         self.assertEqual(res_fail.status, CheckStatus.FAIL)
         self.assertEqual(res_fail.details["violating_columns"], ["total_amount"])
 
@@ -230,12 +240,14 @@ class TemporalV2ContractProxySchemaTests(unittest.TestCase):
 
         rng = np.random.default_rng(7)
         y = np.array([0, 1] * 30)
-        train_df = pd.DataFrame({
-            "clean_feat": rng.normal(size=60),
-            "leaky_proxy": y.astype(float) + rng.normal(scale=0.01, size=60),
-            "post_outcome_null": [np.nan if v == 0 else float(i) for i, v in enumerate(y)],
-            "y": y,
-        })
+        train_df = pd.DataFrame(
+            {
+                "clean_feat": rng.normal(size=60),
+                "leaky_proxy": y.astype(float) + rng.normal(scale=0.01, size=60),
+                "post_outcome_null": [np.nan if v == 0 else float(i) for i, v in enumerate(y)],
+                "y": y,
+            }
+        )
         test_df = train_df.iloc[:10].copy()
 
         res_warn = check_target_proxy(train_df, test_df, target_col="y")
@@ -254,16 +266,20 @@ class TemporalV2ContractProxySchemaTests(unittest.TestCase):
         from caliper import CheckStatus
         from caliper.audit import check_schema_novelty
 
-        train_df = pd.DataFrame({
-            "cat": ["a", "b", "a", "b"] * 5,
-            "num": [1.0, 2.0, 3.0, 4.0] * 5,
-            "only_train": [1] * 20,
-        })
-        test_df = pd.DataFrame({
-            "cat": ["a", "UNSEEN_1", "UNSEEN_2", "b"] * 5,
-            "num": [None, None, None, 1.0] * 5,
-            "only_test": [2] * 20,
-        })
+        train_df = pd.DataFrame(
+            {
+                "cat": ["a", "b", "a", "b"] * 5,
+                "num": [1.0, 2.0, 3.0, 4.0] * 5,
+                "only_train": [1] * 20,
+            }
+        )
+        test_df = pd.DataFrame(
+            {
+                "cat": ["a", "UNSEEN_1", "UNSEEN_2", "b"] * 5,
+                "num": [None, None, None, 1.0] * 5,
+                "only_test": [2] * 20,
+            }
+        )
         res = check_schema_novelty(train_df, test_df)
         self.assertEqual(res.status, CheckStatus.WARN)
         self.assertIn("only_train", res.details["missing_in_test"])
@@ -278,22 +294,26 @@ class TemporalV2ContractProxySchemaTests(unittest.TestCase):
             html_out = tmp_path / "audit.html"
             json_out = tmp_path / "audit.json"
 
-            pd.DataFrame({
-                "row_id": ["r1", "r2", "r3", "r4"],
-                "gid": ["g1", "g2", "g3", "g4"],
-                "ts": ["2025-01-01", "2025-01-02", "2025-01-03", "2025-01-04"],
-                "total_amount": [10.0, 20.0, 30.0, 40.0],
-                "x": [1.0, 2.0, 3.0, 4.0],
-                "y": [0, 1, 0, 1],
-            }).to_csv(train_csv, index=False)
-            pd.DataFrame({
-                "row_id": ["r5", "r6"],
-                "gid": ["g5", "g6"],
-                "ts": ["2025-01-20", "2025-01-21"],
-                "total_amount": [50.0, 60.0],
-                "x": [5.0, 6.0],
-                "y": [0, 1],
-            }).to_csv(test_csv, index=False)
+            pd.DataFrame(
+                {
+                    "row_id": ["r1", "r2", "r3", "r4"],
+                    "gid": ["g1", "g2", "g3", "g4"],
+                    "ts": ["2025-01-01", "2025-01-02", "2025-01-03", "2025-01-04"],
+                    "total_amount": [10.0, 20.0, 30.0, 40.0],
+                    "x": [1.0, 2.0, 3.0, 4.0],
+                    "y": [0, 1, 0, 1],
+                }
+            ).to_csv(train_csv, index=False)
+            pd.DataFrame(
+                {
+                    "row_id": ["r5", "r6"],
+                    "gid": ["g5", "g6"],
+                    "ts": ["2025-01-20", "2025-01-21"],
+                    "total_amount": [50.0, 60.0],
+                    "x": [5.0, 6.0],
+                    "y": [0, 1],
+                }
+            ).to_csv(test_csv, index=False)
 
             proc = subprocess.run(
                 [

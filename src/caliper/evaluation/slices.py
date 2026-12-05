@@ -14,9 +14,7 @@ from sklearn.metrics import balanced_accuracy_score, f1_score, precision_score, 
 from caliper.policy import EvaluationPolicy
 from caliper.results import CheckResult, CheckStatus
 
-_CLASSIFICATION_SLICE_METRICS = frozenset(
-    {"accuracy", "f1", "f1_macro", "recall", "precision", "balanced_accuracy"}
-)
+_CLASSIFICATION_SLICE_METRICS = frozenset({"accuracy", "f1", "f1_macro", "recall", "precision", "balanced_accuracy"})
 
 
 def _score_classification_subset(
@@ -297,9 +295,7 @@ def _score_slice_candidate(
             row_correct=row_correct,
         )
         boot_gaps.append(
-            (b_overall - b_slice)
-            if problem_type == "Classification"
-            else (b_slice - b_overall) / max(b_overall, 1e-9)
+            (b_overall - b_slice) if problem_type == "Classification" else (b_slice - b_overall) / max(b_overall, 1e-9)
         )
 
     if len(boot_gaps) >= 5:
@@ -327,7 +323,7 @@ def _score_slice_candidate(
     if residuals is not None:
         sl_res = residuals[sl.mask]
         entry["mean_residual"] = round(float(sl_res.mean()), 6)
-        entry["slice_rmse"] = round(float(np.sqrt(np.mean(sl_res ** 2))), 6)
+        entry["slice_rmse"] = round(float(np.sqrt(np.mean(sl_res**2))), 6)
     return entry
 
 
@@ -347,9 +343,7 @@ def _build_worst_slice_output(
 ) -> tuple[CheckResult, dict[str, Any]]:
     evaluated.sort(key=lambda item: (-float(item["gap"]), -int(item["support"]), str(item["slice"])))
     worst = evaluated[0]
-    failing = [
-        item for item in evaluated if item["gap"] > policy.max_worst_slice_gap and item["ci_excludes_zero"]
-    ]
+    failing = [item for item in evaluated if item["gap"] > policy.max_worst_slice_gap and item["ci_excludes_zero"]]
 
     if failing:
         reported_worst = failing[0]

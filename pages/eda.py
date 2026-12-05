@@ -13,7 +13,7 @@ logger = get_logger("EDA")
 page_header(
     "Statistical Diagnostics",
     "Univariate summaries, normality tests, correlation matrices, VIF multicollinearity, outliers, and one-way ANOVA.",
-    badge="STATISTICAL AUDIT"
+    badge="STATISTICAL AUDIT",
 )
 
 df, selected_file = select_working_dataset("Active dataset")
@@ -42,20 +42,25 @@ analysis_df, is_sampled, scope_note = sample_for_analysis(df)
 if is_sampled:
     st.info(scope_note)
 
-tab_univariate, tab_corr, tab_vif, tab_outliers, tab_hypothesis = st.tabs([
-    "Univariate & Normality",
-    "Correlation & Covariance",
-    "Multicollinearity (VIF)",
-    "Outlier Diagnostics",
-    "Group Hypothesis Testing"
-])
+tab_univariate, tab_corr, tab_vif, tab_outliers, tab_hypothesis = st.tabs(
+    [
+        "Univariate & Normality",
+        "Correlation & Covariance",
+        "Multicollinearity (VIF)",
+        "Outlier Diagnostics",
+        "Group Hypothesis Testing",
+    ]
+)
 
 # -----------------------------------------------------------------------------
 # TAB 1: UNIVARIATE & NORMALITY
 # -----------------------------------------------------------------------------
 with tab_univariate:
     with st.container(border=True):
-        section_card_header("Numerical Feature Distributions & Normality", "Summary statistics, skewness, kurtosis, and D'Agostino-Pearson normality tests")
+        section_card_header(
+            "Numerical Feature Distributions & Normality",
+            "Summary statistics, skewness, kurtosis, and D'Agostino-Pearson normality tests",
+        )
         if not num_cols:
             st.info("No numerical columns found in this dataset.")
         else:
@@ -74,16 +79,18 @@ with tab_univariate:
 
                 norm_status = assess_normality(series)
 
-                stats_list.append({
-                    "Feature": col,
-                    "Mean": round(mean_val, 3),
-                    "Std Dev": round(std_val, 3),
-                    "Median": round(median_val, 3),
-                    "IQR": round(q75 - q25, 3),
-                    "Skewness": round(skew_val, 3),
-                    "Kurtosis": round(kurt_val, 3),
-                    "Distribution": norm_status
-                })
+                stats_list.append(
+                    {
+                        "Feature": col,
+                        "Mean": round(mean_val, 3),
+                        "Std Dev": round(std_val, 3),
+                        "Median": round(median_val, 3),
+                        "IQR": round(q75 - q25, 3),
+                        "Skewness": round(skew_val, 3),
+                        "Kurtosis": round(kurt_val, 3),
+                        "Distribution": norm_status,
+                    }
+                )
 
             stats_df = pd.DataFrame(stats_list)
             st.dataframe(stats_df, width="stretch", hide_index=True)
@@ -96,12 +103,14 @@ with tab_univariate:
                 s = analysis_df[c].dropna()
                 top_val = s.mode().iloc[0] if not s.empty else "None"
                 top_freq = (s == top_val).sum() if not s.empty else 0
-                cat_summary.append({
-                    "Categorical Feature": c,
-                    "Unique Values": analysis_df[c].nunique(),
-                    "Top Level": str(top_val),
-                    "Top Level Frequency": f"{top_freq:,} ({(top_freq / max(len(s), 1)) * 100:.1f}%)"
-                })
+                cat_summary.append(
+                    {
+                        "Categorical Feature": c,
+                        "Unique Values": analysis_df[c].nunique(),
+                        "Top Level": str(top_val),
+                        "Top Level Frequency": f"{top_freq:,} ({(top_freq / max(len(s), 1)) * 100:.1f}%)",
+                    }
+                )
             st.dataframe(pd.DataFrame(cat_summary), width="stretch", hide_index=True)
 
 
@@ -110,23 +119,29 @@ with tab_univariate:
 # -----------------------------------------------------------------------------
 with tab_corr:
     with st.container(border=True):
-        section_card_header("Pairwise Feature Correlation Matrix", "Measure linear (Pearson) or monotonic (Spearman) relationships")
+        section_card_header(
+            "Pairwise Feature Correlation Matrix", "Measure linear (Pearson) or monotonic (Spearman) relationships"
+        )
         if len(num_cols) < 2:
             st.info("At least two numeric columns are required for correlation analysis.")
         else:
             col_c1, col_c2 = st.columns([1, 2])
             with col_c1:
-                corr_method = st.selectbox("Correlation Metric", ["Pearson (Linear relationships)", "Spearman (Monotonic / Non-linear rank)"])
+                corr_method = st.selectbox(
+                    "Correlation Metric", ["Pearson (Linear relationships)", "Spearman (Monotonic / Non-linear rank)"]
+                )
                 method_key = "pearson" if "Pearson" in corr_method else "spearman"
             with col_c2:
-                corr_sub_cols = st.multiselect("Filter columns to display (default: all)", num_cols, default=num_cols[:15])
+                corr_sub_cols = st.multiselect(
+                    "Filter columns to display (default: all)", num_cols, default=num_cols[:15]
+                )
 
             cols_to_corr = corr_sub_cols if corr_sub_cols else num_cols
             corr_matrix = analysis_df[cols_to_corr].corr(method=method_key)
 
             st.dataframe(
                 corr_matrix.style.background_gradient(cmap="coolwarm", vmin=-1.0, vmax=1.0).format("{:.3f}"),
-                width="stretch"
+                width="stretch",
             )
 
             # Top positive and negative correlations
@@ -150,7 +165,7 @@ with tab_corr:
 with tab_vif, st.container(border=True):
     section_card_header(
         "Variance Inflation Factor (VIF) Diagnostic",
-        "Identify severe multicollinearity among predictor variables (VIF ≥ 10 indicates high redundancy)."
+        "Identify severe multicollinearity among predictor variables (VIF ≥ 10 indicates high redundancy).",
     )
     if len(num_cols) < 2:
         st.info("Need at least 2 numerical features to evaluate multicollinearity.")
@@ -176,7 +191,7 @@ with tab_vif, st.container(border=True):
 with tab_outliers, st.container(border=True):
     section_card_header(
         "Tukey's IQR & Z-Score Outlier Diagnostics",
-        "Screen for abnormal observations exceeding IQR fences or |Z| ≥ 3.0 standard deviations with distribution shape metrics."
+        "Screen for abnormal observations exceeding IQR fences or |Z| ≥ 3.0 standard deviations with distribution shape metrics.",
     )
     if not num_cols:
         st.info("No numerical features available for outlier detection.")
@@ -187,7 +202,7 @@ with tab_outliers, st.container(border=True):
                 "Tukey Fence Multiplier (k)",
                 options=[1.5, 2.0, 2.5, 3.0],
                 value=1.5,
-                help="1.5 identifies standard mild outliers; 3.0 isolates extreme outliers."
+                help="1.5 identifies standard mild outliers; 3.0 isolates extreme outliers.",
             )
         with col_opt2:
             st.caption(
@@ -205,7 +220,7 @@ with tab_outliers, st.container(border=True):
 with tab_hypothesis, st.container(border=True):
     section_card_header(
         "Statistical Hypothesis Testing Across Groups",
-        "Evaluate whether numerical feature means differ significantly across categories (One-Way ANOVA F-Test)."
+        "Evaluate whether numerical feature means differ significantly across categories (One-Way ANOVA F-Test).",
     )
     if not num_cols or not cat_cols:
         st.info("Requires at least one numerical variable and one categorical grouping variable.")

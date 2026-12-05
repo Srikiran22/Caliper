@@ -640,11 +640,7 @@ def compare_splits(
         seed=seed,
     )
 
-    gen_ts = (
-        datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        if include_timestamp
-        else None
-    )
+    gen_ts = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if include_timestamp else None
 
     if len(gaps) < 2:
         return _build_inconclusive_compare_report(

@@ -55,9 +55,7 @@ def predict_with_model(
 
         pipeline = bundle["pipeline"]
         classes = bundle.get("classes")
-        raw_threshold = (
-            threshold_override if threshold_override is not None else bundle.get("decision_threshold", 0.50)
-        )
+        raw_threshold = threshold_override if threshold_override is not None else bundle.get("decision_threshold", 0.50)
         threshold = float(raw_threshold) if raw_threshold is not None else 0.50
 
         if (

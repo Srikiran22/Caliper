@@ -178,9 +178,7 @@ def _reject_dtd(payload: bytes | bytearray | io.BytesIO | io.IOBase | Any) -> No
         return
 
 
-def _read_xml_from_buffer(
-    buffer: io.BytesIO | io.IOBase | Any, nrows: int | None = None
-) -> pd.DataFrame:
+def _read_xml_from_buffer(buffer: io.BytesIO | io.IOBase | Any, nrows: int | None = None) -> pd.DataFrame:
     buffer.seek(0)
     enc = _detect_xml_encoding(buffer)
     _reject_dtd(buffer)
@@ -204,10 +202,7 @@ def _read_xml_from_buffer(
                 if depth == 1 and elem != root:
                     flat = _flatten_xml_element(elem, depth=1)
                     prefix = f"{elem.tag}_"
-                    flat = {
-                        key.removeprefix(prefix): value
-                        for key, value in flat.items()
-                    }
+                    flat = {key.removeprefix(prefix): value for key, value in flat.items()}
                     records.append(flat)
                     if root is not None:
                         root.remove(elem)
@@ -253,14 +248,16 @@ class _HTMLTableParser(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         if tag == "table":
-            self._stack.append({
-                "table": [],
-                "total_rows": 0,
-                "stopped": False,
-                "row": None,
-                "cell": None,
-                "colspan": 1,
-            })
+            self._stack.append(
+                {
+                    "table": [],
+                    "total_rows": 0,
+                    "stopped": False,
+                    "row": None,
+                    "cell": None,
+                    "colspan": 1,
+                }
+            )
             return
         if not self._stack:
             return
@@ -317,9 +314,7 @@ class _HTMLTableParser(HTMLParser):
             frame["cell"].append(data)
 
 
-def _read_html_from_buffer(
-    buffer: io.BytesIO | io.IOBase | Any, nrows: int | None = None
-) -> pd.DataFrame:
+def _read_html_from_buffer(buffer: io.BytesIO | io.IOBase | Any, nrows: int | None = None) -> pd.DataFrame:
     html_text = _decode_text_buffer(buffer)
     parser = _HTMLTableParser(max_rows=nrows)
     parser.feed(html_text)

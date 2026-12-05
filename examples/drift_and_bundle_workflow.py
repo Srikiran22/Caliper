@@ -64,7 +64,7 @@ def main() -> int:
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: F401
     except ImportError:
         print(
-            "This example requires cryptography (`pip install \".[security]\"`).",
+            'This example requires cryptography (`pip install ".[security]"`).',
             file=sys.stderr,
         )
         return 2

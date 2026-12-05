@@ -32,9 +32,7 @@ def _get_version() -> str:
                 version = data.get("project", {}).get("version")
                 if version:
                     return str(version)
-        raise RuntimeError(
-            "Could not resolve package version from distribution metadata or pyproject.toml"
-        ) from None
+        raise RuntimeError("Could not resolve package version from distribution metadata or pyproject.toml") from None
 
 
 app_version = _get_version()
@@ -70,14 +68,16 @@ def _generate_synthetic_benchmarks() -> None:
     prob_q1 = 1 / (1 + np.exp(-logit_q1))
     churned_q1 = (prob_q1 > 0.5).astype(int)
 
-    q1_df = pd.DataFrame({
-        "customer_id": [f"CUST-{i:04d}" for i in range(1, n_saas + 1)],
-        "plan_tier": plan_tier_q1,
-        "monthly_spend_usd": spend_q1,
-        "support_tickets": tickets_q1,
-        "usage_hours": usage_q1,
-        "churned": churned_q1,
-    })
+    q1_df = pd.DataFrame(
+        {
+            "customer_id": [f"CUST-{i:04d}" for i in range(1, n_saas + 1)],
+            "plan_tier": plan_tier_q1,
+            "monthly_spend_usd": spend_q1,
+            "support_tickets": tickets_q1,
+            "usage_hours": usage_q1,
+            "churned": churned_q1,
+        }
+    )
     q1_df.loc[rng.choice(n_saas, 18, replace=False), "usage_hours"] = np.nan
     q1_df = pd.concat([q1_df, q1_df.iloc[:5]], ignore_index=True)
 
@@ -89,14 +89,16 @@ def _generate_synthetic_benchmarks() -> None:
     prob_q2 = 1 / (1 + np.exp(-logit_q2))
     churned_q2 = (prob_q2 > 0.5).astype(int)
 
-    q2_df = pd.DataFrame({
-        "customer_id": [f"CUST-{i:04d}" for i in range(1001, 1001 + n_saas)],
-        "plan_tier": plan_tier_q2,
-        "monthly_spend_usd": spend_q2,
-        "support_tickets": tickets_q2,
-        "usage_hours": usage_q2,
-        "churned": churned_q2,
-    })
+    q2_df = pd.DataFrame(
+        {
+            "customer_id": [f"CUST-{i:04d}" for i in range(1001, 1001 + n_saas)],
+            "plan_tier": plan_tier_q2,
+            "monthly_spend_usd": spend_q2,
+            "support_tickets": tickets_q2,
+            "usage_hours": usage_q2,
+            "churned": churned_q2,
+        }
+    )
 
     # 2. Housing Market Benchmark (Regression)
     n_house = 500
@@ -108,15 +110,17 @@ def _generate_synthetic_benchmarks() -> None:
         85000 + (sqft * 195) + (beds * 18000) + (baths * 24000) - (age * 1200) + rng.normal(0, 28000, n_house),
         -2,
     )
-    house_df = pd.DataFrame({
-        "property_id": [f"PROP-{i:04d}" for i in range(1, n_house + 1)],
-        "square_feet": np.round(sqft, 0),
-        "bedrooms": beds,
-        "bathrooms": baths,
-        "property_age_years": age,
-        "neighborhood_grade": rng.choice(["A", "B", "C", "D"], size=n_house, p=[0.2, 0.45, 0.25, 0.1]),
-        "sale_price_usd": price,
-    })
+    house_df = pd.DataFrame(
+        {
+            "property_id": [f"PROP-{i:04d}" for i in range(1, n_house + 1)],
+            "square_feet": np.round(sqft, 0),
+            "bedrooms": beds,
+            "bathrooms": baths,
+            "property_age_years": age,
+            "neighborhood_grade": rng.choice(["A", "B", "C", "D"], size=n_house, p=[0.2, 0.45, 0.25, 0.1]),
+            "sale_price_usd": price,
+        }
+    )
 
     datasets = [
         ("saas_customers_q1.csv", q1_df),

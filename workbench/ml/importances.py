@@ -167,9 +167,7 @@ def extract_hyperparameters(pipe: Pipeline) -> dict[str, Any]:
         estimator = pipe.named_steps.get("classifier") or pipe.named_steps.get("regressor")
         if estimator is not None and hasattr(estimator, "get_params"):
             return {
-                k: v
-                for k, v in estimator.get_params().items()
-                if isinstance(v, (int, float, str, bool)) or v is None
+                k: v for k, v in estimator.get_params().items() if isinstance(v, (int, float, str, bool)) or v is None
             }
     except Exception:
         pass

@@ -69,16 +69,12 @@ def _check_string_cardinality_amplification(
             return
 
         string_cols = [
-            c
-            for c in sample_df.columns
-            if pd.api.types.is_string_dtype(sample_df[c]) or sample_df[c].dtype == object
+            c for c in sample_df.columns if pd.api.types.is_string_dtype(sample_df[c]) or sample_df[c].dtype == object
         ]
         if not string_cols:
             return
 
-        high_card_cols = [
-            c for c in string_cols if (sample_df[c].nunique() / max(1, len(sample_df))) >= 0.7
-        ]
+        high_card_cols = [c for c in string_cols if (sample_df[c].nunique() / max(1, len(sample_df))) >= 0.7]
         if high_card_cols:
             sample_bytes = max(1, len(sample_df.to_csv(sep=sep, index=False)))
             est_bytes_per_row = max(1.0, sample_bytes / len(sample_df))
@@ -149,9 +145,7 @@ def _read_chunked_delimited_buffer(
 
         if string_cols is None:
             string_cols = [
-                c
-                for c in chunk.columns
-                if pd.api.types.is_string_dtype(chunk[c]) or chunk[c].dtype == object
+                c for c in chunk.columns if pd.api.types.is_string_dtype(chunk[c]) or chunk[c].dtype == object
             ]
 
         accumulated_deep_bytes += int(chunk.memory_usage(index=True, deep=True).sum())
@@ -164,9 +158,7 @@ def _read_chunked_delimited_buffer(
 
         if string_cols and chunk_len >= 10:
             chunk_high_card_cells = sum(
-                chunk[c].nunique()
-                for c in string_cols
-                if (chunk[c].nunique() / max(1, chunk_len)) >= 0.7
+                chunk[c].nunique() for c in string_cols if (chunk[c].nunique() / max(1, chunk_len)) >= 0.7
             )
             if chunk_high_card_cells > 0:
                 accumulated_high_cardinality_cells += chunk_high_card_cells

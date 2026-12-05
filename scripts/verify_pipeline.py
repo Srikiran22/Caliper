@@ -87,7 +87,9 @@ def check_core_artifacts() -> bool:
     ]
     missing = [f for f in required_files if not (PROJECT_ROOT / f).is_file()]
     ok = len(missing) == 0
-    detail = f"All {len(required_files)} core configuration and documentation files present" if ok else f"Missing: {missing}"
+    detail = (
+        f"All {len(required_files)} core configuration and documentation files present" if ok else f"Missing: {missing}"
+    )
     print_status("Artifact Completeness", ok, detail)
     return ok
 
@@ -134,7 +136,11 @@ def check_cryptographic_signing() -> bool:
             except ValueError:
                 tamper_caught = True
 
-            print_status("Model Cryptographic HMAC Invariant", tamper_caught, "HMAC-SHA256 signature and tamper rejection verified")
+            print_status(
+                "Model Cryptographic HMAC Invariant",
+                tamper_caught,
+                "HMAC-SHA256 signature and tamper rejection verified",
+            )
             return tamper_caught
     except Exception as e:
         print_status("Model Cryptographic HMAC Invariant", False, f"Exception: {e}")
@@ -153,11 +159,18 @@ def main():
     from workbench.config.logging import get_logger, run_context, timed_operation
 
     parser = argparse.ArgumentParser(description="Caliper automated pipeline verification suite.")
-    parser.add_argument("--check-only", action="store_true", help="Run static configuration and crypto checks without executing unit tests")
+    parser.add_argument(
+        "--check-only",
+        action="store_true",
+        help="Run static configuration and crypto checks without executing unit tests",
+    )
     args = parser.parse_args()
 
     cli_logger = get_logger("VerifyCLI")
-    with run_context("cli_verify"), timed_operation(cli_logger, "verify_pipeline", check_only=args.check_only) as op_fields:
+    with (
+        run_context("cli_verify"),
+        timed_operation(cli_logger, "verify_pipeline", check_only=args.check_only) as op_fields,
+    ):
         print("\n" + "=" * 70)
         print("           Caliper: Pipeline & Architecture Verification            ")
         print("=" * 70 + "\n")

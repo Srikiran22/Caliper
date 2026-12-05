@@ -13,6 +13,7 @@ install-lock:
 
 lint:
 	ruff check .
+	ruff format --check .
 
 typecheck:
 	mypy workbench pages app.py scripts src/caliper benchmarks
@@ -22,6 +23,7 @@ test:
 
 gate:
 	ruff check .
+	ruff format --check .
 	mypy workbench pages app.py scripts src/caliper benchmarks
 	$(PYTHON) scripts/verify_pipeline.py --check-only
 	pytest -q --cov=workbench --cov=src/caliper --cov-fail-under=80

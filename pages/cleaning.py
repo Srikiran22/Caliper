@@ -28,7 +28,7 @@ from workbench.ui.theme import page_header, section_card_header
 page_header(
     "Data Cleaning & Imputation",
     "Deduplication, numeric/categorical imputation, and sanitized catalog export with atomic writes.",
-    badge="PREPROCESSING"
+    badge="PREPROCESSING",
 )
 
 dataset_folder = DATASETS_DIR
@@ -37,9 +37,7 @@ available_files = list_ready_datasets()
 with st.container(border=True):
     section_card_header("Source Selection", "Choose an existing dataset or upload a new file")
     source_option = st.radio(
-        "Choose dataset source",
-        ["Select from datasets folder", "Upload new file"],
-        horizontal=True
+        "Choose dataset source", ["Select from datasets folder", "Upload new file"], horizontal=True
     )
 
     df = None
@@ -56,8 +54,7 @@ with st.container(border=True):
                 st.error(f"Error reading file: {e}")
     else:
         uploaded_file = st.file_uploader(
-            "Upload dataset to clean",
-            type=sorted(ext.lstrip(".") for ext in SUPPORTED_DATASET_EXTENSIONS)
+            "Upload dataset to clean", type=sorted(ext.lstrip(".") for ext in SUPPORTED_DATASET_EXTENSIONS)
         )
         if uploaded_file:
             selected_filename = uploaded_file.name
@@ -72,8 +69,10 @@ with st.container(border=True):
                 st.error(f"Error reading file: {e}")
 
 if df is not None:
-    is_stored = (source_option == "Select from datasets folder")
-    active_fp = dataset_fingerprint(selected_filename) if (is_stored and selected_filename) else dataframe_fingerprint(df)
+    is_stored = source_option == "Select from datasets folder"
+    active_fp = (
+        dataset_fingerprint(selected_filename) if (is_stored and selected_filename) else dataframe_fingerprint(df)
+    )
     metrics_cache_key = f"clean_orig_metrics_{selected_filename}_{active_fp}"
     if metrics_cache_key not in st.session_state:
         st.session_state[metrics_cache_key] = {
@@ -100,7 +99,9 @@ if df is not None:
             st.dataframe(df.head(10), width="stretch", hide_index=True)
 
     with st.container(border=True):
-        section_card_header("Cleaning Pipeline Rules", "Configure deduplication, imputation, and where the result is saved")
+        section_card_header(
+            "Cleaning Pipeline Rules", "Configure deduplication, imputation, and where the result is saved"
+        )
         col_opt1, col_opt2 = st.columns([1, 1.8])
         with col_opt1:
             do_remove_dups = st.checkbox("Remove duplicate rows", value=True)
@@ -133,12 +134,12 @@ if df is not None:
             if save_mode == "Save as new dataset file":
                 base_name_clean = Path(selected_filename or "dataset.csv").stem
                 while base_name_clean.lower().startswith("cleaned_"):
-                    base_name_clean = base_name_clean[len("cleaned_"):]
+                    base_name_clean = base_name_clean[len("cleaned_") :]
                 custom_new_name = st.text_input(
                     "New dataset filename (optional)",
                     value="",
                     placeholder=f"cleaned_{base_name_clean}.csv",
-                    key="clean_custom_name"
+                    key="clean_custom_name",
                 )
 
         if st.button("Apply cleaning", type="primary"):
@@ -157,20 +158,22 @@ if df is not None:
             elif "drop" in strat_lower:
                 cleaned_df = drop_missing_values(cleaned_df)
 
-            is_already_clean = (dup_count == 0 and missing_count == 0)
+            is_already_clean = dup_count == 0 and missing_count == 0
 
             if is_already_clean:
                 st.info("Dataset has no duplicates or missing values; no changes needed.")
 
             base_name = Path(selected_filename or "dataset.csv").stem
             while base_name.lower().startswith("cleaned_"):
-                base_name = base_name[len("cleaned_"):]
+                base_name = base_name[len("cleaned_") :]
 
             if save_mode == "Update active session in-place" or (is_already_clean and not custom_new_name.strip()):
                 cleaned_name = selected_filename or "session_cleaned.csv"
                 set_active_dataset(cleaned_df, cleaned_name)
                 if is_already_clean:
-                    st.success(f"Dataset `{cleaned_name}` is already clean. Active session retained without duplicating files.")
+                    st.success(
+                        f"Dataset `{cleaned_name}` is already clean. Active session retained without duplicating files."
+                    )
                 else:
                     st.success(f"Active session dataset `{cleaned_name}` updated in-place.")
             else:
@@ -180,13 +183,19 @@ if df is not None:
                 cleaned_name = get_unique_filename(user_stem, directory=dataset_folder)
                 cleaned_path = dataset_folder / cleaned_name
                 dataset_folder.mkdir(parents=True, exist_ok=True)
-                atomic_write(cleaned_path, sanitize_for_csv_export(cleaned_df).to_csv(index=False), mode="w", encoding="utf-8")
+                atomic_write(
+                    cleaned_path, sanitize_for_csv_export(cleaned_df).to_csv(index=False), mode="w", encoding="utf-8"
+                )
                 invalidate_dataset_cache(cleaned_name)
                 set_active_dataset(cleaned_df, cleaned_name)
                 st.success(f"Cleaned dataset saved as `{cleaned_name}`.")
 
-            is_stored = (source_option == "Select from datasets folder")
-            src_fp = dataset_fingerprint(selected_filename) if (is_stored and selected_filename) else dataframe_fingerprint(df)
+            is_stored = source_option == "Select from datasets folder"
+            src_fp = (
+                dataset_fingerprint(selected_filename)
+                if (is_stored and selected_filename)
+                else dataframe_fingerprint(df)
+            )
             st.session_state["last_clean_result"] = {
                 "source": selected_filename,
                 "source_fingerprint": src_fp,
@@ -196,8 +205,10 @@ if df is not None:
             }
 
     result = st.session_state.get("last_clean_result")
-    is_stored = (source_option == "Select from datasets folder")
-    current_fp = dataset_fingerprint(selected_filename) if (is_stored and selected_filename) else dataframe_fingerprint(df)
+    is_stored = source_option == "Select from datasets folder"
+    current_fp = (
+        dataset_fingerprint(selected_filename) if (is_stored and selected_filename) else dataframe_fingerprint(df)
+    )
     if (
         result
         and result.get("source") == selected_filename
@@ -233,7 +244,7 @@ if df is not None:
                     data=csv_bytes,
                     file_name=cleaned_name if cleaned_name.endswith(".csv") else f"{cleaned_name}.csv",
                     mime="text/csv",
-                    use_container_width=True
+                    use_container_width=True,
                 )
             with c_parquet:
                 parquet_buf = io.BytesIO()
@@ -243,7 +254,7 @@ if df is not None:
                     data=parquet_buf.getvalue(),
                     file_name=f"{cleaned_name.rsplit('.', 1)[0]}.parquet",
                     mime="application/octet-stream",
-                    use_container_width=True
+                    use_container_width=True,
                 )
             with c_save:
                 if st.button("Save to Workspace Catalog", use_container_width=True):

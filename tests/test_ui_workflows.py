@@ -40,6 +40,7 @@ class IngestionValidationTests(unittest.TestCase):
     def test_jsonl_pre_parse_column_limit_enforced_on_first_line(self):
         """JSONL files with > 200 keys on line 1 fail fast via first line inspection."""
         import json
+
         wide_obj = {f"k_{i}": i for i in range(205)}
         payload = (json.dumps(wide_obj) + "\n").encode("utf-8")
         with self.assertRaisesRegex(ValueError, "exceeds the maximum supported limit of 200 columns"):
@@ -47,13 +48,15 @@ class IngestionValidationTests(unittest.TestCase):
 
     def test_privacy_detects_camel_case_identifiers(self):
         """Privacy screening detects camelCase identifiers (CustomerSSN, UserPassword, etc.)."""
-        df = pd.DataFrame({
-            "CustomerSSN": ["123", "456"],
-            "UserPassword": ["hash1", "hash2"],
-            "AccountCell": ["555", "666"],
-            "ClientPwd": ["p1", "p2"],
-            "NormalMetric": [10.5, 20.2],
-        })
+        df = pd.DataFrame(
+            {
+                "CustomerSSN": ["123", "456"],
+                "UserPassword": ["hash1", "hash2"],
+                "AccountCell": ["555", "666"],
+                "ClientPwd": ["p1", "p2"],
+                "NormalMetric": [10.5, 20.2],
+            }
+        )
         flags = detect_sensitive_columns(df)
         self.assertIn("CustomerSSN", flags)
         self.assertIn("UserPassword", flags)
@@ -63,19 +66,27 @@ class IngestionValidationTests(unittest.TestCase):
 
     def test_ml_predict_with_model_rejects_infinite_inputs(self):
         """predict_with_model validates non-finite features and raises a clear error."""
-        train_df = pd.DataFrame({
-            "feature1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
-            "feature2": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0],
-            "target": [0, 1, 0, 1, 0, 1],
-        })
-        bundle = train_and_evaluate_model(
-            train_df, "target", ["feature1", "feature2"], "Logistic Regression",
-            problem_type="Classification", test_size=0.33
+        train_df = pd.DataFrame(
+            {
+                "feature1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+                "feature2": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0],
+                "target": [0, 1, 0, 1, 0, 1],
+            }
         )
-        inf_df = pd.DataFrame({
-            "feature1": [1.0, np.inf],
-            "feature2": [10.0, 20.0],
-        })
+        bundle = train_and_evaluate_model(
+            train_df,
+            "target",
+            ["feature1", "feature2"],
+            "Logistic Regression",
+            problem_type="Classification",
+            test_size=0.33,
+        )
+        inf_df = pd.DataFrame(
+            {
+                "feature1": [1.0, np.inf],
+                "feature2": [10.0, 20.0],
+            }
+        )
         with self.assertRaisesRegex(ValueError, "Inference features contain infinity"):
             predict_with_model(bundle, inf_df)
 
@@ -100,16 +111,9 @@ class IngestionValidationTests(unittest.TestCase):
         reg, bold = _resolve_pdf_fonts()
         self.assertNotEqual(reg, "")
         self.assertNotEqual(bold, "")
-        df = pd.DataFrame({
-            "用户ID": ["张伟", "李娜"],
-            "Score": [100, 200]
-        })
+        df = pd.DataFrame({"用户ID": ["张伟", "李娜"], "Score": [100, 200]})
         pdf_bytes = generate_pdf_report(
-            df=df,
-            dataset_name="测试.csv",
-            report_title="测试报告",
-            author_name="审计员",
-            include_charts=False
+            df=df, dataset_name="测试.csv", report_title="测试报告", author_name="审计员", include_charts=False
         )
         self.assertGreater(len(pdf_bytes), 1000)
         self.assertTrue(pdf_bytes.startswith(b"%PDF"))
@@ -146,12 +150,14 @@ class StreamlitUploadWorkflowTests(unittest.TestCase):
 
     def setUp(self):
         from workbench.config import limits
+
         self.temp_dir = tempfile.mkdtemp()
         self.orig_datasets_dir = limits.DATASETS_DIR
         limits.DATASETS_DIR = Path(self.temp_dir)
 
     def tearDown(self):
         from workbench.config import limits
+
         limits.DATASETS_DIR = self.orig_datasets_dir
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 
@@ -207,7 +213,7 @@ class StreamlitUploadWorkflowTests(unittest.TestCase):
         error_messages = [e.value for e in at.error]
         self.assertTrue(
             any("Maximum allowed is 20 files" in msg for msg in error_messages),
-            f"Expected max upload files error, got: {error_messages}"
+            f"Expected max upload files error, got: {error_messages}",
         )
         # Disk should have zero files written
         self.assertEqual(len(list(Path(self.temp_dir).glob("*.csv"))), 0)
@@ -224,7 +230,7 @@ class StreamlitUploadWorkflowTests(unittest.TestCase):
             error_messages = [e.value for e in at.error]
             self.assertTrue(
                 any("exceeds aggregate limit" in msg for msg in error_messages),
-                f"Expected aggregate size error, got: {error_messages}"
+                f"Expected aggregate size error, got: {error_messages}",
             )
             # Disk should have zero files written
             self.assertEqual(len(list(Path(self.temp_dir).glob("*.csv"))), 0)
@@ -234,21 +240,20 @@ class PDFGenerationRobustnessTests(unittest.TestCase):
     """Boolean columns must not crash PDF report generation."""
 
     def test_pdf_report_with_boolean_column(self):
-        df = pd.DataFrame({
-            "is_active": [True, False, True],
-            "value": [1, 2, 3]
-        })
+        df = pd.DataFrame({"is_active": [True, False, True], "value": [1, 2, 3]})
         pdf_bytes = generate_pdf_report(df, "bool_test")
         self.assertIsInstance(pdf_bytes, bytes)
         self.assertTrue(pdf_bytes.startswith(b"%PDF"))
 
     def test_pdf_report_with_all_boolean_and_mixed_types(self):
-        df = pd.DataFrame({
-            "flag1": [True, False, False, True],
-            "flag2": [False, False, False, False],
-            "name": ["Alice", "Bob", "Charlie", "Diana"],
-            "score": [95.5, 82.0, 78.4, 91.2],
-        })
+        df = pd.DataFrame(
+            {
+                "flag1": [True, False, False, True],
+                "flag2": [False, False, False, False],
+                "name": ["Alice", "Bob", "Charlie", "Diana"],
+                "score": [95.5, 82.0, 78.4, 91.2],
+            }
+        )
         pdf_bytes = generate_pdf_report(df, "mixed_test")
         self.assertIsInstance(pdf_bytes, bytes)
         self.assertTrue(pdf_bytes.startswith(b"%PDF"))
@@ -323,13 +328,15 @@ class CSVHeaderInjectionSanitizationTests(unittest.TestCase):
     """Sanitization against CSV formula injection on column headers."""
 
     def test_formula_headers_prepended_with_single_quote(self):
-        df = pd.DataFrame({
-            "=HYPERLINK('http://evil.com')": [1],
-            "+CMD('calc')": [2],
-            "@SUM(A1:A10)": [3],
-            "-HARMFUL(123)": [4],
-            "normal_header": [5],
-        })
+        df = pd.DataFrame(
+            {
+                "=HYPERLINK('http://evil.com')": [1],
+                "+CMD('calc')": [2],
+                "@SUM(A1:A10)": [3],
+                "-HARMFUL(123)": [4],
+                "normal_header": [5],
+            }
+        )
         sanitized = sanitize_for_csv_export(df)
         cols = list(sanitized.columns)
         self.assertEqual(cols[0], "'=HYPERLINK('http://evil.com')")
@@ -343,14 +350,16 @@ class PrivacyScreeningTests(unittest.TestCase):
     """Privacy screening heuristics and detection coverage."""
 
     def test_column_name_hints_detected(self):
-        df = pd.DataFrame({
-            "user_phone": ["123"],
-            "mobile_no": ["456"],
-            "work_email": ["test@example.com"],
-            "tel_primary": ["789"],
-            "cell_num": ["101"],
-            "safe_metric": [1.0],
-        })
+        df = pd.DataFrame(
+            {
+                "user_phone": ["123"],
+                "mobile_no": ["456"],
+                "work_email": ["test@example.com"],
+                "tel_primary": ["789"],
+                "cell_num": ["101"],
+                "safe_metric": [1.0],
+            }
+        )
         sensitive = detect_sensitive_columns(df)
         for col in ["user_phone", "mobile_no", "work_email", "tel_primary", "cell_num"]:
             self.assertIn(col, sensitive)
@@ -358,28 +367,26 @@ class PrivacyScreeningTests(unittest.TestCase):
 
     def test_phone_regex_newline_boundary(self):
         """Phone regex must not match numbers split across newline boundaries."""
-        df = pd.DataFrame({
-            "notes": ["line 1 1234\n5678 line 2", "no numbers here"]
-        })
+        df = pd.DataFrame({"notes": ["line 1 1234\n5678 line 2", "no numbers here"]})
         sensitive = detect_sensitive_columns(df)
         self.assertNotIn("notes", sensitive)
 
     def test_numeric_phone_values_detected(self):
         """Integer column containing 10-digit phone numbers detected."""
-        df = pd.DataFrame({
-            "contact": [9876543210, 9123456789, 9988776655, 9000000001] * 25
-        })
+        df = pd.DataFrame({"contact": [9876543210, 9123456789, 9988776655, 9000000001] * 25})
         sensitive = detect_sensitive_columns(df)
         self.assertIn("contact", sensitive)
         self.assertIn("phone-number-like numeric values", sensitive["contact"])
 
     def test_privacy_flags_customer_id_and_other_identifiers(self):
-        df = pd.DataFrame({
-            "customer_id": ["CUST-001", "CUST-002"],
-            "user_id": [101, 102],
-            "client_uuid": ["abc-123", "def-456"],
-            "monthly_spend": [100.5, 200.0],
-        })
+        df = pd.DataFrame(
+            {
+                "customer_id": ["CUST-001", "CUST-002"],
+                "user_id": [101, 102],
+                "client_uuid": ["abc-123", "def-456"],
+                "monthly_spend": [100.5, 200.0],
+            }
+        )
         flags = detect_sensitive_columns(df)
         self.assertIn("customer_id", flags)
         self.assertIn("user_id", flags)
@@ -398,10 +405,12 @@ class VisualizationRobustnessTests(unittest.TestCase):
 
     def test_scatter_plot_non_finite_values(self):
         """create_scatter_plot safely filters out NaN, inf, and -inf."""
-        df = pd.DataFrame({
-            "x": [1.0, 2.0, np.nan, 4.0, np.inf, 6.0],
-            "y": [2.0, np.nan, 6.0, 8.0, -np.inf, 12.0],
-        })
+        df = pd.DataFrame(
+            {
+                "x": [1.0, 2.0, np.nan, 4.0, np.inf, 6.0],
+                "y": [2.0, np.nan, 6.0, 8.0, -np.inf, 12.0],
+            }
+        )
         fig = create_scatter_plot(df, "x", "y")
         self.assertIsNotNone(fig)
 
@@ -410,12 +419,14 @@ class MLFeatureImportanceAlignmentTests(unittest.TestCase):
     """Feature importance mapping to preprocessed feature names."""
 
     def test_feature_importance_aligned_with_preprocessing(self):
-        df = pd.DataFrame({
-            "category": ["cat", "dog", "bird", "cat", "dog", "cat", "bird", "dog", "cat", "cat"],
-            "numeric1": [1.0, 2.0, np.nan, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0],
-            "numeric2": [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
-            "target": [0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
-        })
+        df = pd.DataFrame(
+            {
+                "category": ["cat", "dog", "bird", "cat", "dog", "cat", "bird", "dog", "cat", "cat"],
+                "numeric1": [1.0, 2.0, np.nan, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0],
+                "numeric2": [10, 20, 30, 40, 50, 60, 70, 80, 90, 100],
+                "target": [0, 1, 0, 1, 0, 1, 0, 1, 0, 1],
+            }
+        )
         res = train_and_evaluate_model(
             df,
             target_col="target",
@@ -437,12 +448,14 @@ class DatasetRowCountConsistencyTests(unittest.TestCase):
 
     def setUp(self):
         from workbench.config import limits
+
         self.temp_dir = tempfile.mkdtemp()
         self.orig_datasets_dir = limits.DATASETS_DIR
         limits.DATASETS_DIR = Path(self.temp_dir)
 
     def tearDown(self):
         from workbench.config import limits
+
         limits.DATASETS_DIR = self.orig_datasets_dir
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 
@@ -464,6 +477,7 @@ class LoggingLevelValidationTests(unittest.TestCase):
 
     def test_invalid_logging_string_falls_back_to_warning(self):
         import workbench.config.logging as logsys
+
         logsys._configured = False
         with patch.dict(os.environ, {"CALIPER_LOG_LEVEL": "BASIC_FORMAT"}):
             logger = get_logger("TestLoggerInvalid")
@@ -471,6 +485,7 @@ class LoggingLevelValidationTests(unittest.TestCase):
 
     def test_valid_logging_string_accepted(self):
         import workbench.config.logging as logsys
+
         logsys._configured = False
         with patch.dict(os.environ, {"CALIPER_LOG_LEVEL": "DEBUG"}):
             logger = get_logger("TestLoggerValid")
@@ -482,6 +497,7 @@ class UploadPageAppTests(unittest.TestCase):
 
     def test_upload_page_renders_tabs_and_runs_cleanly(self):
         from streamlit.testing.v1 import AppTest
+
         root = Path(__file__).resolve().parent.parent
         at = AppTest.from_file(str(root / "pages" / "upload.py"), default_timeout=30)
         at.run()
@@ -499,10 +515,12 @@ class ModelingAndPredictPageAppTests(unittest.TestCase):
 
         ml_script = str(Path(__file__).resolve().parent.parent / "pages" / "ml.py")
         at = AppTest.from_file(ml_script, default_timeout=30)
-        df = pd.DataFrame({
-            "feat": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-            "churned": [0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
-        })
+        df = pd.DataFrame(
+            {
+                "feat": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+                "churned": [0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
+            }
+        )
         at.session_state["dataset_name"] = "test_churn.csv"
         at.session_state["current_df"] = df
         at.session_state["ml_results"] = {
@@ -825,6 +843,5 @@ class ModelingAndPredictPageAppTests(unittest.TestCase):
         self.assertNotEqual(id_50, id_75)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()
-

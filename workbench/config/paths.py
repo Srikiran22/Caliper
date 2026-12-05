@@ -71,11 +71,7 @@ def get_unique_filename(
                     f"Failed to allocate a unique filename for '{name}' after {counter} attempts. "
                     "Check directory permissions and reservation limits."
                 )
-            if (
-                (target_dir / candidate).exists()
-                or candidate in extra
-                or (dir_key, candidate) in _RESERVED_FILENAMES
-            ):
+            if (target_dir / candidate).exists() or candidate in extra or (dir_key, candidate) in _RESERVED_FILENAMES:
                 candidate = f"{stem}_{counter}{suffix}"
                 counter += 1
                 continue
@@ -108,9 +104,7 @@ def get_unique_filename(
                 continue
 
 
-def list_dataset_files(
-    directory: Path | str | None = None, tabular_only: bool = False
-) -> list[str]:
+def list_dataset_files(directory: Path | str | None = None, tabular_only: bool = False) -> list[str]:
     if directory is None:
         ensure_project_directories()
         target_dir = Path(limits.DATASETS_DIR)

@@ -94,16 +94,16 @@ def render_audit_html(payload: dict[str, Any]) -> str:
         threshold = escape(str(chk.get("threshold", "-")))
         rows_html.append(
             f"<tr><td><code>{cid}</code></td>"
-            f"<td class=\"status-{status.lower()}\"><strong>{status}</strong></td>"
+            f'<td class="status-{status.lower()}"><strong>{status}</strong></td>'
             f"<td>{metric}</td><td>{threshold}</td><td>{msg}</td></tr>"
         )
 
     table_rows = "\n".join(rows_html)
     return (
         "<!DOCTYPE html>\n"
-        "<html lang=\"en\">\n"
+        '<html lang="en">\n'
         "<head>\n"
-        "<meta charset=\"utf-8\">\n"
+        '<meta charset="utf-8">\n'
         "<title>Caliper Audit Report</title>\n"
         "<style>"
         "body{font-family:system-ui,-apple-system,sans-serif;max-width:960px;margin:2rem auto;padding:0 1rem;color:#111;}"

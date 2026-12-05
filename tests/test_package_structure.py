@@ -15,5 +15,6 @@ class TestPackageStructure(unittest.TestCase):
     def test_clean_imports(self):
         from workbench import config as paths
         from workbench.config import limits
+
         self.assertIsNotNone(limits.ResourcePolicy)
         self.assertIsNotNone(paths.DATASETS_DIR)

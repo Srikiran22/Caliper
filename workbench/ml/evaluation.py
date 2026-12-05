@@ -49,9 +49,7 @@ def _sample_for_cv(
         if time_series_cv:
             idx = np.linspace(0, len(X_train) - 1, _CV_MAX_SAMPLE_ROWS, dtype=int)
         else:
-            idx = np.random.RandomState(random_state).choice(
-                len(X_train), size=_CV_MAX_SAMPLE_ROWS, replace=False
-            )
+            idx = np.random.RandomState(random_state).choice(len(X_train), size=_CV_MAX_SAMPLE_ROWS, replace=False)
         return X_train.iloc[idx], y_train.iloc[idx], True
     return X_train, y_train, False
 
@@ -113,8 +111,7 @@ def _collect_expanding_oof_proba(
         fold_pipe.fit(X_cv.iloc[train_idx], y_fold_train)
         if not hasattr(fold_pipe, "predict_proba"):
             warning = (
-                "Out-of-fold probabilities are unavailable because the estimator "
-                "does not implement predict_proba."
+                "Out-of-fold probabilities are unavailable because the estimator does not implement predict_proba."
             )
             logger.warning(warning)
             return None, y_cv, warning
@@ -257,9 +254,7 @@ def evaluate_classification(
 
         if len(classes) == 2:
             if isinstance(cv, TimeSeriesSplit):
-                oof_proba, y_val_source, oof_warning = _collect_expanding_oof_proba(
-                    pipe, X_cv, y_cv, cv, classes
-                )
+                oof_proba, y_val_source, oof_warning = _collect_expanding_oof_proba(pipe, X_cv, y_cv, cv, classes)
             else:
                 try:
                     oof_proba = cross_val_predict(pipe, X_cv, y_cv, cv=cv, method="predict_proba")
@@ -269,7 +264,9 @@ def evaluate_classification(
                     logger.warning(oof_warning)
                     oof_proba = None
     elif len(classes) == 2:
-        oof_warning = "Out-of-fold validation probabilities are unavailable because fewer than 2 CV folds could be formed."
+        oof_warning = (
+            "Out-of-fold validation probabilities are unavailable because fewer than 2 CV folds could be formed."
+        )
         logger.warning(oof_warning)
 
     return {
@@ -285,7 +282,9 @@ def evaluate_classification(
         "f1_score": round(f1, 4),
         "f1_macro": round(f1_macro, 4),
         "cv_folds": cv_folds if cv_acc_mean is not None else None,
-        "cv_strategy": "TimeSeriesSplit" if time_series_cv else ("StratifiedKFold" if min_class_train >= 2 else "KFold"),
+        "cv_strategy": "TimeSeriesSplit"
+        if time_series_cv
+        else ("StratifiedKFold" if min_class_train >= 2 else "KFold"),
         "cv_sampled": cv_sampled,
         "cv_scope": "train_population",
         "cv_accuracy_mean": cv_acc_mean,
@@ -347,9 +346,7 @@ def evaluate_regression(
     mse = mean_squared_error(y_test, y_pred)
     rmse = np.sqrt(mse)
 
-    dummy_pipe = Pipeline(
-        steps=[("preprocessor", clone(preprocessor)), ("dummy", DummyRegressor(strategy="mean"))]
-    )
+    dummy_pipe = Pipeline(steps=[("preprocessor", clone(preprocessor)), ("dummy", DummyRegressor(strategy="mean"))])
     dummy_pipe.fit(X_train, y_train)
     dummy_pred = dummy_pipe.predict(X_test)
     base_r2 = round(r2_score(y_test, dummy_pred), 4)

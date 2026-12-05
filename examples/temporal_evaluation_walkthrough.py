@@ -91,7 +91,9 @@ def main() -> int:
         id_col="tx_id",
         include_timestamp=False,
     )
-    print(f"\n2) 7-day embargoed split (train={len(train_embargoed)}, test={len(test_raw)}) -> decision={clean_audit.decision} (exit_code={clean_audit.exit_code})")
+    print(
+        f"\n2) 7-day embargoed split (train={len(train_embargoed)}, test={len(test_raw)}) -> decision={clean_audit.decision} (exit_code={clean_audit.exit_code})"
+    )
     if not clean_audit.passed:
         raise RuntimeError(f"Expected embargoed split to pass: {clean_audit.to_json()}")
 

@@ -57,9 +57,7 @@ UI_CHART_REPORT_ALLOWLIST = frozenset(
 
 
 def _iter_python_files(directory: Path) -> list[Path]:
-    return sorted(
-        p for p in directory.rglob("*.py") if "__pycache__" not in p.parts
-    )
+    return sorted(p for p in directory.rglob("*.py") if "__pycache__" not in p.parts)
 
 
 def _module_name_for_path(path: Path) -> str:
@@ -108,9 +106,7 @@ def _find_import_cycles(files: list[Path]) -> list[str]:
         for _, module, imported_names in _extract_imported_modules(path, top_level_only=True):
             # When importing submodules from a package (`from workbench.ml import training`),
             # prefer the exact child module target so parent re-export barrels don't mask real edges.
-            resolved_children = [
-                f"{module}.{name}" for name in imported_names if f"{module}.{name}" in known_mods
-            ]
+            resolved_children = [f"{module}.{name}" for name in imported_names if f"{module}.{name}" in known_mods]
             if resolved_children:
                 targets = resolved_children
             elif module in known_mods:
@@ -197,12 +193,8 @@ class ArchitectureBoundaryTests(unittest.TestCase):
             for lineno, module, names in _extract_imported_modules(path):
                 if path != PROJECT_ROOT / "app.py" and (module == "app" or module.startswith(("app.", "pages."))):
                     violations.append(f"{rel}:{lineno}: page must not import '{module}'")
-                if module.startswith("caliper") and (
-                    "._" in module or any(name.startswith("_") for name in names)
-                ):
-                    violations.append(
-                        f"{rel}:{lineno}: UI must use public caliper APIs instead of private '{module}'"
-                    )
+                if module.startswith("caliper") and ("._" in module or any(name.startswith("_") for name in names)):
+                    violations.append(f"{rel}:{lineno}: UI must use public caliper APIs instead of private '{module}'")
 
         # Enforce acyclic subpackage layers and keep UI dependencies isolated to workbench/ui and workbench/pdf.
         for path in _iter_python_files(WORKBENCH_ROOT):

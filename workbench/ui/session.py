@@ -268,7 +268,6 @@ def load_dataset_cached(dataset: str, max_rows: int | None = None) -> pd.DataFra
     return loaded
 
 
-
 def render_sidebar() -> None:
     with st.sidebar:
         name = st.session_state.get("dataset_name")
@@ -282,21 +281,19 @@ def render_sidebar() -> None:
                 f'<div class="ci-dataset">'
                 f'<div class="ci-dataset-name">{escape(str(name))}</div>'
                 f'<div class="ci-dataset-meta">{meta}</div>'
-                f'{fp_html}</div>',
+                f"{fp_html}</div>",
                 unsafe_allow_html=True,
             )
         else:
             st.markdown(
                 '<div class="ci-dataset"><div class="ci-dataset-meta">No dataset loaded. Open '
-                '<b>Data Upload</b> or load samples on Home.</div></div>',
+                "<b>Data Upload</b> or load samples on Home.</div></div>",
                 unsafe_allow_html=True,
             )
         render_appearance_note()
 
 
-def select_working_dataset(
-    selectbox_label: str, max_rows: int | None = None
-) -> tuple[pd.DataFrame, str]:
+def select_working_dataset(selectbox_label: str, max_rows: int | None = None) -> tuple[pd.DataFrame, str]:
     files = list_dataset_files(tabular_only=True)
     df_session = st.session_state.get("current_df")
     name_session = st.session_state.get("dataset_name")
@@ -394,4 +391,3 @@ def save_and_activate_dataset(
     set_active_dataset(df, unique_name)
 
     return target_path
-

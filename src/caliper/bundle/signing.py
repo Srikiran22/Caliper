@@ -317,8 +317,6 @@ def verify_manifest_signature(
     try:
         pub_key.verify(sig_raw, manifest_bytes)
     except InvalidSignature as exc:
-        raise BundleVerificationError(
-            f"Ed25519 signature verification failed for key_id {sig_key_id!r}."
-        ) from exc
+        raise BundleVerificationError(f"Ed25519 signature verification failed for key_id {sig_key_id!r}.") from exc
 
     return sig_key_id

@@ -14,9 +14,7 @@ from workbench.config.limits import WINDOWS_RESERVED_NAMES
 from workbench.config.paths import _FILENAME_LOCK, _RESERVED_FILENAMES
 
 
-def atomic_write(
-    target_path: Path | str, content: Any, mode: str = "w", encoding: str = "utf-8"
-) -> None:
+def atomic_write(target_path: Path | str, content: Any, mode: str = "w", encoding: str = "utf-8") -> None:
     """Atomically write content to ``target_path`` via a temporary file and ``os.replace``."""
     p = Path(target_path)
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -40,7 +38,7 @@ def atomic_write(
             except PermissionError:
                 if attempt == 9:
                     raise
-                time.sleep(0.005 * (2 ** attempt))
+                time.sleep(0.005 * (2**attempt))
     except Exception:
         if tmp_path.exists():
             with contextlib.suppress(OSError):

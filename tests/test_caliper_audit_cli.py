@@ -22,28 +22,34 @@ class AuditCheckUnitTests(unittest.TestCase):
         from caliper import CheckStatus
         from caliper.audit import check_exact_duplicate_overlap
 
-        train_df = pd.DataFrame({
-            "x1": [1.0, 2.0, 3.0],
-            "x2": ["a", "b", "c"],
-            "y": [0, 1, 0],
-        })
+        train_df = pd.DataFrame(
+            {
+                "x1": [1.0, 2.0, 3.0],
+                "x2": ["a", "b", "c"],
+                "y": [0, 1, 0],
+            }
+        )
         # Same feature vector as row 0 in train_df, even with a different label
-        test_leaked = pd.DataFrame({
-            "x1": [1.0, 9.0],
-            "x2": ["a", "z"],
-            "y": [1, 1],
-        })
+        test_leaked = pd.DataFrame(
+            {
+                "x1": [1.0, 9.0],
+                "x2": ["a", "z"],
+                "y": [1, 1],
+            }
+        )
         res_fail = check_exact_duplicate_overlap(train_df, test_leaked, target_col="y")
         self.assertEqual(res_fail.check_id, "exact_duplicate_overlap")
         self.assertEqual(res_fail.status, CheckStatus.FAIL)
         self.assertEqual(res_fail.details["overlap_rows"], 1)
         self.assertAlmostEqual(float(res_fail.metric), 0.5)
 
-        test_clean = pd.DataFrame({
-            "x1": [8.0, 9.0],
-            "x2": ["y", "z"],
-            "y": [0, 1],
-        })
+        test_clean = pd.DataFrame(
+            {
+                "x1": [8.0, 9.0],
+                "x2": ["y", "z"],
+                "y": [0, 1],
+            }
+        )
         res_pass = check_exact_duplicate_overlap(train_df, test_clean, target_col="y")
         self.assertEqual(res_pass.status, CheckStatus.PASS)
         self.assertEqual(res_pass.details["overlap_rows"], 0)
@@ -165,9 +171,7 @@ class AuditCheckUnitTests(unittest.TestCase):
         self.assertEqual(res_tie_fail.status, CheckStatus.FAIL)
         self.assertEqual(res_tie_fail.details["boundary_tie_rows"], 1)
 
-        res_tie_allowed = check_temporal_leakage(
-            train_tie, test_tie, time_col="ts", allow_boundary_ties=True
-        )
+        res_tie_allowed = check_temporal_leakage(train_tie, test_tie, time_col="ts", allow_boundary_ties=True)
         self.assertEqual(res_tie_allowed.status, CheckStatus.PASS)
 
         train_bool = pd.DataFrame({"ts": [True, False], "x": [1, 2]})
@@ -205,9 +209,7 @@ class AuditCheckUnitTests(unittest.TestCase):
 
                 buf = io.StringIO()
                 with contextlib.redirect_stdout(buf):
-                    code = caliper_cli_main(
-                        ["audit", "--train", str(train_csv), "--test", str(test_csv), "--json"]
-                    )
+                    code = caliper_cli_main(["audit", "--train", str(train_csv), "--test", str(test_csv), "--json"])
                 self.assertEqual(code, 3)
                 payload = json.loads(buf.getvalue())
                 self.assertEqual(payload["exit_code"], 3)
@@ -363,9 +365,7 @@ class AuditCliSubprocessTests(unittest.TestCase):
         import jsonschema
 
         schema = json.loads(
-            importlib.resources.files("caliper")
-            .joinpath("schemas/audit-1.0.json")
-            .read_text(encoding="utf-8")
+            importlib.resources.files("caliper").joinpath("schemas/audit-1.0.json").read_text(encoding="utf-8")
         )
 
         with tempfile.TemporaryDirectory() as tmp:

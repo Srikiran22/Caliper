@@ -116,9 +116,13 @@ def check_target_proxy(
             else:
                 miss_mi = float(
                     (
-                        mutual_info_regression(miss_mask.reshape(-1, 1), y_arr, discrete_features=True, random_state=seed)
+                        mutual_info_regression(
+                            miss_mask.reshape(-1, 1), y_arr, discrete_features=True, random_state=seed
+                        )
                         if is_regression
-                        else mutual_info_classif(miss_mask.reshape(-1, 1), y_arr, discrete_features=True, random_state=seed)
+                        else mutual_info_classif(
+                            miss_mask.reshape(-1, 1), y_arr, discrete_features=True, random_state=seed
+                        )
                     )[0]
                 )
                 if miss_mi >= mi_threshold:

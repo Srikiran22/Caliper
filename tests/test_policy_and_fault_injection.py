@@ -152,10 +152,14 @@ class TemporalAndFaultInjectionTests(unittest.TestCase):
         # Verify the script itself exposes clean non-duplicate Fault C helper or benchmark checks
         from scripts.evaluate_fault_injection import _inject_temporal_fault
 
-        leaked_train, clean_test = _inject_temporal_fault(ts_train, ts_test, rng=pd.Series([0]).to_numpy() if False else __import__("numpy").random.RandomState(0))
+        leaked_train, clean_test = _inject_temporal_fault(
+            ts_train, ts_test, rng=pd.Series([0]).to_numpy() if False else __import__("numpy").random.RandomState(0)
+        )
         res = {
             r.check_id: r
-            for r in run_audit(leaked_train, clean_test, target_col="status", time_col="recorded_at", feature_cols=feature_cols)
+            for r in run_audit(
+                leaked_train, clean_test, target_col="status", time_col="recorded_at", feature_cols=feature_cols
+            )
         }
         self.assertEqual(res["temporal_leakage"].status, CheckStatus.FAIL)
         self.assertEqual(res["exact_duplicate_overlap"].status, CheckStatus.PASS)

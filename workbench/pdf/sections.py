@@ -39,11 +39,13 @@ def append_charts_section(
 
     story.append(Paragraph("9. Distribution & Relationship Charts", styles["heading2"]))
     if chart_sampled:
-        story.append(Paragraph(
-            f"<i>Note: Charts are rendered using a representative sample of {len(chart_df):,} rows "
-            f"(out of {len(df):,} analyzed rows) for performance and visual clarity.</i>",
-            styles["note"],
-        ))
+        story.append(
+            Paragraph(
+                f"<i>Note: Charts are rendered using a representative sample of {len(chart_df):,} rows "
+                f"(out of {len(df):,} analyzed rows) for performance and visual clarity.</i>",
+                styles["note"],
+            )
+        )
 
     def _image_grid(images: list[tuple[str, Any]], image_width: int = 260, image_height: int = 150) -> None:
         grid_rows = []
@@ -59,12 +61,16 @@ def append_charts_section(
         for row_cells in grid_rows:
             cells = [cell if cell is not None else "" for cell in row_cells]
             row_table = Table([cells], colWidths=[270] * len(cells))
-            row_table.setStyle(TableStyle([
-                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-                ("TOPPADDING", (0, 0), (-1, -1), 4),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-            ]))
+            row_table.setStyle(
+                TableStyle(
+                    [
+                        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                        ("TOPPADDING", (0, 0), (-1, -1), 4),
+                        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                    ]
+                )
+            )
             story.append(row_table)
 
     if chart_images:
@@ -78,11 +84,15 @@ def append_charts_section(
         story.append(Spacer(1, 6))
         story.append(Paragraph("Correlation Heatmap (Top Columns by Variance)", styles["body"]))
         heat_table = Table([[Image(heatmap_buffer, width=330, height=280)]], colWidths=[540])
-        heat_table.setStyle(TableStyle([
-            ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-            ("TOPPADDING", (0, 0), (-1, -1), 4),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-        ]))
+        heat_table.setStyle(
+            TableStyle(
+                [
+                    ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                    ("TOPPADDING", (0, 0), (-1, -1), 4),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ]
+            )
+        )
         story.append(heat_table)
     story.append(Spacer(1, 10))
     return True
