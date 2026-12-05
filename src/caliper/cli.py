@@ -69,18 +69,7 @@ def _add_common_output_args(subparser: argparse.ArgumentParser) -> None:
     )
 
 
-def _build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        prog="caliper",
-        description="Catch validation mistakes in tabular ML splits and enforce release gates.",
-    )
-    parser.add_argument(
-        "--version",
-        action="version",
-        version=f"%(prog)s {get_caliper_version()}",
-    )
-    subparsers = parser.add_subparsers(dest="command", required=True)
-
+def _register_audit_subparser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     audit_parser = subparsers.add_parser(
         "audit",
         help="Audit train/test splits for duplicate overlap and group leakage.",
@@ -138,6 +127,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     _add_common_output_args(audit_parser)
 
+
+def _register_evaluate_subparser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     eval_parser = subparsers.add_parser(
         "evaluate",
         help="Run leak-free CV evaluation, cross-fitted calibration, OOF thresholding, and worst-slice analysis.",
@@ -181,6 +172,8 @@ def _build_parser() -> argparse.ArgumentParser:
     eval_parser.add_argument("--seed", type=int, default=42, help="Deterministic random seed.")
     _add_common_output_args(eval_parser)
 
+
+def _register_compare_splits_subparser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     cmp_parser = subparsers.add_parser(
         "compare-splits",
         help="Measure optimism gap between naive random splitting and group/time splitting.",
@@ -215,6 +208,8 @@ def _build_parser() -> argparse.ArgumentParser:
     cmp_parser.add_argument("--seed", type=int, default=42, help="Base deterministic seed.")
     _add_common_output_args(cmp_parser)
 
+
+def _register_drift_subparser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     drift_parser = subparsers.add_parser(
         "drift",
         help="Compare current data against reference data or saved profile (evidence-first).",
@@ -245,6 +240,10 @@ def _build_parser() -> argparse.ArgumentParser:
     drift_parser.add_argument("--seed", type=int, default=42, help="Deterministic random seed.")
     _add_common_output_args(drift_parser)
 
+
+def _register_bundle_and_release_subparsers(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
     kg_parser = subparsers.add_parser(
         "keygen",
         help="Generate an Ed25519 signing keypair and update a pinned keyring outside any bundle.",
@@ -300,6 +299,24 @@ def _build_parser() -> argparse.ArgumentParser:
     rel_check_parser.add_argument("bundle", type=Path, help="Path to release bundle directory.")
     rel_check_parser.add_argument("--keyring", type=Path, default=None, help="Path to trusted-keys.json keyring.")
     _add_common_output_args(rel_check_parser)
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="caliper",
+        description="Catch validation mistakes in tabular ML splits and enforce release gates.",
+    )
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {get_caliper_version()}",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    _register_audit_subparser(subparsers)
+    _register_evaluate_subparser(subparsers)
+    _register_compare_splits_subparser(subparsers)
+    _register_drift_subparser(subparsers)
+    _register_bundle_and_release_subparsers(subparsers)
     return parser
 
 
