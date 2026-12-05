@@ -2,11 +2,11 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from utils.dataset_ui import dataframe_fingerprint, render_sidebar, select_working_dataset
-from utils.eda_logic import assess_normality, calculate_anova, calculate_vif, compute_outlier_summary
-from utils.logsys import get_logger
-from utils.sampling import sample_for_analysis
-from utils.theme import metric_card, page_header, section_card_header
+from workbench.config.logging import get_logger
+from workbench.data.eda import assess_normality, calculate_anova, calculate_vif, compute_outlier_summary
+from workbench.data.sampling import sample_for_analysis
+from workbench.ui.session import dataframe_fingerprint, render_sidebar, select_working_dataset
+from workbench.ui.theme import metric_card, page_header, section_card_header
 
 logger = get_logger("EDA")
 

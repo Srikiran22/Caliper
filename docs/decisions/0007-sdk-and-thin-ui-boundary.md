@@ -1,7 +1,7 @@
 # ADR-007: Standalone SDK in `src/caliper` with Streamlit UI as a thin client
 
 ## Status
-Accepted
+Accepted (completed in Phase 3A; superseded `utils/` shims via [ADR-010](0010-workbench-application-layer.md))
 
 ## Date
 2026-12-05
@@ -28,5 +28,5 @@ Deleting `utils/` in one commit would break existing UI pages and tests simultan
 - Packaging work in Phase 1 can split UI/reporting/data extras cleanly in `pyproject.toml`.
 
 ## Verification
-- Modules: [src/caliper/results.py](../../src/caliper/results.py), [utils/checks.py](../../utils/checks.py), [pyproject.toml](../../pyproject.toml)
+- Modules: [src/caliper/results.py](../../src/caliper/results.py), [workbench/__init__.py](../../workbench/__init__.py), [pyproject.toml](../../pyproject.toml)
 - Tests: [tests/test_headless_imports.py](../../tests/test_headless_imports.py), [tests/test_caliper_results.py](../../tests/test_caliper_results.py)

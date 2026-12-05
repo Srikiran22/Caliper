@@ -7,8 +7,8 @@
 Run locally before requesting review:
 
 - [ ] `ruff check .`
-- [ ] `mypy utils pages app.py scripts src/caliper benchmarks`
-- [ ] `pytest --cov=utils --cov=src/caliper --cov-report=term-missing --cov-fail-under=80`
+- [ ] `mypy workbench pages app.py scripts src/caliper benchmarks`
+- [ ] `pytest --cov=workbench --cov=src/caliper --cov-report=term-missing --cov-fail-under=80`
 - [ ] `python scripts/verify_pipeline.py --check-only`
 
 ## Documentation and risk impact

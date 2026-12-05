@@ -7,16 +7,16 @@ from unittest.mock import patch
 
 import pandas as pd
 
-from utils.dataset_ui import (
-    dataframe_fingerprint,
-)
-from utils.paths import (
+from workbench.data import (
     MAX_XML_DEPTH,
     read_tabular,
 )
-from utils.pdf import generate_pdf_report
-from utils.privacy import detect_sensitive_columns
-from utils.quality import quality_metrics
+from workbench.data.quality import quality_metrics
+from workbench.pdf import generate_pdf_report
+from workbench.security.privacy import detect_sensitive_columns
+from workbench.ui.session import (
+    dataframe_fingerprint,
+)
 
 
 class PDFReportTests(unittest.TestCase):
@@ -77,7 +77,7 @@ class XMLSecurityTests(unittest.TestCase):
         self.assertLess(time.perf_counter() - t0, 2.0)
 
     def test_safe_stem_blocks_traversal_and_collapses_to_one_component(self):
-        from utils.paths import safe_stem
+        from workbench.security import safe_stem
         self.assertEqual(safe_stem("../../etc passwd"), "etc passwd")
         self.assertEqual(safe_stem("a/b\\c:d"), "abcd")
         self.assertEqual(safe_stem("..//.."), "model")
@@ -149,13 +149,13 @@ class PrivacyScreeningTests(unittest.TestCase):
 
 class PDFQualityFlagUnitTests(unittest.TestCase):
     def test_high_cardinality_flag_fires_on_string_dtype(self):
-        from utils.pdf import _quality_flags_for_column
+        from workbench.pdf import _quality_flags_for_column
         series = pd.Series([f"user{i}" for i in range(30)])
         self.assertIn("Possible ID/high-cardinality",
                       _quality_flags_for_column(series))
 
     def test_all_flag_branches(self):
-        from utils.pdf import _quality_flags_for_column
+        from workbench.pdf import _quality_flags_for_column
         mostly_empty = pd.Series([None] * 8 + [1])
         self.assertIn("High missingness", _quality_flags_for_column(mostly_empty))
         constant = pd.Series(["same"] * 10)
@@ -178,9 +178,9 @@ class PDFEdgeCaseTests(unittest.TestCase):
         self.assertTrue(pdf_bytes.startswith(b"%PDF"))
 
     def test_chart_failure_does_not_destroy_the_report(self):
-        with patch("utils.pdf.sections._render_histograms", side_effect=RuntimeError("boom")), \
-             patch("utils.pdf.sections._render_boxplots", side_effect=RuntimeError("boom")), \
-             patch("utils.pdf.sections._render_correlation_heatmap", side_effect=RuntimeError("boom")):
+        with patch("workbench.pdf.sections._render_histograms", side_effect=RuntimeError("boom")), \
+             patch("workbench.pdf.sections._render_boxplots", side_effect=RuntimeError("boom")), \
+             patch("workbench.pdf.sections._render_correlation_heatmap", side_effect=RuntimeError("boom")):
             pdf_bytes = generate_pdf_report(
                 pd.DataFrame({"value": [1, 2, 3, 4]}), "chartfail.csv", include_charts=True
             )
@@ -244,7 +244,7 @@ class XMLResourceBoundaryTests(unittest.TestCase):
 
 class SingleReportChartRowBoundTests(unittest.TestCase):
     def test_pdf_chart_generation_bounds_rows(self):
-        from utils.pdf import generate_pdf_report
+        from workbench.pdf import generate_pdf_report
         large_df = pd.DataFrame({
             "a": list(range(30_000)),
             "b": [x * 1.5 for x in range(30_000)],
@@ -259,7 +259,7 @@ class SingleReportChartRowBoundTests(unittest.TestCase):
         self.assertGreater(len(pdf_bytes), 1000)
 
     def test_pdf_report_distinguishes_source_and_analyzed_rows(self):
-        from utils.pdf import generate_pdf_report
+        from workbench.pdf import generate_pdf_report
         sample_df = pd.DataFrame({"col1": [1, 2, 3], "col2": [4, 5, 6]})
         pdf_bytes = generate_pdf_report(
             sample_df,
@@ -274,7 +274,7 @@ class SingleReportChartRowBoundTests(unittest.TestCase):
 
 class CSVFormulaHardeningTests(unittest.TestCase):
     def test_csv_formula_injection_sanitization(self):
-        from utils.paths import sanitize_for_csv_export
+        from caliper.io.frames import sanitize_for_csv_export
         df = pd.DataFrame({
             "formula_cmd": ["=cmd|' /C calc'!A0", "@SUM(A1:A10)", "+formula", "-formula"],
             "numeric_neg": ["-15", "-42.5", "-1e4", -99],
@@ -299,7 +299,7 @@ class CSVFormulaHardeningTests(unittest.TestCase):
         self.assertEqual(sanitized["control_chars"].iloc[2], "safe string")
 
     def test_formula_injection_and_legitimate_numeric_values(self):
-        from utils.paths import _sanitize_formula_val
+        from caliper.io.frames import _sanitize_formula_val
         cases = [
             ("=SUM(A1:A2)", "'=SUM(A1:A2)"),
             ("+123", "+123"),

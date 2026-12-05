@@ -5,17 +5,8 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from utils import limits
-from utils.batch import merge_frames
-from utils.dataset_ui import (
-    invalidate_dataset_cache,
-    load_dataset_cached,
-    render_sidebar,
-    save_and_activate_dataset,
-    set_active_dataset,
-)
-from utils.logsys import get_logger
-from utils.paths import (
+from caliper.io.frames import sanitize_for_csv_export
+from workbench.config import (
     MAX_COMBINED_ROWS,
     MAX_INGESTION_CELLS,
     MAX_INGESTION_COLUMNS,
@@ -24,19 +15,32 @@ from utils.paths import (
     SUPPORTED_DATASET_EXTENSIONS,
     UnstructuredInputError,
     atomic_write,
-    compute_upload_signature,
     delete_dataset,
-    enforce_size_limit,
     get_unique_filename,
+    limits,
     list_ready_datasets,
+    release_filename_reservation,
+)
+from workbench.config.logging import get_logger
+from workbench.data import (
     list_sqlite_tables,
     read_sqlite_query,
     read_tabular,
-    release_filename_reservation,
-    safe_stem,
-    sanitize_for_csv_export,
 )
-from utils.theme import metric_card, page_header, sanitize_error_message, section_card_header
+from workbench.data.batch import merge_frames
+from workbench.security import (
+    compute_upload_signature,
+    enforce_size_limit,
+    safe_stem,
+)
+from workbench.ui.session import (
+    invalidate_dataset_cache,
+    load_dataset_cached,
+    render_sidebar,
+    save_and_activate_dataset,
+    set_active_dataset,
+)
+from workbench.ui.theme import metric_card, page_header, sanitize_error_message, section_card_header
 
 logger = get_logger("Upload")
 

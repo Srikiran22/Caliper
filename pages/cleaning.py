@@ -3,7 +3,18 @@ from pathlib import Path
 
 import streamlit as st
 
-from utils.dataset_ui import (
+from caliper.io.frames import sanitize_for_csv_export
+from workbench.config import (
+    DATASETS_DIR,
+    SUPPORTED_DATASET_EXTENSIONS,
+    UnstructuredInputError,
+    atomic_write,
+    get_unique_filename,
+    list_ready_datasets,
+)
+from workbench.data import read_tabular
+from workbench.data.preprocessing import drop_missing_values, fill_missing_values, remove_duplicates
+from workbench.ui.session import (
     dataframe_fingerprint,
     dataset_fingerprint,
     invalidate_dataset_cache,
@@ -12,18 +23,7 @@ from utils.dataset_ui import (
     save_and_activate_dataset,
     set_active_dataset,
 )
-from utils.paths import (
-    DATASETS_DIR,
-    SUPPORTED_DATASET_EXTENSIONS,
-    UnstructuredInputError,
-    atomic_write,
-    get_unique_filename,
-    list_ready_datasets,
-    read_tabular,
-    sanitize_for_csv_export,
-)
-from utils.preprocessing import drop_missing_values, fill_missing_values, remove_duplicates
-from utils.theme import page_header, section_card_header
+from workbench.ui.theme import page_header, section_card_header
 
 page_header(
     "Data Cleaning & Imputation",

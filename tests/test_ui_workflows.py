@@ -8,11 +8,14 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
-from utils.charts import create_bar_count_plot
-from utils.ml import predict_with_model, train_and_evaluate_model
-from utils.paths import read_tabular
-from utils.pdf import _resolve_pdf_fonts, generate_pdf_report
-from utils.privacy import detect_sensitive_columns
+from workbench.data import read_tabular
+from workbench.ml import (
+    predict_with_model,
+    train_and_evaluate_model,
+)
+from workbench.pdf import _resolve_pdf_fonts, generate_pdf_report
+from workbench.security.privacy import detect_sensitive_columns
+from workbench.ui.charts import create_bar_count_plot
 
 
 class IngestionValidationTests(unittest.TestCase):
@@ -131,26 +134,24 @@ import unittest
 
 from streamlit.testing.v1 import AppTest
 
-from utils.charts import create_scatter_plot
-from utils.logsys import get_logger
-from utils.paths import (
-    MAX_INGESTION_ROWS,
-    get_dataset_row_count,
-    sanitize_for_csv_export,
-)
+from caliper.io.frames import sanitize_for_csv_export
+from workbench.config import MAX_INGESTION_ROWS
+from workbench.config.logging import get_logger
+from workbench.data import get_dataset_row_count
+from workbench.ui.charts import create_scatter_plot
 
 
 class StreamlitUploadWorkflowTests(unittest.TestCase):
     """Workflow and AppTest tests for pages/upload.py."""
 
     def setUp(self):
-        from utils import limits
+        from workbench.config import limits
         self.temp_dir = tempfile.mkdtemp()
         self.orig_datasets_dir = limits.DATASETS_DIR
         limits.DATASETS_DIR = Path(self.temp_dir)
 
     def tearDown(self):
-        from utils import limits
+        from workbench.config import limits
         limits.DATASETS_DIR = self.orig_datasets_dir
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 
@@ -213,7 +214,7 @@ class StreamlitUploadWorkflowTests(unittest.TestCase):
 
     def test_upload_aggregate_byte_limit(self):
         """Exceeding MAX_AGGREGATE_UPLOAD_BYTES triggers an error."""
-        with patch("utils.limits.MAX_AGGREGATE_UPLOAD_BYTES", 5):
+        with patch("workbench.config.limits.MAX_AGGREGATE_UPLOAD_BYTES", 5):
             upload_script = str(Path(__file__).resolve().parent.parent / "pages" / "upload.py")
             at = AppTest.from_file(upload_script, default_timeout=15)
             at.run()
@@ -435,13 +436,13 @@ class DatasetRowCountConsistencyTests(unittest.TestCase):
     """Row count consistency ignoring trailing blank records."""
 
     def setUp(self):
-        from utils import limits
+        from workbench.config import limits
         self.temp_dir = tempfile.mkdtemp()
         self.orig_datasets_dir = limits.DATASETS_DIR
         limits.DATASETS_DIR = Path(self.temp_dir)
 
     def tearDown(self):
-        from utils import limits
+        from workbench.config import limits
         limits.DATASETS_DIR = self.orig_datasets_dir
         shutil.rmtree(self.temp_dir, ignore_errors=True)
 
@@ -462,14 +463,14 @@ class LoggingLevelValidationTests(unittest.TestCase):
     """Logger level validation falls back safely on invalid values."""
 
     def test_invalid_logging_string_falls_back_to_warning(self):
-        import utils.logsys as logsys
+        import workbench.config.logging as logsys
         logsys._configured = False
         with patch.dict(os.environ, {"CALIPER_LOG_LEVEL": "BASIC_FORMAT"}):
             logger = get_logger("TestLoggerInvalid")
             self.assertEqual(logger.getEffectiveLevel(), logging.WARNING)
 
     def test_valid_logging_string_accepted(self):
-        import utils.logsys as logsys
+        import workbench.config.logging as logsys
         logsys._configured = False
         with patch.dict(os.environ, {"CALIPER_LOG_LEVEL": "DEBUG"}):
             logger = get_logger("TestLoggerValid")
@@ -494,7 +495,7 @@ class ModelingAndPredictPageAppTests(unittest.TestCase):
     def test_below_baseline_verdict_rendered_in_ml_page(self):
         from streamlit.testing.v1 import AppTest
 
-        from utils.dataset_ui import dataframe_fingerprint
+        from workbench.ui.session import dataframe_fingerprint
 
         ml_script = str(Path(__file__).resolve().parent.parent / "pages" / "ml.py")
         at = AppTest.from_file(ml_script, default_timeout=30)
@@ -528,8 +529,8 @@ class ModelingAndPredictPageAppTests(unittest.TestCase):
             f"Expected 'Below baseline performance' warning, got: {warning_texts}",
         )
 
-    @patch("utils.ml.list_saved_models")
-    @patch("utils.ml.load_trained_model")
+    @patch("workbench.security.list_saved_models")
+    @patch("workbench.security.load_trained_model")
     def test_predict_displays_actual_target_column(self, mock_load, mock_list):
         from streamlit.testing.v1 import AppTest
 
@@ -554,7 +555,7 @@ class ModelingAndPredictPageAppTests(unittest.TestCase):
         self.assertEqual(target_metrics[0].value, "churned")
 
     def test_prediction_invalidation_on_content_change_without_shape_change(self):
-        from utils.dataset_ui import dataframe_fingerprint
+        from workbench.ui.session import dataframe_fingerprint
 
         df_orig = pd.DataFrame({"feat": [1.0, 2.0, 3.0, 4.0], "label": [0, 1, 0, 1]})
         fp_orig = dataframe_fingerprint(df_orig)
@@ -571,12 +572,12 @@ class ModelingAndPredictPageAppTests(unittest.TestCase):
         scoring_id_mutated = f"test_model.joblib:fp::active_dataset:{fp_mutated}"
         self.assertNotEqual(scoring_id_orig, scoring_id_mutated)
 
-    @patch("utils.ml.list_saved_models")
-    @patch("utils.ml.load_trained_model")
+    @patch("workbench.security.list_saved_models")
+    @patch("workbench.security.load_trained_model")
     def test_predict_apptest_renders_overlap_warning(self, mock_load, mock_list):
         from streamlit.testing.v1 import AppTest
 
-        from utils.dataset_ui import dataframe_fingerprint
+        from workbench.ui.session import dataframe_fingerprint
 
         mock_list.return_value = [("test_model.joblib", "Trusted")]
         scoring_df = pd.DataFrame({"feat": [1, 2, 3], "churned": [0, 1, 0]})
@@ -605,8 +606,8 @@ class ModelingAndPredictPageAppTests(unittest.TestCase):
             f"Expected overlap warning in at.warning, got: {warning_texts}",
         )
 
-    @patch("utils.ml.list_saved_models")
-    @patch("utils.ml.load_trained_model")
+    @patch("workbench.security.list_saved_models")
+    @patch("workbench.security.load_trained_model")
     def test_predict_apptest_different_fingerprint_same_filename_renders_version_note(self, mock_load, mock_list):
         from streamlit.testing.v1 import AppTest
 
@@ -641,7 +642,7 @@ class ModelingAndPredictPageAppTests(unittest.TestCase):
     def test_render_classification_evaluation_escapes_html_in_positive_class(self):
         from unittest.mock import MagicMock
 
-        from utils import ui_ml_helpers
+        from workbench.ui import ml_helpers as ui_ml_helpers
 
         fake_st = MagicMock()
         fake_st.columns.side_effect = lambda n: [MagicMock() for _ in range(n if isinstance(n, int) else len(n))]
@@ -682,7 +683,7 @@ class ModelingAndPredictPageAppTests(unittest.TestCase):
     def test_threshold_tuner_disables_slider_when_oof_missing(self):
         from unittest.mock import MagicMock
 
-        from utils import ui_ml_helpers
+        from workbench.ui import ml_helpers as ui_ml_helpers
 
         fake_st = MagicMock()
         fake_st.columns.side_effect = lambda n: [MagicMock() for _ in range(n if isinstance(n, int) else len(n))]
@@ -724,7 +725,7 @@ class ModelingAndPredictPageAppTests(unittest.TestCase):
     def test_threshold_tuner_surfaces_expanding_window_warning_when_oof_present(self):
         from unittest.mock import MagicMock
 
-        from utils import ui_ml_helpers
+        from workbench.ui import ml_helpers as ui_ml_helpers
 
         fake_st = MagicMock()
         fake_st.columns.side_effect = lambda n: [MagicMock() for _ in range(n if isinstance(n, int) else len(n))]
@@ -766,7 +767,7 @@ class ModelingAndPredictPageAppTests(unittest.TestCase):
     def test_threshold_slider_tuning_does_not_leak_test_mcc_or_mutate_holdout(self):
         from unittest.mock import MagicMock
 
-        from utils import ui_ml_helpers
+        from workbench.ui import ml_helpers as ui_ml_helpers
 
         fake_st = MagicMock()
         fake_st.columns.side_effect = lambda n: [MagicMock() for _ in range(n if isinstance(n, int) else len(n))]
@@ -808,7 +809,7 @@ class ModelingAndPredictPageAppTests(unittest.TestCase):
         self.assertEqual(results["accuracy"], 0.75)
 
     def test_cap_hue_column_handles_categorical_dtype_vectorized(self):
-        from utils.charts import _cap_hue_column
+        from workbench.ui.charts import _cap_hue_column
 
         cats = [f"cat_{i}" for i in range(20)]
         df_cat = pd.DataFrame({"hue": pd.Categorical(cats * 2), "val": range(40)})

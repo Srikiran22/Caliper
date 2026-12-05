@@ -42,7 +42,7 @@ dependencies = [
 
 [project.optional-dependencies]
 data = ["pyarrow>=14.0.0", "openpyxl>=3.1.0", "xlrd>=2.0.1"]
-# Workbench UI runtime deps only; app.py/pages/utils remain source-checkout-only (not bundled in the wheel).
+# Workbench UI runtime deps only; app.py/pages/workbench remain source-checkout-only (not bundled in the wheel).
 ui = ["streamlit>=1.52.0", "plotly>=5.18.0", "statsmodels>=0.14.0"]
 report = ["reportlab>=4.0.0", "matplotlib>=3.7.0"]
 security = ["cryptography>=42.0.0"]
@@ -105,7 +105,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["caliper", "utils", "pages"]
+known-first-party = ["caliper", "workbench", "pages"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["E402"]
@@ -121,7 +121,7 @@ check_untyped_defs = true
 no_implicit_optional = true
 
 [tool.coverage.run]
-source = ["caliper", "utils", "pages", "app"]
+source = ["caliper", "workbench", "pages", "app"]
 omit = ["tests/*", "scratch/*"]
 
 [tool.coverage.report]
@@ -137,7 +137,7 @@ addopts = "-v --tb=short"
 filterwarnings = [
     "error::DeprecationWarning:caliper.*",
     "error::PendingDeprecationWarning:caliper.*",
-    "error::DeprecationWarning:utils.*",
+    "error::DeprecationWarning:workbench.*",
     "ignore:R\\^2 score is not well-defined with less than two samples\\.:sklearn.exceptions.UndefinedMetricWarning:sklearn\\.metrics\\._regression",
     "ignore:(?s).*fits failed out of a total of.*:sklearn.exceptions.FitFailedWarning:sklearn\\.model_selection\\._validation",
 ]

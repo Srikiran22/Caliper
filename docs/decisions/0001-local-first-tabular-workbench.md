@@ -12,7 +12,7 @@ Earlier versions included `google-genai` integration, LLM-based unstructured-to-
 Caliper focuses on deterministic local tabular analysis: multi-format ingestion, hygiene checks, statistical diagnostics, drift checks, scikit-learn training, and batch inference.
 
 ## Decision
-Remove all external LLM API dependencies (`google-genai`), `pypdf` conversion flows, and the AST execution sandbox (`dd76917`). Standardize the application as Caliper (`pyproject.toml`, `app.py`, `pages/`, `utils/`), an offline local app built on Python, Streamlit, pandas, SciPy, scikit-learn, Plotly, and ReportLab. Non-tabular local text and PDF uploads raise `UnstructuredInputError` in `utils/limits.py` to preview raw extracted text while all live UI pages and PDF reports operate strictly on structured local files.
+Remove all external LLM API dependencies (`google-genai`), `pypdf` conversion flows, and the AST execution sandbox (`dd76917`). Standardize the application as Caliper (`pyproject.toml`, `app.py`, `pages/`, `workbench/` — originally `utils/` before Phase 3A), an offline local app built on Python, Streamlit, pandas, SciPy, scikit-learn, Plotly, and ReportLab. Non-tabular local text and PDF uploads raise `UnstructuredInputError` in `caliper.io.limits` / `workbench/config/limits.py` to preview raw extracted text while all live UI pages and PDF reports operate strictly on structured local files.
 
 ## Alternatives considered
 
@@ -27,5 +27,5 @@ Splitting the UI and backend would support async job queues and independent scal
 - Non-tabular text and PDF uploads show a raw text preview through `UnstructuredInputError` instead of converting automatically.
 
 ## Verification
-- Modules: [app.py](../../app.py), [utils/limits.py](../../utils/limits.py), [requirements.txt](../../requirements.txt)
+- Modules: [app.py](../../app.py), [workbench/config/limits.py](../../workbench/config/limits.py), [requirements.txt](../../requirements.txt)
 - Tests: [tests/test_offline_integrity.py](../../tests/test_offline_integrity.py), [tests/test_page_smoke.py](../../tests/test_page_smoke.py), [tests/test_package_structure.py](../../tests/test_package_structure.py)

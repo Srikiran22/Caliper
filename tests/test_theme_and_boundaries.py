@@ -4,7 +4,7 @@ from pathlib import Path
 import plotly.express as px
 import plotly.graph_objects as go
 
-from utils.theme import (
+from workbench.ui.theme import (
     CHART_PALETTE,
     SEMANTIC_TOKENS,
     brand_logo_svg,
@@ -56,7 +56,7 @@ class TestThemeAndBoundaries(unittest.TestCase):
         self.assertTrue(is_dark())
 
     def test_semantic_alert_styling_rules(self):
-        p = Path(__file__).resolve().parent.parent / "utils" / "theme.py"
+        p = Path(__file__).resolve().parent.parent / "workbench" / "ui" / "theme.py"
         content = p.read_text(encoding="utf-8")
         self.assertIn("SEMANTIC_TOKENS", content)
 

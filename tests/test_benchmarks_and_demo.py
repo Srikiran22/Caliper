@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 from scripts import benchmark, generate_demo_data
-from utils.compare_logic import column_drift_rows
+from workbench.data.drift import column_drift_rows
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 

@@ -3,7 +3,7 @@
 
 Measures three core architectural claims:
 1. Bounded local ingestion parse latency and peak traced memory (ADR-0005).
-2. Leak-free pipeline training + OOF threshold tuning latency across utils.ml families.
+2. Leak-free pipeline training + OOF threshold tuning latency across workbench.ml families.
 3. Statistical drift sensitivity: unshifted FPR vs detection power for KS+FDR and TVD.
 """
 
@@ -32,13 +32,17 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from caliper.audit import check_exact_duplicate_overlap, check_group_leakage, check_temporal_leakage  # noqa: E402
 from scripts.generate_demo_data import generate_demo_datasets  # noqa: E402
-from utils.compare_logic import column_drift_rows  # noqa: E402
-from utils.limits import MAX_INGESTION_COLUMNS, MAX_UPLOAD_BYTES  # noqa: E402
-from utils.logsys import get_logger, run_context, timed_operation  # noqa: E402
+from workbench.config.limits import MAX_INGESTION_COLUMNS, MAX_UPLOAD_BYTES  # noqa: E402
+from workbench.config.logging import get_logger, run_context, timed_operation  # noqa: E402
+from workbench.data import read_tabular  # noqa: E402
+from workbench.data.drift import column_drift_rows  # noqa: E402
+from workbench.ml import (  # noqa: E402
+    evaluate_threshold_metrics,
+    train_and_evaluate_model,
+)
+from workbench.security import enforce_size_limit  # noqa: E402
 
 logger = get_logger("BenchmarkCLI")
-from utils.ml import evaluate_threshold_metrics, train_and_evaluate_model  # noqa: E402
-from utils.paths import enforce_size_limit, read_tabular  # noqa: E402
 
 CLASSIFICATION_MODELS = [
     "Logistic Regression",
@@ -217,7 +221,7 @@ def run_training_benchmark(
     seed: int = 42,
     repeats: int = 1,
 ) -> dict[str, Any]:
-    """Measure pipeline fit, 5-fold CV, and OOF threshold tuning latency in utils.ml."""
+    """Measure pipeline fit, 5-fold CV, and OOF threshold tuning latency in workbench.ml."""
     train_df, _ = generate_demo_datasets(n_rows=n_rows, seed=seed, drift_intensity=0.0)
     clf_features = [
         "account_tenure_months",
@@ -610,7 +614,7 @@ def format_markdown_report(results: dict[str, Any]) -> str:
             [
                 "## 1. Ingestion & Memory Ceiling (ADR-005)",
                 "",
-                "Measured via `utils.paths.read_tabular` on 8-column mixed numeric/categorical CSV payloads (`chunk_size = 25_000` in `utils/parsing/bounds.py`). Timing runs report the median of 3 passes without `tracemalloc` overhead; peak traced memory reports the maximum across 3 separate `tracemalloc` passes.",
+                "Measured via `workbench.data.read_tabular` on 8-column mixed numeric/categorical CSV payloads (`chunk_size = 25_000` in `src/caliper/io/bounds.py`). Timing runs report the median of 3 passes without `tracemalloc` overhead; peak traced memory reports the maximum across 3 separate `tracemalloc` passes.",
                 "",
                 "| Rows | Columns | CSV Size (MB) | Median Parse Time (s) | Throughput (rows/s) | Peak `tracemalloc` (MB) | DataFrame Deep RAM (MB) |",
                 "|---:|---:|---:|---:|---:|---:|---:|",
@@ -641,7 +645,7 @@ def format_markdown_report(results: dict[str, Any]) -> str:
             [
                 "## 2. Training & OOF Threshold Tuning Latency",
                 "",
-                "Measured via `utils.ml.train_and_evaluate_model` (80/20 split, fold-isolated `ColumnTransformer`, `Dummy` baseline, 5-fold CV, and 5-fold `cross_val_predict` OOF sweep across 19 thresholds `0.05..0.95` via `evaluate_threshold_metrics`, selecting the cutoff that maximizes positive-class F1).",
+                "Measured via `workbench.ml.train_and_evaluate_model` (80/20 split, fold-isolated `ColumnTransformer`, `Dummy` baseline, 5-fold CV, and 5-fold `cross_val_predict` OOF sweep across 19 thresholds `0.05..0.95` via `evaluate_threshold_metrics`, selecting the cutoff that maximizes positive-class F1).",
                 "",
                 "### Classification",
                 "",
@@ -679,7 +683,7 @@ def format_markdown_report(results: dict[str, Any]) -> str:
                 "## 3. Drift Sensitivity (KS + BH-FDR + TVD)",
                 "",
                 (
-                    f"Measured via `utils.compare_logic.column_drift_rows` across `{null['trials']}` Monte Carlo trials "
+                    f"Measured via `workbench.data.drift.column_drift_rows` across `{null['trials']}` Monte Carlo trials "
                     f"(`{null['rows_per_split']:,}` rows per split, 5 numeric + 3 categorical columns; median audit time `{_fmt(null.get('median_audit_ms'), '.2f')} ms`). "
                     "Per-column FPR measures false discoveries across individual columns (target `q < 0.05` under BH-FDR), whereas trial-level false alarm rate counts trials where at least one of the 8 columns is flagged."
                 ),

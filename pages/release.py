@@ -9,8 +9,8 @@ import pandas as pd
 import streamlit as st
 
 from caliper import release_check, verify_bundle
-from utils.dataset_ui import render_sidebar
-from utils.theme import metric_card, page_header, sanitize_error_message, section_card_header
+from workbench.ui.session import render_sidebar
+from workbench.ui.theme import metric_card, page_header, sanitize_error_message, section_card_header
 
 page_header(
     "Release Bundle Gate",

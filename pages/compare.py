@@ -6,12 +6,16 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
-from utils.compare_logic import column_drift_rows, schema_diff
-from utils.dataset_ui import load_dataset_cached, render_sidebar
-from utils.ml import is_likely_id_column
-from utils.paths import ResourcePolicy, get_dataset_row_count, list_ready_datasets
-from utils.sampling import sample_for_analysis
-from utils.theme import page_header, section_card_header, trust_pill
+from workbench.config import (
+    ResourcePolicy,
+    list_ready_datasets,
+)
+from workbench.data import get_dataset_row_count
+from workbench.data.drift import column_drift_rows, schema_diff
+from workbench.data.sampling import sample_for_analysis
+from workbench.ml import is_likely_id_column
+from workbench.ui.session import load_dataset_cached, render_sidebar
+from workbench.ui.theme import page_header, section_card_header, trust_pill
 
 page_header(
     "Dataset Drift & Compare",

@@ -254,7 +254,7 @@ class Phase4DriftTests(unittest.TestCase):
         code = "\n".join(
             [
                 "import sys",
-                "for mod in ('streamlit', 'plotly', 'utils', 'pages'):",
+                "for mod in ('streamlit', 'plotly', 'workbench', 'utils', 'pages'):",
                 "    sys.modules[mod] = None",
                 "import caliper",
                 "from caliper.drift import run_drift, build_reference_profile, compute_wasserstein_iqr",

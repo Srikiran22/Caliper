@@ -7,8 +7,8 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from utils.eda_logic import calculate_anova, calculate_vif
-from utils.feature_engineering import (
+from workbench.data.eda import calculate_anova, calculate_vif
+from workbench.data.feature_engineering import (
     compute_mutual_information,
     create_interaction_feature,
     encode_features,
@@ -166,8 +166,8 @@ class EDAVIFAndAnovaTests(unittest.TestCase):
             calculate_anova(only_one_valid, "segment", "spend")
 
     def test_calculate_vif_and_tukey_and_pdf_handle_non_finite_values(self):
-        from utils.eda_logic import detect_tukey_outliers
-        from utils.pdf import generate_pdf_report
+        from workbench.data.eda import detect_tukey_outliers
+        from workbench.pdf import generate_pdf_report
 
         df = pd.DataFrame({
             "x1": [1.0, 2.0, 3.0, 4.0, 5.0, np.inf],

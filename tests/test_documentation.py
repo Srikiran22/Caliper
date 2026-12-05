@@ -48,7 +48,7 @@ class TestRepositoryDocumentation(unittest.TestCase):
     def test_architecture_decision_records_present(self):
         decisions_dir = Path("docs/decisions")
         self.assertTrue((decisions_dir / "README.md").is_file(), "docs/decisions/README.md should exist")
-        adrs = sorted(p for p in decisions_dir.glob("000*.md"))
+        adrs = sorted(p for p in decisions_dir.glob("00*.md"))
         self.assertGreaterEqual(len(adrs), 5, "Expected at least 5 ADRs in docs/decisions/")
         for adr in adrs:
             text = adr.read_text(encoding="utf-8")
@@ -112,7 +112,8 @@ class TestRepositoryDocumentation(unittest.TestCase):
 
         wb_api = (root / "docs" / "workbench" / "internal-api.md").read_text(encoding="utf-8")
         self.assertIn("Internal / Unsupported Outside Workbench", wb_api)
-        self.assertIn("utils/ml/", wb_api)
+        self.assertIn("workbench/ml/", wb_api)
+        self.assertIn("workbench/config/", wb_api)
 
         cli_ref = (root / "docs" / "reference" / "cli.md").read_text(encoding="utf-8")
         self.assertIn("overlap_hac_t", cli_ref)

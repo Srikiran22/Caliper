@@ -10,35 +10,35 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
-from utils.charts import (
+from caliper.io.frames import sanitize_for_csv_export
+from workbench.config import (
+    delete_dataset,
+    get_unique_filename,
+    release_filename_reservation,
+    resolve_dataset_path,
+)
+from workbench.data import read_tabular
+from workbench.data.drift import _is_numeric_series
+from workbench.data.preprocessing import fill_missing_values
+from workbench.ml import train_and_evaluate_model
+from workbench.pdf import generate_pdf_report
+from workbench.security import (
+    load_trained_model,
+    save_trained_model,
+    sign_model_artifact,
+    verify_model_artifact_signature,
+)
+from workbench.ui.charts import (
     create_bar_count_plot,
     create_pie_treemap_plot,
     create_scatter_plot,
     downsample_timeseries,
 )
-from utils.compare_logic import _is_numeric_series
-from utils.dataset_ui import (
+from workbench.ui.session import (
     BoundedDatasetMemoryCache,
     dataframe_fingerprint,
     results_match_active,
 )
-from utils.ml import (
-    load_trained_model,
-    save_trained_model,
-    sign_model_artifact,
-    train_and_evaluate_model,
-    verify_model_artifact_signature,
-)
-from utils.paths import (
-    delete_dataset,
-    get_unique_filename,
-    read_tabular,
-    release_filename_reservation,
-    resolve_dataset_path,
-    sanitize_for_csv_export,
-)
-from utils.pdf import generate_pdf_report
-from utils.preprocessing import fill_missing_values
 
 
 class SecurityBoundaryAndIsolationTests(unittest.TestCase):
@@ -277,13 +277,13 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         import os
         from unittest.mock import patch
 
-        from utils.dataset_ui import dataset_fingerprint, invalidate_dataset_cache
+        from workbench.ui.session import dataset_fingerprint, invalidate_dataset_cache
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_p = Path(tmp)
             f = tmp_p / "swap.csv"
             f.write_text("A" * 500, encoding="utf-8")
-            with patch("utils.limits.DATASETS_DIR", tmp_p):
+            with patch("workbench.config.limits.DATASETS_DIR", tmp_p):
                 invalidate_dataset_cache("swap.csv")
                 fp1 = dataset_fingerprint("swap.csv")
                 st1 = f.stat()
@@ -349,7 +349,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         """load_trained_model verifies in-memory bytes directly, preventing TOCTOU file replacement."""
         from sklearn.linear_model import LinearRegression
 
-        from utils.ml import load_trained_model
+        from workbench.security import load_trained_model
         with tempfile.TemporaryDirectory() as tmp:
             tmp_p = Path(tmp)
             lr = LinearRegression()
@@ -400,7 +400,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
 
     def test_line_chart_adversarial_chronological_ordering(self):
         """Line chart establishes chronological ordering for scrambled timestamps, duplicates, and gaps."""
-        from utils.charts import create_line_chart
+        from workbench.ui.charts import create_line_chart
         # Scrambled timestamps across 2020, 2021, 2024, 2025, 2026
         times = [
             "2026-05-01", "2020-01-15", "2024-03-10", "2021-08-20", "2020-01-15",
@@ -420,7 +420,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         """_check_string_cardinality_amplification rejects massive unique string files early."""
         import uuid
 
-        from utils.paths import _check_string_cardinality_amplification
+        from caliper.io.bounds import _check_string_cardinality_amplification
         # Create a buffer > 10MB with 40 unique string columns
         header = ",".join([f"col_{i}" for i in range(40)]) + "\n"
         buf = io.BytesIO()
@@ -443,7 +443,8 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         """read_tabular rejects DataFrames that exceed MAX_DATAFRAME_MEMORY_BYTES."""
         from unittest.mock import patch
 
-        from utils.paths import ResourcePolicy, read_tabular
+        from workbench.config import ResourcePolicy
+        from workbench.data import read_tabular
         df = pd.DataFrame({"a": range(100), "b": range(100)})
         # Patch memory ceiling to 1 KB to test fail-closed behavior
         with patch.object(ResourcePolicy, "MAX_DATAFRAME_MEMORY_BYTES", 1024):
@@ -455,7 +456,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         """read_tabular intercepts adversarial files with low-cardinality headers and high-cardinality tails."""
         import uuid
 
-        from utils.paths import read_tabular
+        from workbench.data import read_tabular
         buf = io.BytesIO()
         header = ",".join([f"col_{i}" for i in range(40)]) + "\n"
         buf.write(header.encode("utf-8"))
@@ -476,7 +477,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
     def test_cardinality_repeated_across_chunks_deterministic(self):
         """Repeated high-cardinality values across chunks increment observations deterministically."""
 
-        from utils.paths import _read_chunked_delimited_buffer
+        from caliper.io.bounds import _read_chunked_delimited_buffer
         # 30,000 rows (2 chunks: 25k and 5k) of 80% unique strings repeating the same set
         unique_pool = [f"token_{i}" for i in range(20000)] + ["fixed"] * 5000
         # Replicate for chunk 1 and chunk 2
@@ -492,7 +493,8 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         import uuid
         from unittest.mock import patch
 
-        from utils.paths import ResourcePolicy, _read_chunked_delimited_buffer
+        from caliper.io.bounds import _read_chunked_delimited_buffer
+        from workbench.config import ResourcePolicy
         # 1 high-cardinality column, 9 low-cardinality columns
         rows = 100
         lines = ["high,c1,c2,c3,c4,c5,c6,c7,c8,c9"]
@@ -509,18 +511,18 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         """Chunked ingestion enforces row and cell limits during chunk iteration."""
         from unittest.mock import patch
 
-        from utils.paths import _read_chunked_delimited_buffer
+        from caliper.io.bounds import _read_chunked_delimited_buffer
         # 60,000 rows across 3 chunks
         lines = ["c1,c2\n"] + ["1,2\n"] * 60000
         buf = io.BytesIO("".join(lines).encode("utf-8"))
-        with patch("utils.limits.MAX_INGESTION_ROWS", 50000):
+        with patch("caliper.io.limits.MAX_INGESTION_ROWS", 50000):
             with self.assertRaises(ValueError) as ctx:
                 _read_chunked_delimited_buffer(buf)
             self.assertIn("exceeds the maximum supported limit of 50,000 rows", str(ctx.exception))
 
     def test_downsample_timeseries_non_iso_string_dates_chronological(self):
         """downsample_timeseries sorts non-ISO date strings chronologically by datetime, not alphabetically."""
-        from utils.charts import downsample_timeseries
+        from workbench.ui.charts import downsample_timeseries
         dates = ["1/2/2024", "10/1/2023", "2/1/2024", "12/1/2023"] * 30
         df = pd.DataFrame({"date": dates, "val": range(len(dates))})
         ds = downsample_timeseries(df, x_col="date", y_col="val", max_points=20)
@@ -533,7 +535,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         """downsample_timeseries handles timezone-aware, duplicate, descending, and boundary extrema."""
         import numpy as np
 
-        from utils.charts import downsample_timeseries
+        from workbench.ui.charts import downsample_timeseries
         # 1000 points descending with duplicates, gaps, and extreme spikes
         rng = pd.date_range("2024-01-01", periods=1000, freq="h", tz="UTC")
         # Monotonic descending input
@@ -557,8 +559,8 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         """dataset_fingerprint respects metadata cache for performance but detects changes with force_refresh."""
         import os
 
-        from utils.dataset_ui import dataset_fingerprint
-        from utils.paths import DATASETS_DIR
+        from workbench.config import DATASETS_DIR
+        from workbench.ui.session import dataset_fingerprint
         DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         test_file = DATASETS_DIR / "fp_security_probe.csv"
         test_file.write_text("a,b\n1,2", encoding="utf-8")
@@ -625,7 +627,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
             joblib.dump({"pipeline": "ok", "bundle_version": 1}, model_file)
             sign_model_artifact(model_file, key_dir=tmp_p)
 
-            from utils.ml import contracts as ml_contracts
+            from workbench.ml import contracts as ml_contracts
             with patch.object(ml_contracts, "MAX_MODEL_FILE_SIZE", 10), patch.object(
                 Path, "read_bytes", side_effect=AssertionError("read_bytes must not run before stat size check")
             ):
@@ -636,7 +638,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         import contextlib
         import sqlite3
 
-        from utils.paths import read_sqlite_query
+        from workbench.data import read_sqlite_query
 
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_p = Path(tmpdir)
@@ -662,7 +664,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     read_sqlite_query(db_path, blocked_sql)
 
-            with patch("utils.limits.MAX_INGESTION_ROWS", 1):
+            with patch("workbench.config.limits.MAX_INGESTION_ROWS", 1):
                 with self.assertRaisesRegex(ValueError, "exceeds the maximum supported limit"):
                     read_sqlite_query(db_path, "SELECT id, label FROM items")
 

@@ -822,7 +822,7 @@ def launch_ui(argv: Sequence[str] | None = None) -> int:
     if any(arg in {"-h", "--help"} for arg in extra_args):
         print(
             "usage: caliper-ui [STREAMLIT_ARGS...]\n\n"
-            "Launch the optional Streamlit workbench (`app.py`, `pages/`, `utils/`).\n\n"
+            "Launch the optional Streamlit workbench (`app.py`, `pages/`, `workbench/`).\n\n"
             "Distribution contract:\n"
             "  - Installing `caliper` (even `pip install \"caliper[ui]\"`) ships only the headless\n"
             "    `src/caliper/` SDK and CLI; `[ui]` installs runtime UI packages only.\n"

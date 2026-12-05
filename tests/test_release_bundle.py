@@ -389,7 +389,7 @@ class Phase5ReleaseBundleTests(unittest.TestCase):
         code = "\n".join(
             [
                 "import sys",
-                "for mod in ('streamlit', 'plotly', 'utils', 'pages'):",
+                "for mod in ('streamlit', 'plotly', 'workbench', 'utils', 'pages'):",
                 "    sys.modules[mod] = None",
                 "import caliper",
                 "from caliper.bundle import package_bundle, verify_bundle, load_model",

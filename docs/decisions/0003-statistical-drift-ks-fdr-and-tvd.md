@@ -10,8 +10,8 @@ Accepted
 Evaluating unadjusted per-column $p$-values across wide schemas inflates false-positive drift alerts through multiple testing. Meanwhile, continuous tests like Kolmogorov-Smirnov do not apply to unordered categorical columns, and small samples produce noisy alarms.
 
 ## Decision
-Implement column-level drift checks in `utils/compare_logic.py::column_drift_rows`:
-1. Sample each input up to `COMPARE_MAX_ANALYSIS_ROWS = 50_000` rows (`utils/sampling.py::sample_for_analysis`).
+Implement column-level drift checks in `workbench/data/drift.py::column_drift_rows` (backed by `caliper.drift`):
+1. Sample each input up to `COMPARE_MAX_ANALYSIS_ROWS = 50_000` rows (`workbench/data/sampling.py::sample_for_analysis`).
 2. For continuous numeric features with $\ge 10$ finite non-null values in both datasets, run two-sample KS (`scipy.stats.ks_2samp`), adjust all conducted KS $p$-values with `benjamini_hochberg_correction()`, and flag drift when `q < 0.05`.
 3. For categorical features with $\ge 10$ non-null values in both datasets, compute Total Variation Distance ($\text{TVD} = \frac{1}{2}\sum |P(x) - Q(x)|$) and flag shifts when $\text{TVD} \ge 0.20$.
 4. Report schema differences (`schema_diff`), dtype mismatches, missingness shifts ($\ge 10.0$ pp), relative mean shifts ($\ge 10.0\%$, or $|\Delta\mu| \ge 10^{-6}$ near zero), and std ratio shifts ($\ge 1.5\times$ or $\le 0.67\times$).
@@ -33,5 +33,5 @@ PSI is common in credit scoring, though quantile binning choices shift scores on
 - On large samples (up to 50,000 rows), tiny shifts can yield `q < 0.05`; inspect the KS statistic $D$ alongside $q$-values to judge practical magnitude.
 
 ## Verification
-- Modules: [utils/compare_logic.py](../../utils/compare_logic.py), [utils/sampling.py](../../utils/sampling.py), [pages/compare.py](../../pages/compare.py)
+- Modules: [workbench/data/drift.py](../../workbench/data/drift.py), [workbench/data/sampling.py](../../workbench/data/sampling.py), [pages/compare.py](../../pages/compare.py)
 - Tests: [tests/test_ml_and_drift.py](../../tests/test_ml_and_drift.py), [tests/test_workbench_ml_and_quality.py](../../tests/test_workbench_ml_and_quality.py)

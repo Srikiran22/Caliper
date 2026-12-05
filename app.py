@@ -6,12 +6,16 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from utils.dataset_ui import init_session_state, invalidate_dataset_cache, render_sidebar, set_active_dataset
-from utils.limits import ResourcePolicy
-from utils.logsys import bind_run_context, get_logger, log_event
-from utils.ml import list_saved_models
-from utils.paths import DATASETS_DIR, atomic_write, list_ready_datasets
-from utils.theme import apply_theme, brand_logo_svg, metric_card, section_card_header
+from workbench.config import (
+    DATASETS_DIR,
+    atomic_write,
+    list_ready_datasets,
+)
+from workbench.config.limits import ResourcePolicy
+from workbench.config.logging import bind_run_context, get_logger, log_event
+from workbench.security import list_saved_models
+from workbench.ui.session import init_session_state, invalidate_dataset_cache, render_sidebar, set_active_dataset
+from workbench.ui.theme import apply_theme, brand_logo_svg, metric_card, section_card_header
 
 logger = get_logger("App")
 

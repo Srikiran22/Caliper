@@ -22,8 +22,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from utils.logsys import get_logger, run_context, timed_operation  # noqa: E402
-from utils.paths import atomic_write  # noqa: E402
+from workbench.config import atomic_write  # noqa: E402
+from workbench.config.logging import get_logger, run_context, timed_operation  # noqa: E402
 
 logger = get_logger("DemoCLI")
 
@@ -243,7 +243,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Completed in {elapsed:.3f}s (seed={args.seed}, drift_intensity={args.drift_intensity})")
 
         if args.verify_drift:
-            from utils.compare_logic import column_drift_rows
+            from workbench.data.drift import column_drift_rows
 
             train_df = pd.read_csv(train_path)
             drift_df = pd.read_csv(drift_path)

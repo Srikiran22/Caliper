@@ -15,16 +15,16 @@ lint:
 	ruff check .
 
 typecheck:
-	mypy utils pages app.py scripts src/caliper benchmarks
+	mypy workbench pages app.py scripts src/caliper benchmarks
 
 test:
-	pytest --cov=utils --cov=src/caliper --cov-report=term-missing --cov-fail-under=80
+	pytest --cov=workbench --cov=src/caliper --cov-report=term-missing --cov-fail-under=80
 
 gate:
 	ruff check .
-	mypy utils pages app.py scripts src/caliper benchmarks
+	mypy workbench pages app.py scripts src/caliper benchmarks
 	$(PYTHON) scripts/verify_pipeline.py --check-only
-	pytest -q --cov=utils --cov=src/caliper --cov-fail-under=80
+	pytest -q --cov=workbench --cov=src/caliper --cov-fail-under=80
 	$(PYTHON) examples/hero_demo.py
 	caliper audit --help
 

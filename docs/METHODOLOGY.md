@@ -1,8 +1,8 @@
 # Statistical and machine learning methodology
 
-## 1. Distribution drift checks (`utils/compare_logic.py`)
+## 1. Distribution drift checks (`workbench/data/drift.py` & `caliper.drift`)
 
-When comparing baseline $A$ against target $B$, each input is sampled deterministically to at most `COMPARE_MAX_ANALYSIS_ROWS = 50_000` rows (`utils/sampling.py::sample_for_analysis`).
+When comparing baseline $A$ against target $B$, each input is sampled deterministically to at most `COMPARE_MAX_ANALYSIS_ROWS = 50_000` rows (`workbench/data/sampling.py::sample_for_analysis`).
 
 ### 1.1 Two-sample Kolmogorov-Smirnov test
 
@@ -39,7 +39,7 @@ Categorical drift is flagged when $\text{TVD} \ge 0.20$.
 
 These checks measure marginal feature shift $P(X)$ and schema changes, not conditional concept drift $P(Y \mid X)$ or accuracy loss without ground-truth labels.
 
-## 2. Multicollinearity and Variance Inflation Factor (`utils/eda_logic.py`)
+## 2. Multicollinearity and Variance Inflation Factor (`workbench/data/eda.py`)
 
 For each non-constant numeric predictor $X_j$ (requiring $\ge 2$ non-constant numeric columns), `calculate_vif()` fits OLS `LinearRegression` predicting $X_j$ from $X_{-j}$:
 
@@ -50,7 +50,7 @@ Guards:
 - Clips $R_j^2 \in [0.0, 1.0]$ and caps `VIF` at `999.99` when $1 - R_j^2 \le 10^{-6}$.
 - Bands are Low (`< 5`), Moderate (`5 to 10`), and High (`>= 10`).
 
-## 3. Outlier and distribution diagnostics (`utils/eda_logic.py`)
+## 3. Outlier and distribution diagnostics (`workbench/data/eda.py`)
 
 Evaluated per numeric column with $\ge 4$ non-null observations (`detect_tukey_outliers`, `compute_outlier_summary`):
 
@@ -64,9 +64,9 @@ Evaluated per numeric column with $\ge 4$ non-null observations (`detect_tukey_o
 
 Because Z-scores assume approximate symmetry, skewed distributions are better checked with non-parametric Tukey IQR fences.
 
-## 4. Data hygiene index (`utils/quality.py`)
+## 4. Data hygiene index (`workbench/data/quality.py`)
 
-Both `pages/dashboard.py` and `utils/pdf/` call `quality_metrics()` so UI and PDF values match:
+Both `pages/dashboard.py` and `workbench/pdf/` call `quality_metrics()` so UI and PDF values match:
 
 $$\text{Completeness} = \frac{\text{total\_cells} - \text{missing\_cells}}{\text{total\_cells}} \times 100, \quad \text{Uniqueness} = \frac{\text{rows} - \text{duplicate\_rows}}{\text{rows}} \times 100$$
 
@@ -74,7 +74,7 @@ $$\text{Index} = \frac{\text{Completeness} + \text{Uniqueness}}{2}$$
 
 This measures completeness and exact-row uniqueness only; it does not check semantic correctness.
 
-## 5. Leak-free modeling and cross-validation (`utils/ml/`)
+## 5. Leak-free modeling and cross-validation (`workbench/ml/`)
 
 `train_and_evaluate_model()` supports `Logistic Regression`, `Decision Tree`, `Random Forest`, and `Gradient Boosting` for classification, and `Linear Regression`, `Ridge Regression`, `Random Forest`, and `Gradient Boosting` for regression.
 
@@ -85,9 +85,9 @@ Guarantees:
 4. Fits `DummyClassifier(strategy="most_frequent")` or `DummyRegressor(strategy="mean")` on the identical split.
 5. Runs up to 5-fold CV (`TimeSeriesSplit`, `StratifiedKFold`, or `KFold`) on $(X_{\text{train}}, y_{\text{train}})$. For `Random Forest` and `Gradient Boosting` above $10{,}000$ training rows, CV subsamples to $10{,}000$ rows (`cv_sampled = True`) to keep latency bounded.
 
-Interactive transforms in `pages/feature_engineering.py` (`utils/feature_engineering.py`) fit on the active DataFrame globally. For unbiased evaluation, train on raw columns so learned transforms stay isolated inside CV folds.
+Interactive transforms in `pages/feature_engineering.py` (`workbench/data/feature_engineering.py`) fit on the active DataFrame globally. For unbiased evaluation, train on raw columns so learned transforms stay isolated inside CV folds.
 
-## 6. Decision threshold optimization (`utils/ml/`)
+## 6. Decision threshold optimization (`workbench/ml/`)
 
 For binary classification (`len(classes) == 2`), `pages/ml.py` exposes probability cutoff $\theta \in [0.05, 0.95]$ (step $0.05$):
 
@@ -105,9 +105,9 @@ $$\text{MCC} = \frac{\text{TP} \cdot \text{TN} - \text{FP} \cdot \text{FN}}{\sqr
 
 The chosen `decision_threshold` and `positive_class` persist in the signed bundle and apply in `predict_with_model()` and exported CLI scripts.
 
-## 7. Cryptographic model integrity (`src/caliper/bundle/` & `utils/model_security.py`)
+## 7. Cryptographic model integrity (`src/caliper/bundle/` & `workbench/security/model_signing.py`)
 
-Because `joblib` wraps `pickle`, untrusted `.joblib` files risk arbitrary code execution. Primary CLI/SDK release bundles (`caliper.bundle`) verify Ed25519 signatures against an external pinned keyring over canonical RFC 8785 `manifest.json` bytes, check exact SHA-256 digests and size bounds, and pass the single verified in-memory byte buffer to `joblib.load(io.BytesIO(...))` (`load_model()` fails closed on unbundled artifacts unless `trusted=True`). For local Streamlit workbench artifacts (`utils/model_security.py`), `save_trained_model()` and `load_trained_model()` enforce:
+Because `joblib` wraps `pickle`, untrusted `.joblib` files risk arbitrary code execution. Primary CLI/SDK release bundles (`caliper.bundle`) verify Ed25519 signatures against an external pinned keyring over canonical RFC 8785 `manifest.json` bytes, check exact SHA-256 digests and size bounds, and pass the single verified in-memory byte buffer to `joblib.load(io.BytesIO(...))` (`load_model()` fails closed on unbundled artifacts unless `trusted=True`). For local Streamlit workbench artifacts (`workbench/security/persistence.py`, `workbench/security/model_signing.py`), `save_trained_model()` and `load_trained_model()` enforce:
 1. Path containment in `MODELS_DIR` (`Models/`) and a `100 MB` file cap (`MAX_MODEL_FILE_SIZE`).
 2. Atomic `0o600` creation of a 32-byte key (`Models/.model_signing_key`) via private temp-file write + `fsync` + `os.link` (with `O_CREAT | O_EXCL` fallback).
 3. Sidecar `.joblib.sig` JSON storing the `HMAC-SHA256` hex digest over artifact bytes and filename.

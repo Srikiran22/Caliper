@@ -59,14 +59,12 @@ class CheckResultTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             CheckResult(check_id="c1", status="UNKNOWN", message="bad status")  # type: ignore[arg-type]
 
-    def test_utils_shim_reexports_check_result(self):
-        from caliper.results import CheckResult as CoreCheckResult
-        from caliper.results import CheckStatus as CoreCheckStatus
-        from utils.checks import CheckResult as UtilsCheckResult
-        from utils.checks import CheckStatus as UtilsCheckStatus
+    def test_caliper_results_exports_check_result(self):
+        from caliper import results
+        from caliper.results import CheckResult, CheckStatus
 
-        self.assertIs(UtilsCheckResult, CoreCheckResult)
-        self.assertIs(UtilsCheckStatus, CoreCheckStatus)
+        self.assertIs(results.CheckResult, CheckResult)
+        self.assertIs(results.CheckStatus, CheckStatus)
 
     def test_dataframe_and_schema_fingerprint_are_cross_platform_canonical(self):
         import os

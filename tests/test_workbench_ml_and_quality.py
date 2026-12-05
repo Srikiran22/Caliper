@@ -10,26 +10,26 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from utils.batch import merge_frames
-from utils.charts import create_scatter_plot
-from utils.compare_logic import column_drift_rows, schema_diff
-from utils.dataset_ui import (
-    dataframe_fingerprint,
-)
-from utils.ml import (
+from workbench.config import resolve_dataset_path
+from workbench.data import read_tabular
+from workbench.data.batch import merge_frames
+from workbench.data.drift import column_drift_rows, schema_diff
+from workbench.data.preprocessing import drop_missing_values, fill_missing_values, remove_duplicates
+from workbench.data.quality import quality_index, quality_metrics
+from workbench.ml import (
     detect_problem_type,
-    load_trained_model,
     predict_with_model,
-    save_trained_model,
     train_and_evaluate_model,
 )
-from utils.paths import (
-    read_tabular,
-    resolve_dataset_path,
+from workbench.pdf import generate_pdf_report
+from workbench.security import (
+    load_trained_model,
+    save_trained_model,
 )
-from utils.pdf import generate_pdf_report
-from utils.preprocessing import drop_missing_values, fill_missing_values, remove_duplicates
-from utils.quality import quality_index, quality_metrics
+from workbench.ui.charts import create_scatter_plot
+from workbench.ui.session import (
+    dataframe_fingerprint,
+)
 
 
 class CoreUtilityTests(unittest.TestCase):
@@ -67,7 +67,10 @@ class CoreUtilityTests(unittest.TestCase):
     def test_sqlite_path_with_hash_and_question_mark_reads_tables(self):
         import sqlite3
 
-        from utils.paths import list_sqlite_tables, read_sqlite_query
+        from workbench.data import (
+            list_sqlite_tables,
+            read_sqlite_query,
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             db_path = Path(tmp) / "data#1.db"
@@ -246,7 +249,7 @@ class QualityIndexTests(unittest.TestCase):
         from pathlib import Path
         dashboard_source = Path("pages/dashboard.py").read_text(encoding="utf-8")
         pdf_source = "\n".join(
-            p.read_text(encoding="utf-8") for p in sorted(Path("utils/pdf").glob("*.py"))
+            p.read_text(encoding="utf-8") for p in sorted(Path("workbench/pdf").glob("*.py"))
         )
         self.assertIn("quality_metrics(", dashboard_source)
         self.assertIn("quality_metrics(", pdf_source)
@@ -364,8 +367,8 @@ class CompareLogicTests(unittest.TestCase):
 
 class MLResourceGuardTests(unittest.TestCase):
     def test_training_refuses_oversized_workloads_with_advice(self):
-        from utils import ml as ML
-        from utils.ml import contracts as ml_contracts
+        from workbench import ml as ML
+        from workbench.ml import contracts as ml_contracts
         rows = int(ml_contracts.ML_MAX_TRAIN_CELLS / 2) + 10     # half the limit, one feature
         df = pd.DataFrame({
             "f": range(rows),
@@ -381,7 +384,7 @@ class MLResourceGuardTests(unittest.TestCase):
                 )
 
     def test_normal_sizes_train_unchanged(self):
-        from utils import ml as ML
+        from workbench import ml as ML
         df = pd.DataFrame({
             "f": range(40),
             "bin": [i % 2 for i in range(40)],
@@ -418,7 +421,7 @@ class ModelProvenanceTests(unittest.TestCase):
             self.assertNotIn("sklearn_version_mismatch", bundle)
 
     def test_version_mismatch_is_flagged_on_load(self):
-        from utils.ml import sign_model_artifact
+        from workbench.security import sign_model_artifact
         with tempfile.TemporaryDirectory() as tmp:
             path = save_trained_model(self._train(), "stale", directory=tmp)
             bundle = joblib.load(path)
@@ -469,7 +472,7 @@ class MLTargetFeatureSeparationTests(unittest.TestCase):
 
 class MLInMemoryDatasetTests(unittest.TestCase):
     def test_ml_results_match_in_memory_dataset_via_dataframe_fingerprint(self):
-        from utils.dataset_ui import results_match_active
+        from workbench.ui.session import results_match_active
         df = pd.DataFrame({"feat": [1, 2, 3], "target": [0, 1, 0]})
         fp = dataframe_fingerprint(df)
         results = {
@@ -484,7 +487,7 @@ class MLInMemoryDatasetTests(unittest.TestCase):
 
 class MLBundleVersionTests(unittest.TestCase):
     def test_newer_bundle_version_rejected(self):
-        from utils.ml import load_trained_model
+        from workbench.security import load_trained_model
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             m_path = tmp_path / "future_model.joblib"
@@ -494,7 +497,7 @@ class MLBundleVersionTests(unittest.TestCase):
                 load_trained_model(m_path, allowed_dir=tmp_path, trusted=True)
 
     def test_legacy_bundle_without_version_defaults_to_v1_and_succeeds(self):
-        from utils.ml import load_trained_model
+        from workbench.security import load_trained_model
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             m_path = tmp_path / "legacy_v1_model.joblib"
@@ -504,7 +507,7 @@ class MLBundleVersionTests(unittest.TestCase):
             self.assertIn("pipeline", bundle)
 
     def test_invalid_bundle_version_rejected(self):
-        from utils.ml import load_trained_model
+        from workbench.security import load_trained_model
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             m_path = tmp_path / "invalid_model.joblib"
