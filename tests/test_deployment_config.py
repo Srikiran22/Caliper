@@ -112,6 +112,20 @@ class TestDeploymentConfig(unittest.TestCase):
         dockerfile = (self.root / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn("/app/src", dockerfile)
 
+    def test_lockfile_header_matches_makefile_and_no_broad_warning_suppression(self):
+        import tomllib
+
+        makefile = (self.root / "Makefile").read_text(encoding="utf-8")
+        lock_head = "\n".join((self.root / "requirements-lock.txt").read_text(encoding="utf-8").splitlines()[:4])
+        canonical_cmd = "uv pip compile --python-version 3.11 --extra all pyproject.toml -o requirements-lock.txt"
+        self.assertIn(canonical_cmd, makefile)
+        self.assertIn(canonical_cmd, lock_head)
+
+        data = tomllib.loads((self.root / "pyproject.toml").read_text(encoding="utf-8"))
+        filters = data["tool"]["pytest"]["ini_options"].get("filterwarnings", [])
+        self.assertNotIn("ignore::DeprecationWarning", filters)
+        self.assertNotIn("ignore::UserWarning", filters)
+
 
 if __name__ == "__main__":
     unittest.main()

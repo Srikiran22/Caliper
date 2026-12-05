@@ -42,6 +42,7 @@ dependencies = [
 
 [project.optional-dependencies]
 data = ["pyarrow>=14.0.0", "openpyxl>=3.1.0", "xlrd>=2.0.1"]
+# Workbench UI runtime deps only; app.py/pages/utils remain source-checkout-only (not bundled in the wheel).
 ui = ["streamlit>=1.52.0", "plotly>=5.18.0", "statsmodels>=0.14.0"]
 report = ["reportlab>=4.0.0", "matplotlib>=3.7.0"]
 security = ["cryptography>=42.0.0"]
@@ -67,6 +68,7 @@ Issues = "https://github.com/Srikiran22/Caliper/issues"
 
 [project.scripts]
 caliper = "caliper.cli:main"
+# Launches source-checkout/CALIPER_APP_PATH Streamlit workbench when `caliper[ui]` is installed.
 caliper-ui = "caliper.cli:launch_ui"
 
 [tool.setuptools.packages.find]
@@ -133,7 +135,10 @@ testpaths = ["tests"]
 python_files = ["test_*.py"]
 addopts = "-v --tb=short"
 filterwarnings = [
-    "ignore::DeprecationWarning",
-    "ignore::UserWarning",
+    "error::DeprecationWarning:caliper.*",
+    "error::PendingDeprecationWarning:caliper.*",
+    "error::DeprecationWarning:utils.*",
+    "ignore:R\\^2 score is not well-defined with less than two samples\\.:sklearn.exceptions.UndefinedMetricWarning:sklearn\\.metrics\\._regression",
+    "ignore:(?s).*fits failed out of a total of.*:sklearn.exceptions.FitFailedWarning:sklearn\\.model_selection\\._validation",
 ]
 

@@ -677,6 +677,31 @@ class AuditCliSubprocessTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 self.assertEqual(cli_main(["verify", str(bundle_dir), "--keyring", str(kr_json)]), 4)
 
+    def test_launch_ui_help_and_distribution_boundary(self):
+        import contextlib
+        import importlib.util
+        import io
+        from unittest import mock
+
+        from caliper.cli import launch_ui
+
+        out_buf = io.StringIO()
+        with mock.patch.object(importlib.util, "find_spec", return_value=None):
+            with contextlib.redirect_stdout(out_buf):
+                rc_help = launch_ui(["--help"])
+        self.assertEqual(rc_help, 0)
+        help_text = out_buf.getvalue()
+        self.assertIn("source checkout", help_text.lower())
+        self.assertIn("CALIPER_APP_PATH", help_text)
+        self.assertIn("caliper[ui]", help_text)
+
+        err_buf = io.StringIO()
+        with mock.patch.object(importlib.util, "find_spec", return_value=None):
+            with contextlib.redirect_stderr(err_buf):
+                rc_missing_extra = launch_ui([])
+        self.assertEqual(rc_missing_extra, 2)
+        self.assertIn("caliper[ui]", err_buf.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
