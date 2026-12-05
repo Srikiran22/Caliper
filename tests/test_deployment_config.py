@@ -44,6 +44,7 @@ class TestDeploymentConfig(unittest.TestCase):
         self.assertIn("docker-build:", content)
         self.assertIn("ruff check", content)
         self.assertIn("mypy utils", content)
+        self.assertIn("test_architecture_boundaries.py", content)
         self.assertIn("pytest", content)
         self.assertIn("--cov=utils", content)
         self.assertIn("--cov=src/caliper", content)

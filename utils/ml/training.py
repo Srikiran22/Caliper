@@ -22,8 +22,8 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
+import utils.ml.contracts as contracts
 from utils.logsys import get_logger, timed_operation
-from utils.ml import contracts
 from utils.ml.evaluation import (
     evaluate_classification,
     evaluate_regression,

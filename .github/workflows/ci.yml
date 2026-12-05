@@ -53,6 +53,9 @@ jobs:
       - name: Static pipeline & HMAC invariant check
         run: python scripts/verify_pipeline.py --check-only
 
+      - name: Architecture import-boundary check
+        run: pytest -q tests/test_architecture_boundaries.py
+
   tests:
     name: Test Suite & Coverage (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
