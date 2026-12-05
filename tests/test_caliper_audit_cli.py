@@ -440,6 +440,243 @@ class AuditCliSubprocessTests(unittest.TestCase):
         self.assertEqual(payload["inputs"]["train"]["rows"], 2)
         self.assertEqual(payload["inputs"]["test"]["rows"], 2)
 
+    def test_in_process_cli_end_to_end_text_and_json_paths(self):
+        import contextlib
+        import io
+
+        import numpy as np
+        from sklearn.ensemble import RandomForestClassifier
+
+        from caliper.cli import main as cli_main
+
+        rng = np.random.default_rng(7)
+        n = 140
+        df = pd.DataFrame(
+            {
+                "gid": [f"g{i // 2}" for i in range(n)],
+                "f1": rng.normal(size=n),
+                "f2": rng.normal(size=n),
+                "cat": np.where(np.arange(n) % 2 == 0, "a", "b"),
+            }
+        )
+        df["target"] = ((df["f1"] + 0.6 * df["f2"] + rng.normal(0, 0.2, n)) > 0).astype(int)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tr_df = df.iloc[:100].reset_index(drop=True)
+            te_df = df.iloc[100:].reset_index(drop=True)
+            full_csv = root / "full.csv"
+            tr_csv = root / "train.csv"
+            te_csv = root / "test.csv"
+            df.to_csv(full_csv, index=False)
+            tr_df.to_csv(tr_csv, index=False)
+            te_df.to_csv(te_csv, index=False)
+
+            pol_toml = root / "caliper.toml"
+            pol_toml.write_text(
+                "[evaluation]\n"
+                "min_calibration_positives = 8\n"
+                "max_ece = 0.45\n"
+                "min_slice_rows = 8\n"
+                "min_slice_fraction = 0.05\n"
+                "max_worst_slice_gap = 0.50\n"
+                "[release]\n"
+                'required_checks = ["exact_duplicate_overlap", "group_leakage", "calibration", "artifact_signature"]\n'
+                "require_signature = true\n",
+                encoding="utf-8",
+            )
+            audit_json = root / "audit.json"
+            audit_html = root / "audit.html"
+            eval_json = root / "evaluation.json"
+            cmp_json = root / "compare.json"
+            prof_json = root / "profile.json"
+            drift_json = root / "drift.json"
+            priv_pem = root / "keys" / "test.pem"
+            kr_json = root / "trusted-keys.json"
+            bundle_dir = root / "bundle"
+            rel_json = root / "release_decision.json"
+            model_path = root / "model.joblib"
+
+            import joblib
+
+            clf = RandomForestClassifier(n_estimators=10, random_state=7).fit(tr_df[["f1", "f2"]], tr_df["target"])
+            joblib.dump(clf, model_path)
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                self.assertEqual(
+                    cli_main(
+                        [
+                            "audit",
+                            "--train",
+                            str(tr_csv),
+                            "--test",
+                            str(te_csv),
+                            "--group-col",
+                            "gid",
+                            "--target-col",
+                            "target",
+                            "--html",
+                            str(audit_html),
+                            "--policy",
+                            str(pol_toml),
+                            "--output",
+                            str(audit_json),
+                            "--no-timestamp",
+                        ]
+                    ),
+                    0,
+                )
+                self.assertEqual(
+                    cli_main(
+                        [
+                            "evaluate",
+                            "--data",
+                            str(full_csv),
+                            "--target",
+                            "target",
+                            "--strategy",
+                            "group",
+                            "--group-col",
+                            "gid",
+                            "--slice-cols",
+                            "cat",
+                            "--policy",
+                            str(pol_toml),
+                            "--output",
+                            str(eval_json),
+                            "--no-timestamp",
+                        ]
+                    ),
+                    0,
+                )
+                self.assertEqual(
+                    cli_main(
+                        [
+                            "compare-splits",
+                            "--data",
+                            str(full_csv),
+                            "--target",
+                            "target",
+                            "--group-col",
+                            "gid",
+                            "--repeats",
+                            "4",
+                            "--output",
+                            str(cmp_json),
+                            "--no-timestamp",
+                        ]
+                    ),
+                    0,
+                )
+                self.assertEqual(
+                    cli_main(
+                        [
+                            "drift",
+                            "--reference",
+                            str(tr_csv),
+                            "--save-profile",
+                            str(prof_json),
+                            "--no-timestamp",
+                        ]
+                    ),
+                    0,
+                )
+                self.assertEqual(
+                    cli_main(
+                        [
+                            "drift",
+                            "--reference",
+                            str(tr_csv),
+                            "--current",
+                            str(te_csv),
+                            "--policy",
+                            str(pol_toml),
+                            "--output",
+                            str(drift_json),
+                            "--no-timestamp",
+                        ]
+                    ),
+                    0,
+                )
+                self.assertEqual(
+                    cli_main(
+                        [
+                            "keygen",
+                            "--key-id",
+                            "cli-test-key",
+                            "--private-key",
+                            str(priv_pem),
+                            "--keyring",
+                            str(kr_json),
+                            "--no-timestamp",
+                        ]
+                    ),
+                    0,
+                )
+                self.assertEqual(
+                    cli_main(
+                        [
+                            "package",
+                            "--audit",
+                            str(audit_json),
+                            "--evaluation",
+                            str(eval_json),
+                            "--drift",
+                            str(drift_json),
+                            "--model",
+                            str(model_path),
+                            "--output-dir",
+                            str(bundle_dir),
+                            "--policy",
+                            str(pol_toml),
+                            "--key",
+                            str(priv_pem),
+                            "--key-id",
+                            "cli-test-key",
+                            "--no-timestamp",
+                        ]
+                    ),
+                    0,
+                )
+                self.assertEqual(
+                    cli_main(["verify", str(bundle_dir), "--keyring", str(kr_json), "--no-timestamp"]),
+                    0,
+                )
+                self.assertEqual(
+                    cli_main(
+                        [
+                            "release",
+                            "check",
+                            str(bundle_dir),
+                            "--keyring",
+                            str(kr_json),
+                            "--policy",
+                            str(pol_toml),
+                            "--output",
+                            str(rel_json),
+                            "--no-timestamp",
+                        ]
+                    ),
+                    0,
+                )
+
+            out_text = buf.getvalue()
+            self.assertIn("Caliper audit: PASS", out_text)
+            self.assertIn("Caliper verify (PASS)", out_text)
+            self.assertIn("Caliper release check: APPROVED", out_text)
+
+            # Exercise error handlers (missing file -> exit 2, tampered bundle verify -> exit 4)
+            err_buf = io.StringIO()
+            with contextlib.redirect_stderr(err_buf):
+                self.assertEqual(
+                    cli_main(["audit", "--train", str(root / "missing.csv"), "--test", str(te_csv)]),
+                    2,
+                )
+            (bundle_dir / "manifest.sig").unlink()
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cli_main(["verify", str(bundle_dir), "--keyring", str(kr_json)]), 4)
+
 
 if __name__ == "__main__":
     unittest.main()

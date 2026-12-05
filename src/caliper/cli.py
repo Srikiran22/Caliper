@@ -21,6 +21,9 @@ from caliper.fingerprint import (
 if TYPE_CHECKING:
     import pandas as pd
 
+# Lazy test/patch hook so `mock.patch("caliper.cli.run_audit", ...)` works without eager heavy imports.
+run_audit: Any = None
+
 
 def _load_split_file(path: Path) -> pd.DataFrame:
     """Load a tabular dataset under Caliper's bounded headless ingestion limits."""
@@ -397,7 +400,8 @@ def _run_audit_command(args: argparse.Namespace) -> int:
     include_ts = not bool(args.no_timestamp)
 
     def _run() -> int:
-        from caliper.audit import audit_to_dict, render_audit_html, run_audit
+        from caliper.audit import audit_to_dict, render_audit_html
+        from caliper.audit import run_audit as _default_run_audit
         from caliper.fingerprint import input_metadata
         from caliper.policy import load_policy, resolve_policy_path
 
@@ -406,7 +410,8 @@ def _run_audit_command(args: argparse.Namespace) -> int:
         train_df = _load_split_file(args.train)
         test_df = _load_split_file(args.test)
         cli_excluded = _parse_csv_flags(args.exclude_cols)
-        results = run_audit(
+        active_run_audit = _default_run_audit if run_audit is None else run_audit
+        results = active_run_audit(
             train_df,
             test_df,
             group_col=args.group_col,
