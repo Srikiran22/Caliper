@@ -20,7 +20,12 @@ from caliper.bundle.signing import (
     sign_manifest_bytes,
     verify_manifest_signature,
 )
-from caliper.bundle.verify import VerifyReport, assert_verified_bundle, verify_bundle
+from caliper.bundle.verify import (
+    VerifyReport,
+    assert_verified_bundle,
+    read_verified_artifact_bytes,
+    verify_bundle,
+)
 
 __all__ = [
     "BundleVerificationError",
@@ -36,6 +41,7 @@ __all__ = [
     "load_model",
     "load_private_signing_key",
     "package_bundle",
+    "read_verified_artifact_bytes",
     "sign_manifest_bytes",
     "verify_bundle",
     "verify_manifest_signature",

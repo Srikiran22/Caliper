@@ -11,7 +11,7 @@ from typing import Any
 import joblib
 
 from caliper.bundle.signing import BundleVerificationError
-from caliper.bundle.verify import MAX_BUNDLE_FILE_BYTES, assert_verified_bundle
+from caliper.bundle.verify import MAX_BUNDLE_FILE_BYTES, read_verified_artifact_bytes
 
 logger = logging.getLogger("caliper.bundle")
 
@@ -26,8 +26,12 @@ def load_model(
 ) -> Any:
     """Safely load a serialized model only after release-bundle verification passes.
 
-    For a release bundle directory, verifies resource bounds, Ed25519 manifest signature
-    against ``keyring``, and all SHA-256 file hashes before reading or calling ``joblib.load()``.
+    For a release bundle directory, atomically reads ``model.joblib`` once into memory,
+    verifies resource bounds, Ed25519 manifest signature against ``keyring``, and
+    SHA-256 digests against the exact in-memory buffer before calling ``joblib.load()``.
+    Note: Ed25519 + SHA-256 verification establishes integrity and trusted-signer provenance,
+    not sandboxed or harmless execution of arbitrary pickle types.
+
     For a raw standalone ``.joblib`` file without a bundle manifest, refuses unless
     ``trusted=True`` is explicitly passed and emits a warning.
     """
@@ -36,16 +40,13 @@ def load_model(
         raise FileNotFoundError(f"Model bundle or file not found: {target}")
 
     if target.is_dir():
-        assert_verified_bundle(
+        _, raw_bytes = read_verified_artifact_bytes(
             target,
+            rel_path="model.joblib",
             keyring_path=keyring,
             require_signature=require_signature,
             now=now,
         )
-        model_path = target / "model.joblib"
-        if not model_path.is_file():
-            raise BundleVerificationError(f"Verified bundle does not contain model.joblib: {target}")
-        raw_bytes = model_path.read_bytes()
         return joblib.load(io.BytesIO(raw_bytes))
 
     if not trusted:
@@ -54,12 +55,13 @@ def load_model(
             "release bundle. Pass trusted=True only for artifacts from a trusted local source."
         )
 
-    size = int(target.stat().st_size)
-    if size > MAX_BUNDLE_FILE_BYTES:
+    with target.open("rb") as handle:
+        raw_bytes = handle.read(MAX_BUNDLE_FILE_BYTES + 1)
+    if len(raw_bytes) > MAX_BUNDLE_FILE_BYTES:
         raise BundleVerificationError(f"Model file {target} exceeds {MAX_BUNDLE_FILE_BYTES} bytes limit.")
 
     logger.warning(
         "Loading legacy unbundled joblib artifact %s with trusted=True; pickle deserialization executes arbitrary Python types.",
         target,
     )
-    return joblib.load(io.BytesIO(target.read_bytes()))
+    return joblib.load(io.BytesIO(raw_bytes))
