@@ -509,6 +509,17 @@ class Phase5ReleaseBundleTests(unittest.TestCase):
             self.assertIn("unlisted", (unlisted_rep.error or "").lower())
             (bundle_dir / "extra_unlisted.txt").unlink()
 
+            orig_sig = (bundle_dir / "manifest.sig").read_bytes()
+            sig_doc = json.loads(orig_sig.decode("utf-8"))
+            sig_doc["schema_version"] = "0.0"
+            (bundle_dir / "manifest.sig").write_bytes(
+                (json.dumps(sig_doc, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+            )
+            self.assertEqual(verify_bundle(bundle_dir, keyring_path=kr_p).exit_code, 4)
+            (bundle_dir / "manifest.sig").write_bytes(orig_sig + b" ")
+            self.assertEqual(verify_bundle(bundle_dir, keyring_path=kr_p).exit_code, 4)
+            (bundle_dir / "manifest.sig").write_bytes(orig_sig)
+
             (bundle_dir / "manifest.sig").unlink()
             self.assertEqual(verify_bundle(bundle_dir, require_signature=True).exit_code, 4)
             self.assertEqual(verify_bundle(bundle_dir, require_signature=False).exit_code, 0)

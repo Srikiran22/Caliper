@@ -282,6 +282,14 @@ def verify_manifest_signature(
 
     if not isinstance(sig_doc, dict) or sig_doc.get("algorithm") != "ed25519":
         raise BundleVerificationError("manifest.sig must declare algorithm='ed25519'.")
+    if sig_doc.get("schema_version") != "1.0":
+        raise BundleVerificationError("manifest.sig must declare schema_version='1.0'.")
+    expected_keys = {"schema_version", "algorithm", "key_id", "signature"}
+    if set(sig_doc.keys()) != expected_keys:
+        raise BundleVerificationError("manifest.sig contains unexpected or missing envelope keys.")
+    expected_canonical = (json.dumps(sig_doc, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+    if sig_bytes != expected_canonical:
+        raise BundleVerificationError("manifest.sig is not in canonical byte form.")
     sig_key_id = str(sig_doc.get("key_id", "")).strip()
     if not sig_key_id:
         raise BundleVerificationError("manifest.sig missing key_id.")
