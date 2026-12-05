@@ -31,4 +31,4 @@ Automated hyperparameter search can raise peak accuracy, yet unbounded CPU time 
 
 ## Verification
 - Modules: [utils/ml/training.py](../../utils/ml/training.py), [utils/ml/evaluation.py](../../utils/ml/evaluation.py), [utils/ml/thresholds.py](../../utils/ml/thresholds.py), [utils/ml/inference.py](../../utils/ml/inference.py), [utils/ml/export.py](../../utils/ml/export.py), [pages/ml.py](../../pages/ml.py), [pages/predict.py](../../pages/predict.py)
-- Tests: [tests/test_ml_and_drift.py](../../tests/test_ml_and_drift.py), [tests/test_decision_threshold.py](../../tests/test_decision_threshold.py), [tests/test_core_pipeline.py](../../tests/test_core_pipeline.py), [tests/test_inference_script_generation.py](../../tests/test_inference_script_generation.py)
+- Tests: [tests/test_ml_and_drift.py](../../tests/test_ml_and_drift.py), [tests/test_decision_threshold.py](../../tests/test_decision_threshold.py), [tests/test_workbench_ml_and_quality.py](../../tests/test_workbench_ml_and_quality.py), [tests/test_inference_script_generation.py](../../tests/test_inference_script_generation.py)

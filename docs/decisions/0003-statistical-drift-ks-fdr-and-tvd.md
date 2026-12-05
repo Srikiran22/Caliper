@@ -34,4 +34,4 @@ PSI is common in credit scoring, though quantile binning choices shift scores on
 
 ## Verification
 - Modules: [utils/compare_logic.py](../../utils/compare_logic.py), [utils/sampling.py](../../utils/sampling.py), [pages/compare.py](../../pages/compare.py)
-- Tests: [tests/test_ml_and_drift.py](../../tests/test_ml_and_drift.py), [tests/test_core_pipeline.py](../../tests/test_core_pipeline.py)
+- Tests: [tests/test_ml_and_drift.py](../../tests/test_ml_and_drift.py), [tests/test_workbench_ml_and_quality.py](../../tests/test_workbench_ml_and_quality.py)

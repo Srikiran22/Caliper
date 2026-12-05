@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ## [Unreleased]
 
 ### Added
+- Automated AST import-boundary enforcement (`tests/test_architecture_boundaries.py`, wired into CI `lint-and-types`) blocking SDK imports into workbench/UI packages, top-level circular imports, and cross-page/private-API coupling; broke `utils.ml` circular import edges (`utils/ml/persistence.py` and `utils/ml/training.py` now import `utils.ml.contracts` directly).
+- Split oversized >1,000-line test suites (`test_core_pipeline.py`, `test_security_boundaries.py`, `test_ingestion_parsers.py`) by domain responsibility across seven focused modules with preserved test parity and zero fixture duplication.
+- Decomposed high-complexity SDK orchestrators into cohesive private stage helpers while preserving public APIs, security invariants, and statistical behavior: `src/caliper/drift/runner.py::run_drift()`, `src/caliper/bundle/verify.py::_verify_bundle_impl()`, `src/caliper/evaluation/optimism.py::compare_splits()`, `src/caliper/evaluation/slices.py::evaluate_slices()`, and `src/caliper/cli.py::_build_parser()`.
 - Configurable classification slice evaluation metric (`[evaluation].slice_metric` across `accuracy`, `f1`, `f1_macro`, `recall`, `precision`, and `balanced_accuracy`) with automatic class-imbalance accuracy warnings and cluster/group-aware holdout bootstrap (`bootstrap_unit="group"`) when `strategy="group"` / `groups` are supplied.
 - Configurable `[evaluation].calibration_binning` (`"uniform"` or equal-mass `"quantile"`), reporting both `uniform_ece` and `adaptive_ece` alongside `non_empty_bins` / `sparse_bins` counts.
 - `.gitattributes` enforcing consistent LF line endings across `.csv`, `.toml`, `.py`, `.md`, `.yml`, `.yaml`, `.json`, and `.sh` files across Windows and Linux checkouts.
