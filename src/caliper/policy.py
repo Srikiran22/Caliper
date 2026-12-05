@@ -6,9 +6,10 @@ import math
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import pandas as pd
+if TYPE_CHECKING:
+    import pandas as pd
 
 _ALLOWED_SECTIONS = frozenset({"audit", "features", "evaluation", "drift", "release"})
 _ALLOWED_AUDIT_KEYS = frozenset(
@@ -55,6 +56,7 @@ _ALLOWED_EVALUATION_KEYS = frozenset(
         "min_holdout_r2",
         "max_ece",
         "calibration_method",
+        "calibration_binning",
         "calibration_bins",
         "min_calibration_positives",
         "max_worst_slice_gap",
@@ -62,6 +64,7 @@ _ALLOWED_EVALUATION_KEYS = frozenset(
         "min_slice_fraction",
         "max_slices",
         "slice_cols",
+        "slice_metric",
         "slice_bootstrap_samples",
         "min_lift_over_baseline",
         "threshold_metric",
@@ -72,6 +75,8 @@ _ALLOWED_EVAL_METRICS = frozenset(
     {"f1", "f1_macro", "accuracy", "roc_auc", "pr_auc", "mcc", "rmse", "mae", "r2"}
 )
 _ALLOWED_CALIBRATION_METHODS = frozenset({"sigmoid", "isotonic", "none"})
+_ALLOWED_CALIBRATION_BINNINGS = frozenset({"uniform", "quantile"})
+_ALLOWED_SLICE_METRICS = frozenset({"accuracy", "f1", "f1_macro", "recall", "precision", "balanced_accuracy"})
 _ALLOWED_THRESHOLD_METRICS = frozenset({"f1", "f1_macro", "mcc", "youden"})
 
 
@@ -90,6 +95,8 @@ def parse_min_time_gap(value: Any) -> pd.Timedelta | float | None:
         text = value.strip()
         if not text:
             raise ValueError("audit.min_time_gap cannot be an empty string.")
+        import pandas as pd
+
         try:
             td = pd.Timedelta(text)
         except ValueError as exc:
@@ -200,6 +207,7 @@ class EvaluationPolicy:
     min_holdout_r2: float | None = None
     max_ece: float = 0.08
     calibration_method: str = "sigmoid"
+    calibration_binning: str = "uniform"
     calibration_bins: int = 10
     min_calibration_positives: int = 50
     max_worst_slice_gap: float = 0.15
@@ -207,6 +215,7 @@ class EvaluationPolicy:
     min_slice_fraction: float = 0.01
     max_slices: int = 20
     slice_cols: tuple[str, ...] = ()
+    slice_metric: str | None = None
     slice_bootstrap_samples: int = 200
     min_lift_over_baseline: float = 0.0
     threshold_metric: str = "f1"
@@ -259,6 +268,15 @@ class EvaluationPolicy:
                 f"got {self.calibration_method!r}"
             )
         object.__setattr__(self, "calibration_method", self.calibration_method.strip())
+        if (
+            not isinstance(self.calibration_binning, str)
+            or self.calibration_binning.strip() not in _ALLOWED_CALIBRATION_BINNINGS
+        ):
+            raise ValueError(
+                "evaluation.calibration_binning must be one of 'uniform', 'quantile'; "
+                f"got {self.calibration_binning!r}"
+            )
+        object.__setattr__(self, "calibration_binning", self.calibration_binning.strip())
         object.__setattr__(
             self,
             "calibration_bins",
@@ -296,6 +314,11 @@ class EvaluationPolicy:
             _validate_int_min(self.max_slices, "evaluation.max_slices", min_value=1),
         )
         object.__setattr__(self, "slice_cols", tuple(self.slice_cols))
+        if self.slice_metric is not None:
+            if not isinstance(self.slice_metric, str) or self.slice_metric.strip() not in _ALLOWED_SLICE_METRICS:
+                allowed_sm = ", ".join(sorted(_ALLOWED_SLICE_METRICS))
+                raise ValueError(f"evaluation.slice_metric must be one of {allowed_sm}; got {self.slice_metric!r}")
+            object.__setattr__(self, "slice_metric", self.slice_metric.strip())
         object.__setattr__(
             self,
             "slice_bootstrap_samples",
@@ -506,6 +529,7 @@ def load_evaluation_policy(path: Path | None = None) -> EvaluationPolicy:
         min_holdout_r2=eval_section.get("min_holdout_r2", None),
         max_ece=eval_section.get("max_ece", 0.08),
         calibration_method=eval_section.get("calibration_method", "sigmoid"),
+        calibration_binning=eval_section.get("calibration_binning", "uniform"),
         calibration_bins=eval_section.get("calibration_bins", 10),
         min_calibration_positives=eval_section.get("min_calibration_positives", 50),
         max_worst_slice_gap=eval_section.get("max_worst_slice_gap", 0.15),
@@ -513,6 +537,7 @@ def load_evaluation_policy(path: Path | None = None) -> EvaluationPolicy:
         min_slice_fraction=eval_section.get("min_slice_fraction", 0.01),
         max_slices=eval_section.get("max_slices", 20),
         slice_cols=slice_cols,
+        slice_metric=eval_section.get("slice_metric", None),
         slice_bootstrap_samples=eval_section.get("slice_bootstrap_samples", 200),
         min_lift_over_baseline=eval_section.get("min_lift_over_baseline", 0.0),
         threshold_metric=eval_section.get("threshold_metric", "f1"),

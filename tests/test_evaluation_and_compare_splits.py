@@ -473,3 +473,143 @@ class Phase3EvaluationTests(unittest.TestCase):
         )
         proc = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=False)
         self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+
+    def test_compare_splits_time_mode_equal_pool_hac_ci_and_inconclusive_exit_code(self) -> None:
+        rng = np.random.default_rng(101)
+        n = 300
+        t = pd.date_range("2025-01-01", periods=n, freq="h")
+        x = rng.normal(size=n)
+        # Stationary series (no concept drift) so naive random vs time split only tests horizon ordering.
+        y = 2.0 * x + rng.normal(0.0, 0.5, size=n)
+        df_stat = pd.DataFrame({"ts": t, "x": x, "target": y})
+
+        rep = compare_splits(
+            df_stat,
+            target_col="target",
+            time_col="ts",
+            model="ridge",
+            problem_type="regression",
+            metric="r2",
+            test_size=0.25,
+            n_repeats=10,
+            seed=42,
+        )
+        # Sample sizes must match between naive and safe splits on every repeat (no 2x sample-size confound)
+        self.assertTrue(len(rep.repeats) >= 8)
+        for item in rep.repeats:
+            self.assertEqual(item["naive_train_rows"], item["safe_train_rows"])
+            self.assertEqual(item["naive_test_rows"], item["safe_test_rows"])
+
+        gap_meta = rep.to_dict(include_timestamp=False)["optimism_gap"]
+        self.assertEqual(gap_meta["ci_method"], "overlap_hac_t")
+        self.assertGreater(gap_meta["window_overlap_fraction"], 0.0)
+        self.assertLess(gap_meta["effective_sample_size"], float(rep.n_repeats_completed))
+
+        # Verify CI widens when consecutive sliding window gaps are positively autocorrelated vs naive Student-t
+        gaps = np.array([item["gap"] for item in rep.repeats], dtype=float)
+        from scipy.stats import t as student_t
+
+        naive_margin = float(student_t.ppf(0.975, df=len(gaps) - 1) * (np.std(gaps, ddof=1) / np.sqrt(len(gaps))))
+        actual_margin = float(rep.ci_high - rep.ci_low) / 2.0
+        self.assertGreaterEqual(actual_margin, naive_margin - 1e-12)
+
+        # Insufficient repeats (< 2) must fail closed as INCONCLUSIVE with exit_code=1
+        df_single_cls_early = pd.DataFrame(
+            {
+                "ts": pd.date_range("2025-01-01", periods=40, freq="h"),
+                "x": np.linspace(0.0, 1.0, 40),
+                "target": [0] * 38 + [1, 1],
+            }
+        )
+        inc_rep = compare_splits(
+            df_single_cls_early,
+            target_col="target",
+            time_col="ts",
+            model="logistic_regression",
+            problem_type="classification",
+            n_repeats=3,
+            seed=42,
+        )
+        self.assertEqual(inc_rep.decision, "INCONCLUSIVE")
+        self.assertFalse(inc_rep.passed)
+        self.assertEqual(inc_rep.exit_code, 1)
+
+    def test_evaluate_slices_configurable_classification_metrics_and_group_bootstrap(self) -> None:
+        # Construct severe class imbalance where accuracy looks fine in both cohorts (0.90)
+        # while recall collapses to 0.0 in cohort="south".
+        n_north = 100
+        n_south = 100
+        y_true = np.array(([0] * 90 + [1] * 10) * 2, dtype=int)
+        y_pred = np.concatenate(
+            [
+                np.array([0] * 90 + [1] * 10, dtype=int),  # north: 1.0 recall, 1.0 accuracy
+                np.array([0] * 90 + [0] * 10, dtype=int),  # south: 0.0 recall, 0.90 accuracy
+            ]
+        )
+        X = pd.DataFrame({"cohort": ["north"] * n_north + ["south"] * n_south})
+
+        acc_chk, _ = evaluate_slices(
+            X,
+            y_true,
+            y_pred,
+            problem_type="Classification",
+            policy=EvaluationPolicy(max_worst_slice_gap=0.15, min_slice_rows=20, slice_cols=("cohort",)),
+            positive_class=1,
+            seed=42,
+        )
+        self.assertEqual(acc_chk.status, CheckStatus.PASS)
+
+        rec_chk, rec_summary = evaluate_slices(
+            X,
+            y_true,
+            y_pred,
+            problem_type="Classification",
+            policy=EvaluationPolicy(
+                max_worst_slice_gap=0.15,
+                min_slice_rows=20,
+                slice_cols=("cohort",),
+                slice_metric="recall",
+            ),
+            positive_class=1,
+            seed=42,
+        )
+        self.assertEqual(rec_summary["metric"], "recall")
+        self.assertEqual(rec_chk.status, CheckStatus.FAIL)
+        self.assertEqual(rec_summary["worst_slice"]["slice"], "cohort == 'south'")
+        self.assertAlmostEqual(rec_summary["worst_slice"]["slice_score"], 0.0, places=6)
+
+        # Group-clustered bootstrap in evaluate(..., strategy="group", group_col=...)
+        df_grp = _make_classification_frame(240, seed=31, add_bad_slice=True)
+        df_grp["subj"] = [f"s{i // 4}" for i in range(len(df_grp))]
+        rep_grp = evaluate(
+            df_grp,
+            target_col="target",
+            strategy="group",
+            group_col="subj",
+            slice_cols=("cohort",),
+            model="logistic_regression",
+            policy=EvaluationPolicy(
+                min_calibration_positives=10,
+                min_slice_rows=15,
+                slice_metric="balanced_accuracy",
+            ),
+            seed=31,
+        )
+        self.assertEqual(rep_grp.slices["metric"], "balanced_accuracy")
+        self.assertEqual(rep_grp.slices["bootstrap_unit"], "group")
+
+    def test_calibration_quantile_binning_and_sparsity_reporting(self) -> None:
+        rng = np.random.default_rng(77)
+        n = 400
+        probs = rng.beta(1.5, 18.0, size=n)  # Skewed low probabilities in [0, 0.25]
+        y_bin = (rng.random(n) < probs).astype(int)
+
+        unif = compute_calibration_metrics(y_bin, probs, positive_class=1, n_bins=10, binning="uniform")
+        quant = compute_calibration_metrics(y_bin, probs, positive_class=1, n_bins=10, binning="quantile")
+
+        self.assertEqual(unif["binning"], "uniform")
+        self.assertIn("adaptive_ece", unif)
+        self.assertIn("sparse_bins", unif)
+        self.assertEqual(quant["binning"], "quantile")
+        self.assertGreaterEqual(quant["non_empty_bins"], unif["non_empty_bins"])
+        self.assertEqual(EvaluationPolicy(calibration_binning="quantile").calibration_binning, "quantile")

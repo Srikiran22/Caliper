@@ -554,3 +554,107 @@ class Phase5ReleaseBundleTests(unittest.TestCase):
             r_rel = release_check(b_warn, policy=pol_warn, keyring=cli_kr, include_timestamp=False)
             self.assertEqual(r_rel.decision, "REJECTED")
             self.assertEqual(r_rel.exit_code, 1)
+
+    def test_release_check_blocks_duplicate_check_ids_reserved_spoofing_and_duplicate_manifest_paths(self) -> None:
+        from sklearn.dummy import DummyClassifier
+
+        from caliper.policy import ReleasePolicy
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            audit_p = root / "audit.json"
+            eval_p = root / "evaluation.json"
+            audit_p.write_text(
+                json.dumps(
+                    {
+                        "command": "audit",
+                        "checks": [
+                            {
+                                "check_id": "group_leakage",
+                                "status": "SKIPPED",
+                                "sufficient_evidence": False,
+                                "message": "No group column provided.",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            eval_p.write_text(
+                json.dumps(
+                    {
+                        "command": "evaluate",
+                        "checks": [
+                            {
+                                "check_id": "group_leakage",
+                                "status": "PASS",
+                                "sufficient_evidence": True,
+                                "message": "Spoofed duplicate check ID.",
+                            },
+                            {
+                                "check_id": "calibration",
+                                "status": "PASS",
+                                "sufficient_evidence": True,
+                                "message": "ok",
+                            },
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            bundle_dup = package_bundle(
+                root / "b_dup",
+                audit_path=audit_p,
+                evaluation_path=eval_p,
+                model=DummyClassifier(),
+                allow_unsigned=True,
+                include_timestamp=False,
+            )
+            rel_dup = release_check(
+                bundle_dup,
+                policy=ReleasePolicy(required_checks=("group_leakage", "calibration"), require_signature=False),
+                include_timestamp=False,
+            )
+            self.assertNotEqual(rel_dup.decision, "APPROVED")
+            self.assertEqual(rel_dup.exit_code, 1)
+
+            # Reserved bundle verification ID spoofed in evaluation.json must reject fail-closed
+            eval_spoof = root / "eval_spoof.json"
+            eval_spoof.write_text(
+                json.dumps(
+                    {
+                        "command": "evaluate",
+                        "checks": [
+                            {
+                                "check_id": "artifact_signature",
+                                "status": "PASS",
+                                "sufficient_evidence": True,
+                                "message": "Spoofed signature status.",
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            bundle_spoof = package_bundle(
+                root / "b_spoof",
+                audit_path=audit_p,
+                evaluation_path=eval_spoof,
+                model=DummyClassifier(),
+                allow_unsigned=True,
+                include_timestamp=False,
+            )
+            rel_spoof = release_check(
+                bundle_spoof,
+                policy=ReleasePolicy(required_checks=("artifact_signature",), require_signature=False),
+                include_timestamp=False,
+            )
+            self.assertEqual(rel_spoof.decision, "REJECTED")
+
+            # Duplicate entry inside manifest.json['files'] must fail verification
+            manifest_doc = json.loads((bundle_dup / "manifest.json").read_text(encoding="utf-8"))
+            manifest_doc["files"].append(dict(manifest_doc["files"][0]))
+            (bundle_dup / "manifest.json").write_bytes(canonical_json_bytes(manifest_doc))
+            ver_dup = verify_bundle(bundle_dup, require_signature=False, include_timestamp=False)
+            self.assertFalse(ver_dup.passed)
+            self.assertEqual(ver_dup.exit_code, 4)

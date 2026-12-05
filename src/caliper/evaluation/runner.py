@@ -294,6 +294,7 @@ def evaluate(
     y_train = y.iloc[tr_idx].reset_index(drop=True)
     y_test = y.iloc[te_idx].reset_index(drop=True)
     groups_train = clean_df[group_col].iloc[tr_idx].to_numpy() if group_col and group_col in clean_df.columns else None
+    groups_test = clean_df[group_col].iloc[te_idx].to_numpy() if group_col and group_col in clean_df.columns else None
 
     estimator_factory, model_label = build_estimator_factory(
         model,
@@ -317,6 +318,7 @@ def evaluate(
             seed=seed,
             policy=eval_policy,
             slice_cols=resolved_slice_cols,
+            groups_test=groups_test,
         )
     else:
         outcome = evaluate_regression_task(
@@ -331,6 +333,7 @@ def evaluate(
             seed=seed,
             policy=eval_policy,
             slice_cols=resolved_slice_cols,
+            groups_test=groups_test,
         )
 
     checks: tuple[CheckResult, ...] = tuple(outcome["checks"])

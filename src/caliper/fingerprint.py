@@ -9,16 +9,10 @@ import math
 import platform
 import struct
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import pandas as pd
-from pandas.api.types import (
-    is_bool_dtype,
-    is_datetime64_any_dtype,
-    is_float_dtype,
-    is_integer_dtype,
-    is_string_dtype,
-)
+if TYPE_CHECKING:
+    import pandas as pd
 
 
 def get_caliper_version() -> str:
@@ -55,6 +49,14 @@ def sha256_file(path: Path) -> str:
 
 def _canonical_dtype_label(series: pd.Series) -> str:
     """Return a cross-OS, cross-pandas-version dtype tag (e.g. pandas 2 object vs pandas 3 str)."""
+    from pandas.api.types import (
+        is_bool_dtype,
+        is_datetime64_any_dtype,
+        is_float_dtype,
+        is_integer_dtype,
+        is_string_dtype,
+    )
+
     if is_bool_dtype(series):
         return "bool"
     if is_integer_dtype(series):
@@ -78,6 +80,14 @@ def schema_fingerprint(df: pd.DataFrame) -> str:
 
 def _update_series_canonical_hash(hasher: Any, series: pd.Series) -> None:
     """Feed one column chunk into ``hasher`` using OS- and version-independent encoding."""
+    import pandas as pd
+    from pandas.api.types import (
+        is_bool_dtype,
+        is_datetime64_any_dtype,
+        is_float_dtype,
+        is_integer_dtype,
+    )
+
     if is_bool_dtype(series):
         for v in series.tolist():
             if pd.isna(v):
@@ -185,6 +195,6 @@ def environment_metadata() -> dict[str, str]:
     """Return runtime Python and core ML library versions."""
     return {
         "python": platform.python_version(),
-        "pandas": str(pd.__version__),
+        "pandas": _package_version("pandas"),
         "scikit-learn": _package_version("scikit-learn"),
     }

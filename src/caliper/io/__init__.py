@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import importlib
+from typing import TYPE_CHECKING, Any
+
 from caliper.io.limits import (
     CSV_ENCODINGS,
     MAX_AGGREGATE_UPLOAD_BYTES,
@@ -17,7 +20,17 @@ from caliper.io.limits import (
     ResourcePolicy,
     UnstructuredInputError,
 )
-from caliper.io.readers import read_tabular
+
+if TYPE_CHECKING:
+    from caliper.io.readers import read_tabular
+else:
+
+    def __getattr__(name: str) -> Any:
+        if name == "read_tabular":
+            value = importlib.import_module("caliper.io.readers").read_tabular
+            globals()[name] = value
+            return value
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 __all__ = [
     "CSV_ENCODINGS",

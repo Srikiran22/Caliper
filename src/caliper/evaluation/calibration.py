@@ -12,37 +12,39 @@ from caliper.policy import EvaluationPolicy
 from caliper.results import CheckResult, CheckStatus
 
 
-def compute_calibration_metrics(
-    y_true: np.ndarray,
-    y_prob_pos: np.ndarray,
-    *,
-    positive_class: Any,
-    n_bins: int = 10,
-) -> dict[str, Any]:
-    """Compute Brier score, log loss, ECE, MCE, and uniform-width reliability bin data."""
-    if len(y_true) == 0:
-        raise ValueError("Cannot compute calibration metrics on empty arrays.")
-    y_bin = (np.asarray(y_true) == positive_class).astype(int)
-    probs = np.clip(np.asarray(y_prob_pos, dtype=float), 0.0, 1.0)
-    if not np.isfinite(probs).all():
-        raise ValueError("Predicted probabilities contain non-finite values.")
+def _quantile_edges(probs: np.ndarray, n_bins: int) -> np.ndarray:
+    """Build monotonic probability bin edges using equal-mass quantiles, handling ties cleanly."""
+    raw_edges = np.quantile(probs, np.linspace(0.0, 1.0, n_bins + 1))
+    dedup = np.unique(raw_edges)
+    if len(dedup) < 2:
+        val = float(dedup[0])
+        return np.array([val, val], dtype=float)
+    dedup[0] = min(float(dedup[0]), float(probs.min()))
+    dedup[-1] = max(float(dedup[-1]), float(probs.max()))
+    return np.asarray(dedup, dtype=float)
 
-    brier = float(brier_score_loss(y_bin, probs))
-    clipped = np.clip(probs, 1e-15, 1.0 - 1e-15)
-    loss = float(log_loss(y_bin, np.column_stack([1.0 - clipped, clipped]), labels=[0, 1]))
 
-    edges = np.linspace(0.0, 1.0, n_bins + 1)
-    reliability_bins: list[dict[str, Any]] = []
+def _bin_calibration_stats(
+    y_bin: np.ndarray,
+    probs: np.ndarray,
+    edges: np.ndarray,
+) -> tuple[float, float, list[dict[str, Any]], int, int]:
+    """Compute (ece, mce, reliability_bins, non_empty_bins, sparse_bins) for explicit bin edges."""
     n_total = len(y_bin)
+    num_bins = max(len(edges) - 1, 1)
+    reliability_bins: list[dict[str, Any]] = []
     ece = 0.0
     mce = 0.0
+    non_empty = 0
+    sparse = 0
 
-    for idx in range(n_bins):
+    for idx in range(num_bins):
         low = float(edges[idx])
         high = float(edges[idx + 1])
-        mask = (probs >= low) & (probs <= high) if idx == n_bins - 1 else (probs >= low) & (probs < high)
+        mask = (probs >= low) & (probs <= high) if idx == num_bins - 1 else (probs >= low) & (probs < high)
         count = int(mask.sum())
         if count == 0:
+            sparse += 1
             reliability_bins.append(
                 {
                     "bin_index": idx,
@@ -55,6 +57,9 @@ def compute_calibration_metrics(
                 }
             )
             continue
+        non_empty += 1
+        if count < 5:
+            sparse += 1
         mean_pred = float(probs[mask].mean())
         emp_rate = float(y_bin[mask].mean())
         gap = abs(emp_rate - mean_pred)
@@ -71,17 +76,56 @@ def compute_calibration_metrics(
                 "abs_gap": round(gap, 6),
             }
         )
+    return ece, mce, reliability_bins, non_empty, sparse
+
+
+def compute_calibration_metrics(
+    y_true: np.ndarray,
+    y_prob_pos: np.ndarray,
+    *,
+    positive_class: Any,
+    n_bins: int = 10,
+    binning: str = "uniform",
+) -> dict[str, Any]:
+    """Compute Brier score, log loss, uniform/quantile ECE, MCE, and bin-sparsity metrics."""
+    if len(y_true) == 0:
+        raise ValueError("Cannot compute calibration metrics on empty arrays.")
+    norm_binning = binning.strip().lower()
+    if norm_binning not in {"uniform", "quantile"}:
+        raise ValueError(f"binning must be 'uniform' or 'quantile'; got {binning!r}")
+    y_bin = (np.asarray(y_true) == positive_class).astype(int)
+    probs = np.clip(np.asarray(y_prob_pos, dtype=float), 0.0, 1.0)
+    if not np.isfinite(probs).all():
+        raise ValueError("Predicted probabilities contain non-finite values.")
+
+    brier = float(brier_score_loss(y_bin, probs))
+    clipped = np.clip(probs, 1e-15, 1.0 - 1e-15)
+    loss = float(log_loss(y_bin, np.column_stack([1.0 - clipped, clipped]), labels=[0, 1]))
+
+    u_edges = np.linspace(0.0, 1.0, n_bins + 1)
+    q_edges = _quantile_edges(probs, n_bins)
+    u_ece, u_mce, u_bins, u_non_empty, u_sparse = _bin_calibration_stats(y_bin, probs, u_edges)
+    q_ece, q_mce, q_bins, q_non_empty, q_sparse = _bin_calibration_stats(y_bin, probs, q_edges)
+
+    if norm_binning == "quantile":
+        ece, mce, bins, non_empty, sparse = q_ece, q_mce, q_bins, q_non_empty, q_sparse
+    else:
+        ece, mce, bins, non_empty, sparse = u_ece, u_mce, u_bins, u_non_empty, u_sparse
 
     return {
-        "n_rows": int(n_total),
+        "n_rows": int(len(y_bin)),
         "n_positives": int(y_bin.sum()),
         "n_bins": int(n_bins),
-        "binning": "uniform",
+        "binning": norm_binning,
         "brier_score": round(brier, 6),
         "log_loss": round(loss, 6),
         "ece": round(float(ece), 6),
         "mce": round(float(mce), 6),
-        "reliability_bins": reliability_bins,
+        "uniform_ece": round(float(u_ece), 6),
+        "adaptive_ece": round(float(q_ece), 6),
+        "non_empty_bins": int(non_empty),
+        "sparse_bins": int(sparse),
+        "reliability_bins": bins,
     }
 
 
@@ -178,29 +222,54 @@ def evaluate_calibration_gate(
         calibrated_oof_proba[:, pos_idx],
         positive_class=positive_class,
         n_bins=policy.calibration_bins,
+        binning=policy.calibration_binning,
     )
     holdout_metrics = compute_calibration_metrics(
         y_test_true,
         calibrated_test_proba[:, pos_idx],
         positive_class=positive_class,
         n_bins=policy.calibration_bins,
+        binning=policy.calibration_binning,
     )
 
     holdout_ece = float(holdout_metrics["ece"])
     passed = holdout_ece <= policy.max_ece
     status = CheckStatus.PASS if passed else CheckStatus.FAIL
+    bin_note = (
+        f" Note: {holdout_metrics['sparse_bins']}/{policy.calibration_bins} uniform bins have <5 samples; consider calibration_binning='quantile'."
+        if policy.calibration_binning == "uniform" and int(holdout_metrics["sparse_bins"]) >= max(2, policy.calibration_bins // 2)
+        else None
+    )
     msg = (
-        f"Cross-fitted {policy.calibration_method} calibration holdout ECE={holdout_ece:.4f} "
-        f"(Brier={holdout_metrics['brier_score']:.4f}, log_loss={holdout_metrics['log_loss']:.4f}) "
+        f"Cross-fitted {policy.calibration_method} calibration holdout {policy.calibration_binning} ECE={holdout_ece:.4f} "
+        f"(adaptive_ece={holdout_metrics['adaptive_ece']:.4f}, Brier={holdout_metrics['brier_score']:.4f}, log_loss={holdout_metrics['log_loss']:.4f}) "
         f"{'<=' if passed else '>'} max_ece={policy.max_ece:.4f}."
     )
-    summary = {
+    summary: dict[str, Any] = {
         "status": status.value,
         "method": policy.calibration_method,
+        "binning": policy.calibration_binning,
         "positive_class": str(positive_class),
         "oof": oof_metrics,
         "holdout": holdout_metrics,
     }
+    if bin_note:
+        summary["note"] = bin_note.strip()
+    details_payload: dict[str, Any] = {
+        "binning": policy.calibration_binning,
+        "oof_ece": oof_metrics["ece"],
+        "oof_brier_score": oof_metrics["brier_score"],
+        "oof_log_loss": oof_metrics["log_loss"],
+        "holdout_ece": holdout_ece,
+        "holdout_uniform_ece": holdout_metrics["uniform_ece"],
+        "holdout_adaptive_ece": holdout_metrics["adaptive_ece"],
+        "holdout_non_empty_bins": holdout_metrics["non_empty_bins"],
+        "holdout_sparse_bins": holdout_metrics["sparse_bins"],
+        "holdout_brier_score": holdout_metrics["brier_score"],
+        "holdout_log_loss": holdout_metrics["log_loss"],
+    }
+    if bin_note:
+        details_payload["note"] = bin_note.strip()
     result = CheckResult(
         check_id="calibration",
         status=status,
@@ -211,18 +280,12 @@ def evaluate_calibration_gate(
         sufficient_evidence=True,
         evidence={
             "method": policy.calibration_method,
+            "binning": policy.calibration_binning,
             "n_oof_rows": oof_metrics["n_rows"],
             "n_holdout_rows": holdout_metrics["n_rows"],
             "min_fold_train_positives": min_fold_train_positives,
             "n_bins": policy.calibration_bins,
         },
-        details={
-            "oof_ece": oof_metrics["ece"],
-            "oof_brier_score": oof_metrics["brier_score"],
-            "oof_log_loss": oof_metrics["log_loss"],
-            "holdout_ece": holdout_ece,
-            "holdout_brier_score": holdout_metrics["brier_score"],
-            "holdout_log_loss": holdout_metrics["log_loss"],
-        },
+        details=details_payload,
     )
     return result, summary

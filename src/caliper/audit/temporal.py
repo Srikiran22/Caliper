@@ -163,11 +163,10 @@ def check_temporal_leakage(
         te_pred_raw = test_df[prediction_time_col].dropna()
         if tr_pred_raw.empty or te_pred_raw.empty:
             raise ValueError(f"Prediction time column {prediction_time_col!r} has no non-null values.")
-        tr_pred, te_pred, pred_num, pred_tz = _parse_temporal_pair(tr_pred_raw, te_pred_raw, prediction_time_col)
+        _, te_pred, pred_num, pred_tz = _parse_temporal_pair(tr_pred_raw, te_pred_raw, prediction_time_col)
         if pred_num != is_numeric:
             raise ValueError(f"{prediction_time_col!r} dtype must match {time_col!r}.")
         if tz_normalized and not is_numeric:
-            tr_pred = _normalize_same_tz(tr_pred_raw, True)
             te_pred = _normalize_same_tz(te_pred_raw, True)
         elif pred_tz and not tz_normalized and not is_numeric:
             train_times = _normalize_same_tz(train_raw, True)
@@ -175,12 +174,25 @@ def check_temporal_leakage(
             tz_normalized = True
             test_cutoff = test_times.min()
 
-        common_tr_idx = train_times.index.intersection(tr_pred.index)
-        common_te_idx = test_times.index.intersection(te_pred.index)
-        pred_order_violations = int(
-            (train_times.loc[common_tr_idx] > tr_pred.loc[common_tr_idx]).sum()
-            + (test_times.loc[common_te_idx] > te_pred.loc[common_te_idx]).sum()
-        )
+        tr_pair_mask = train_df[time_col].notna() & train_df[prediction_time_col].notna()
+        te_pair_mask = test_df[time_col].notna() & test_df[prediction_time_col].notna()
+        tr_pair_viol = 0
+        te_pair_viol = 0
+        if bool(tr_pair_mask.any()):
+            t_tr_sub, p_tr_sub, _, _ = _parse_temporal_pair(
+                train_df.loc[tr_pair_mask, time_col],
+                train_df.loc[tr_pair_mask, prediction_time_col],
+                prediction_time_col,
+            )
+            tr_pair_viol = int((t_tr_sub.to_numpy() > p_tr_sub.to_numpy()).sum())
+        if bool(te_pair_mask.any()):
+            t_te_sub, p_te_sub, _, _ = _parse_temporal_pair(
+                test_df.loc[te_pair_mask, time_col],
+                test_df.loc[te_pair_mask, prediction_time_col],
+                prediction_time_col,
+            )
+            te_pair_viol = int((t_te_sub.to_numpy() > p_te_sub.to_numpy()).sum())
+        pred_order_violations = tr_pair_viol + te_pair_viol
         test_cutoff = min(test_cutoff, te_pred.min())
 
     strictly_future_mask = train_times > test_cutoff

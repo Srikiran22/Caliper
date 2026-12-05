@@ -5,6 +5,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ## [Unreleased]
 
 ### Added
+- Configurable classification slice evaluation metric (`[evaluation].slice_metric` across `accuracy`, `f1`, `f1_macro`, `recall`, `precision`, and `balanced_accuracy`) with automatic class-imbalance accuracy warnings and cluster/group-aware holdout bootstrap (`bootstrap_unit="group"`) when `strategy="group"` / `groups` are supplied.
+- Configurable `[evaluation].calibration_binning` (`"uniform"` or equal-mass `"quantile"`), reporting both `uniform_ece` and `adaptive_ece` alongside `non_empty_bins` / `sparse_bins` counts.
 - `.gitattributes` enforcing consistent LF line endings across `.csv`, `.toml`, `.py`, `.md`, `.yml`, `.yaml`, `.json`, and `.sh` files across Windows and Linux checkouts.
 - Frozen offline LF CSV benchmark fixtures under `benchmarks/data/` (`breast_cancer.csv`, `diabetes.csv`, `bank_marketing_temporal.csv`) paired with LF-normalized `examples/data/parkinsons.csv` so all benchmark SHA-256 checks are invariant across OS line endings and upstream `pandas`/`scikit-learn` versions.
 - Cross-platform canonical DataFrame/schema fingerprinting in `caliper.fingerprint` (immune to `os.linesep`, `-0.0` vs `0.0`, NaN representations, datetime precision, and pandas 2 vs 3 string dtypes).
@@ -13,11 +15,15 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 - Packaging and repository metadata: `src/caliper/py.typed` (PEP 561), `[project.urls]` and `keywords` in `pyproject.toml`, `CITATION.cff`, `.github/ISSUE_TEMPLATE/audit_false_positive.yml`, `docs/README.md`, and `docs/GLOSSARY.md`.
 
 ### Changed
-- Consolidated `pyproject.toml` as the single dependency source of truth (syncing `requirements.txt` with `[all]` including `cryptography`, updating CI to `pip install -e ".[all,dev]"` across Python `3.11`/`3.12`/`3.13`, and expanding `mypy` to cover `benchmarks`).
+- Consolidated `pyproject.toml` as the single dependency source of truth (syncing `requirements.txt` and `requirements-lock.txt` to include `cryptography`, updating CI to `pip install -e ".[all,dev]"` across Python `3.11`/`3.12`/`3.13`, and expanding `mypy` to cover `benchmarks`).
+- Converted `caliper.__init__`, `caliper.bundle.__init__`, `caliper.io.__init__`, `caliper.fingerprint`, `caliper.policy`, and `caliper.cli` command handlers to lazy loading so verification/release/keyring entry points run without importing `pandas`, `numpy`, `scipy`, `scikit-learn`, or `joblib`.
+- Updated `caliper compare-splits` (`strategy="time"`) to sample naive random splits from the identical `[0, end_pos)` prefix pool (removing training-size confounding), compute Bartlett overlap-adjusted HAC Student-$t$ confidence intervals (`overlap_hac_t`) when chronological windows overlap, and emit fail-closed exit code `1` on `INCONCLUSIVE` results.
 - Enriched failed/warned `CheckResult` payloads (`affected_rows`/`affected_rate`, temporal boundaries/indices, and `recommended_action`) and drift CLI summaries (`ks_stat`, `ks_qvalue`, `wasserstein_normalized`, `iqr_reference`, `tvd`, sample sizes).
 - Clarified SDK (`src/caliper`) vs. optional root Streamlit workbench distribution boundaries, Ed25519 vs. local HMAC trust models, and `joblib`/pickle signing provenance caveats across `README.md`, `SECURITY.md`, `docs/SECURITY_MODEL.md`, `docs/ARCHITECTURE.md`, `docs/CI.md`, `docs/SETUP.md`, `docs/TESTING.md`, and `ADR-009`.
 
 ### Fixed
+- Hardened `src/caliper/release.py` and `bundle/verify.py` against duplicate `check_id` last-write-wins overrides across evidence JSON files, reserved bundle-verification check spoofing (`artifact_signature`, `manifest_hashes`, etc.), malformed check records, and duplicate file paths in `manifest.json["files"]`.
+- Fixed crashes in `caliper.drift.runner._run_domain_classifier_drift` on non-finite (`±inf`) numeric values and mixed-type categorical columns, and fixed `check_temporal_leakage()` duplicate-index row alignment in `prediction_time_col` validation.
 - Anchored `.gitignore` rules (`/Datasets/`, `/Reports/`, `/Models/`) so `benchmarks/datasets/*.toml` are no longer ignored on case-insensitive filesystems, and tracked all four dataset specs.
 - Eliminated the verify-to-load TOCTOU race in `src/caliper/bundle/loader.py` and `verify.py` via single-read atomic `read_verified_artifact_bytes()`.
 - Fixed `caliper.fingerprint.get_caliper_version()` so source checkouts resolve version directly from `pyproject.toml` without being shadowed by stale local `.egg-info`.

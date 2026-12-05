@@ -12,13 +12,20 @@
 | Module | Scope |
 |---|---|
 | `tests/test_app_version.py` | Package version lookup (`importlib.metadata` and `pyproject.toml` fallback) |
+| `tests/test_audit_v2.py` | Audit v2 canonical BLAKE2b duplicate overlap, conflicting labels, per-fold group leakage, temporal embargoes/label windows, feature contracts, target proxy, schema novelty, and end-to-end CI release-gate example |
 | `tests/test_benchmarks_and_demo.py` | Deterministic demo dataset generator and benchmark suite |
+| `tests/test_benchmarks_harness.py` | Cross-platform LF fixtures, SHA-256 dataset specs, Wilson CIs, PR-tier benchmark recall, drift sweep, and clean-commit provenance checks |
+| `tests/test_caliper_audit_cli.py` | `caliper audit` CLI, JSON envelopes, schema validation, and exit codes |
+| `tests/test_caliper_drift.py` | KS + BH-FDR, IQR-normalized Wasserstein-1, categorical TVD, reusable profiles, multivariate domain-classifier hardening (`±inf`/mixed categoricals), and CLI determinism |
+| `tests/test_caliper_results.py` | `CheckResult`, `CheckStatus`, strict TOML policy validation (`NaN`/bool/unknown sections/keys) |
 | `tests/test_core_pipeline.py` | Problem-type detection, model round-trips, multi-format parsing, `quality_metrics`, preprocessing, `schema_diff`, PDF generation |
 | `tests/test_decision_threshold.py` | Threshold override behavior in `predict_with_model` and `evaluate_threshold_metrics` |
 | `tests/test_deployment_config.py` | Multi-stage `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `.github/workflows/ci.yml` |
 | `tests/test_documentation.py` | `README.md`, `docs/METHODOLOGY.md`, ADR structure, changelog ordering, and internal Markdown link checks |
+| `tests/test_evaluation_and_compare_splits.py` | Unified OOF cross-fitting, uniform/quantile calibration gating, configurable classification `slice_metric` and group-clustered slice bootstrap, regression residual slices, and equal-pool/overlap-HAC `compare-splits` |
 | `tests/test_feature_engineering_and_eda.py` | `utils/feature_engineering.py` transforms and Mutual Information, `calculate_vif`, and `calculate_anova` |
-| `tests/test_headless_imports.py` | Headless core-module imports without Streamlit and standalone `utils.parsing` initialization |
+| `tests/test_headless_imports.py` | Headless core-module imports without Streamlit, standalone `utils.parsing`, and lightweight verification/CLI import isolation without ML/DataFrame packages |
+| `tests/test_hero_demo.py` | Reproducible Parkinsons random (`0.982`) vs. subject-grouped (`0.804`) hero demo |
 | `tests/test_inference_script_generation.py` | AST validation, subprocess execution, tampered-model rejection, invalid-threshold rejection |
 | `tests/test_ingestion_parsers.py` | Delimited sniffing, JSON streaming, Parquet row bounding, HTML extraction, `.xlsx` ZIP bomb rejection |
 | `tests/test_ml_and_drift.py` | `TimeSeriesSplit`, CV folds, baseline comparisons, KS + BH-FDR drift, categorical TVD, upload collision naming |
@@ -27,6 +34,8 @@
 | `tests/test_outlier_diagnostics.py` | `compute_outlier_summary` Tukey IQR fences, Z-scores, skewness/kurtosis labels |
 | `tests/test_package_structure.py` | Lowercase package/module naming (`app.py`, `utils/`, `pages/`) and core imports |
 | `tests/test_page_smoke.py` | Headless `AppTest` boot checks across `app.py` and `pages/*.py` plus seeded benchmark generation |
+| `tests/test_policy_and_fault_injection.py` | Fault injection checks and `caliper.toml` policy validation |
+| `tests/test_release_bundle.py` | Ed25519 keypairs/revocation/expiry, RFC 8785 manifests, canary pre-deserialization tamper rejection, single-read TOCTOU defense, duplicate/reserved-check fail-closed release checks, and model cards |
 | `tests/test_security_boundaries.py` | HMAC verification, `__reduce__` blocking, path containment, XXE/DTD rejection, resource ceilings |
 | `tests/test_theme_and_boundaries.py` | Theme tokens, path redaction (`sanitize_error_message`), Plotly styling, SVG wordmark |
 | `tests/test_ui_hardening.py` | `.streamlit/config.toml` error-detail suppression and path redaction |
