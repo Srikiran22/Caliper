@@ -20,11 +20,18 @@ page_header(
 render_sidebar()
 
 with st.container(border=True):
-    section_card_header("Verify & Evaluate Release Bundle", "Provide local paths to a packaged bundle directory and trusted keyring JSON.")
+    section_card_header(
+        "Verify & Evaluate Release Bundle",
+        "Provide local paths to a packaged bundle directory and trusted keyring JSON.",
+    )
     c1, c2 = st.columns(2)
     bundle_input = c1.text_input("Release bundle directory", value="", placeholder="path/to/release_bundle")
-    keyring_input = c2.text_input("Keyring JSON file (trusted-keys.json)", value="", placeholder="path/to/trusted-keys.json")
-    policy_input = st.text_input("Optional caliper.toml policy file", value="", placeholder="(optional; defaults to bundled policy.toml)")
+    keyring_input = c2.text_input(
+        "Keyring JSON file (trusted-keys.json)", value="", placeholder="path/to/trusted-keys.json"
+    )
+    policy_input = st.text_input(
+        "Optional caliper.toml policy file", value="", placeholder="(optional; defaults to bundled policy.toml)"
+    )
 
     b1, b2 = st.columns(2)
     run_ver = b1.button("Verify Manifest & Signatures", key="btn_verify_bundle")
@@ -87,4 +94,6 @@ if isinstance(last_rel, dict):
             mime="application/json",
         )
 else:
-    st.info("Enter a packaged bundle directory above to inspect manifest hashes, Ed25519 signatures, and gate decisions.")
+    st.info(
+        "Enter a packaged bundle directory above to inspect manifest hashes, Ed25519 signatures, and gate decisions."
+    )

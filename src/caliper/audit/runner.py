@@ -99,9 +99,7 @@ def run_audit(
     active_policy = policy or AuditPolicy()
     eff_overlap_rate = active_policy.max_duplicate_overlap_rate if max_overlap_rate is None else max_overlap_rate
     eff_conflicting = (
-        active_policy.max_conflicting_label_rows
-        if max_conflicting_label_rows is None
-        else max_conflicting_label_rows
+        active_policy.max_conflicting_label_rows if max_conflicting_label_rows is None else max_conflicting_label_rows
     )
     eff_shared_groups = active_policy.max_shared_groups if max_shared_groups is None else max_shared_groups
     eff_future_rows = active_policy.max_future_leak_rows if max_future_leak_rows is None else max_future_leak_rows

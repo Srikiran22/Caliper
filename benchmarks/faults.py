@@ -160,9 +160,7 @@ def evaluate_fault_trial(ds: BenchmarkDataset, fault: FaultSpec, *, seed: int) -
             "audit_exit_code": compute_exit_code(dup_res),
             "warn_count": sum(1 for r in dup_res if r.status == CheckStatus.WARN),
             "drift_flagged": drift_rep.summary["drifted_features_count"] > 0,
-            "per_check_failures": {
-                r.check_id: (r.status == CheckStatus.FAIL) for r in dup_res
-            },
+            "per_check_failures": {r.check_id: (r.status == CheckStatus.FAIL) for r in dup_res},
         }
 
     if fid == "N2_grouped_temporal_clean_split":
@@ -188,9 +186,7 @@ def evaluate_fault_trial(ds: BenchmarkDataset, fault: FaultSpec, *, seed: int) -
             "audit_exit_code": compute_exit_code(results),
             "warn_count": sum(1 for r in results if r.status == CheckStatus.WARN),
             "drift_flagged": drift_rep.summary["drifted_features_count"] > 0,
-            "per_check_failures": {
-                r.check_id: (r.status == CheckStatus.FAIL) for r in results
-            },
+            "per_check_failures": {r.check_id: (r.status == CheckStatus.FAIL) for r in results},
         }
 
     if fid in {"F1_exact_duplicate_overlap", "F2_type_normalized_duplicate", "F7_near_duplicate_noise"}:
@@ -324,7 +320,10 @@ def evaluate_fault_trial(ds: BenchmarkDataset, fault: FaultSpec, *, seed: int) -
         te_shift[target_feat] = te_shift[target_feat].astype(float) + 1.5 * std
         rep = run_drift(reference=tr[feats], current=te_shift[feats], seed=seed)
         feat_chk = next(c for c in rep.results if c.check_id == "feature_drift")
-        return {"triggered": feat_chk.status in {CheckStatus.WARN, CheckStatus.FAIL} and target_feat in rep.summary["drifted_features"]}
+        return {
+            "triggered": feat_chk.status in {CheckStatus.WARN, CheckStatus.FAIL}
+            and target_feat in rep.summary["drifted_features"]
+        }
 
     raise ValueError(f"Unknown fault_id: {fid}")
 
@@ -338,11 +337,7 @@ def evaluate_drift_effect_trial(
     """Run one IID-baseline drift power trial shifting the primary numeric feature by ``effect_sd`` SD."""
     feats = list(ds.feature_cols)
     tr, te = _iid_clean_split(ds, seed)
-    num_feats = [
-        c
-        for c in feats
-        if pd.api.types.is_numeric_dtype(tr[c]) and not pd.api.types.is_bool_dtype(tr[c])
-    ]
+    num_feats = [c for c in feats if pd.api.types.is_numeric_dtype(tr[c]) and not pd.api.types.is_bool_dtype(tr[c])]
     target_feat = num_feats[0]
     std = max(float(tr[target_feat].std()), 1e-3)
     te_shift = te.copy()
@@ -350,8 +345,7 @@ def evaluate_drift_effect_trial(
     rep = run_drift(reference=tr[feats], current=te_shift[feats], seed=seed)
     feat_chk = next(c for c in rep.results if c.check_id == "feature_drift")
     detected = (
-        feat_chk.status in {CheckStatus.WARN, CheckStatus.FAIL}
-        and target_feat in rep.summary["drifted_features"]
+        feat_chk.status in {CheckStatus.WARN, CheckStatus.FAIL} and target_feat in rep.summary["drifted_features"]
     )
     return {
         "detected": bool(detected),

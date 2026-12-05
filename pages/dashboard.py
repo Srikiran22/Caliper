@@ -58,32 +58,41 @@ with col_metrics_card, st.container(border=True):
         mem_mb = df.memory_usage(deep=True).sum() / (1024 * 1024) if not df.empty else 0.0
         metric_card("Memory Footprint", f"{mem_mb:.2f} MB", subtext="Deep RAM usage")
 
-tab_profiler, tab_filter, tab_dist = st.tabs([
-    "Column Profiler",
-    "Interactive Filter",
-    "Distribution Snapshots"
-])
+tab_profiler, tab_filter, tab_dist = st.tabs(["Column Profiler", "Interactive Filter", "Distribution Snapshots"])
 
 # -----------------------------------------------------------------------------
 # TAB 1: COLUMN PROFILER & MISSINGNESS
 # -----------------------------------------------------------------------------
 with tab_profiler:
     with st.container(border=True):
-        section_card_header("Attribute Completeness & Type Breakdown", "Per-column null counts, uniqueness, and memory consumption")
+        section_card_header(
+            "Attribute Completeness & Type Breakdown", "Per-column null counts, uniqueness, and memory consumption"
+        )
         null_counts = df.isnull().sum()
         null_pcts = (null_counts / max(len(df), 1)) * 100
         uniques = df.nunique()
         dtypes = df.dtypes.astype(str)
 
-        prof_df = pd.DataFrame({
-            "Column": df.columns,
-            "Data Type": dtypes.values,
-            "Non-Null Count": df.notnull().sum().values,
-            "Missing Count": null_counts.values,
-            "Missing %": null_pcts.values,
-            "Unique Values": uniques.values,
-            "Cardinality": ["Single Value (Constant)" if u == 1 else "Binary (2)" if u == 2 else "Low (3-20)" if u <= 20 else "High (>20)" for u in uniques.values]
-        }).sort_values(by="Missing Count", ascending=False)
+        prof_df = pd.DataFrame(
+            {
+                "Column": df.columns,
+                "Data Type": dtypes.values,
+                "Non-Null Count": df.notnull().sum().values,
+                "Missing Count": null_counts.values,
+                "Missing %": null_pcts.values,
+                "Unique Values": uniques.values,
+                "Cardinality": [
+                    "Single Value (Constant)"
+                    if u == 1
+                    else "Binary (2)"
+                    if u == 2
+                    else "Low (3-20)"
+                    if u <= 20
+                    else "High (>20)"
+                    for u in uniques.values
+                ],
+            }
+        ).sort_values(by="Missing Count", ascending=False)
 
         def style_missing(series: pd.Series) -> list[str]:
             dark = is_dark()
@@ -102,7 +111,7 @@ with tab_profiler:
         st.dataframe(
             prof_df.style.apply(style_missing, subset=["Missing %"]).format({"Missing %": "{:.2f}%"}),
             width="stretch",
-            hide_index=True
+            hide_index=True,
         )
 
         # Missingness bar chart
@@ -145,7 +154,9 @@ with tab_filter:
                         min_v = float(finite_series.min())
                         max_v = float(finite_series.max())
                         if min_v < max_v:
-                            selected_range = st.slider(f"{fcol}:", min_value=min_v, max_value=max_v, value=(min_v, max_v))
+                            selected_range = st.slider(
+                                f"{fcol}:", min_value=min_v, max_value=max_v, value=(min_v, max_v)
+                            )
                             if selected_range[0] > min_v or selected_range[1] < max_v:
                                 mask = (
                                     np.isfinite(filtered_df[fcol])
@@ -166,9 +177,8 @@ with tab_filter:
                             if len(chosen_vals) < len(unique_vals):
                                 keep_nulls = null_label in chosen_vals
                                 non_null_chosen = set(chosen_vals) - {null_label}
-                                mask = (
-                                    (filtered_df[fcol].isna() if keep_nulls else False)
-                                    | (filtered_df[fcol].notna() & filtered_df[fcol].astype(str).isin(non_null_chosen))
+                                mask = (filtered_df[fcol].isna() if keep_nulls else False) | (
+                                    filtered_df[fcol].notna() & filtered_df[fcol].astype(str).isin(non_null_chosen)
                                 )
                                 filtered_df = filtered_df[mask]
                         else:
@@ -176,7 +186,9 @@ with tab_filter:
                             search = st.text_input(f"{fcol} contains:", key=f"dash_search_{fcol}")
                             if search:
                                 filtered_df = filtered_df[
-                                    filtered_df[fcol].astype(str).str.contains(search, case=False, na=False, regex=False)
+                                    filtered_df[fcol]
+                                    .astype(str)
+                                    .str.contains(search, case=False, na=False, regex=False)
                                 ]
 
         st.caption(f"Showing **{filtered_df.shape[0]:,}** of {rows:,} rows after active filters.")
@@ -197,7 +209,9 @@ with tab_dist:
             c_pick1, c_pick2 = st.columns(2)
             with c_pick1:
                 q_col1 = st.selectbox("Feature Histogram", num_cols, index=0, key="q1")
-                fig1 = create_histogram_plot(chart_sample_df, x_col=q_col1, color_discrete_sequence=[chart_palette()[0]])
+                fig1 = create_histogram_plot(
+                    chart_sample_df, x_col=q_col1, color_discrete_sequence=[chart_palette()[0]]
+                )
                 st.plotly_chart(fig1, width="stretch", theme="streamlit")
 
             with c_pick2:

@@ -40,7 +40,9 @@ df, selected_file = select_working_dataset("Active dataset")
 render_sidebar()
 
 if df.empty or len(df.columns) < 2 or len(df) < 2:
-    st.warning("The selected dataset must contain at least 2 columns and at least 2 rows to train machine learning models.")
+    st.warning(
+        "The selected dataset must contain at least 2 columns and at least 2 rows to train machine learning models."
+    )
     st.stop()
 
 with st.container(border=True):
@@ -74,7 +76,9 @@ with st.container(border=True):
 
     available_features = [col for col in df.columns if col != target_column]
     if not available_features:
-        st.warning("No input features available to predict the selected target. At least one predictor feature is required.")
+        st.warning(
+            "No input features available to predict the selected target. At least one predictor feature is required."
+        )
         st.stop()
 
     id_cols = [c for c in available_features if is_likely_id_column(df, c)]
@@ -168,9 +172,9 @@ if isinstance(raw_results, dict) and results_match_active(raw_results, selected_
         )
         st.markdown(
             f'<div class="ci-trust-row">'
-            f'{trust_pill("Fold-Isolated Preprocessing", "ok")}'
-            f'{trust_pill("Dummy Baseline Checked", "info")}'
-            f'</div>',
+            f"{trust_pill('Fold-Isolated Preprocessing', 'ok')}"
+            f"{trust_pill('Dummy Baseline Checked', 'info')}"
+            f"</div>",
             unsafe_allow_html=True,
         )
 

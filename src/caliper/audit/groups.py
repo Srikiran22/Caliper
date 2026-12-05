@@ -141,9 +141,7 @@ def check_group_leakage(
 
     train_is_num = is_numeric_dtype(train_non_null) and not is_bool_dtype(train_non_null)
     test_is_num = is_numeric_dtype(test_non_null) and not is_bool_dtype(test_non_null)
-    dtype_mismatch = (train_is_num != test_is_num) or (
-        is_bool_dtype(train_non_null) != is_bool_dtype(test_non_null)
-    )
+    dtype_mismatch = (train_is_num != test_is_num) or (is_bool_dtype(train_non_null) != is_bool_dtype(test_non_null))
 
     train_groups = {_canonical_group_key(v) for v in train_non_null.tolist()}
     test_keys = [_canonical_group_key(v) for v in test_non_null.tolist()]
@@ -211,7 +209,9 @@ def check_group_leakage(
         "test_null_rate": test_null_rate,
     }
     if failed:
-        fold_hint = f" (and align CV folds '{folds_col}')" if fold_shared_count > max_shared_groups and folds_col else ""
+        fold_hint = (
+            f" (and align CV folds '{folds_col}')" if fold_shared_count > max_shared_groups and folds_col else ""
+        )
         group_details["recommended_action"] = (
             f"Re-split using GroupShuffleSplit or StratifiedGroupKFold on '{group_col}'{fold_hint} "
             "so no entity appears in multiple partitions."

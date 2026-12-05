@@ -21,10 +21,12 @@ from workbench.ui.session import (
 
 class PDFReportTests(unittest.TestCase):
     def test_detailed_report_renders_all_sections(self):
-        df = pd.DataFrame({
-            "value": [10, 12, 11, 40, 13, 12, 11, 10],
-            "category": ["a", "b", "a", "c", "b", "a", "c", "b"],
-        })
+        df = pd.DataFrame(
+            {
+                "value": [10, 12, 11, 40, 13, 12, 11, 10],
+                "category": ["a", "b", "a", "c", "b", "a", "c", "b"],
+            }
+        )
         pdf_bytes = generate_pdf_report(
             df,
             "unit_test.csv",
@@ -42,12 +44,12 @@ class XMLSecurityTests(unittest.TestCase):
         for i in range(1, rounds):
             lines.append(f'<!ENTITY a{i} "&{prev};&{prev};">'.encode())
             prev = f"a{i}"
-        return (b'<?xml version="1.0"?><!DOCTYPE r [\n' + b"\n".join(lines)
-                + f"]><r>&a{rounds - 1};</r>".encode())
+        return b'<?xml version="1.0"?><!DOCTYPE r [\n' + b"\n".join(lines) + f"]><r>&a{rounds - 1};</r>".encode()
 
     def test_entity_expansion_payload_is_rejected_instantly(self):
         import time
-        payload = self._billion_laughs()   # would expand to ~2M chars if parsed
+
+        payload = self._billion_laughs()  # would expand to ~2M chars if parsed
         t0 = time.perf_counter()
         with self.assertRaisesRegex(ValueError, "DTD"):
             read_tabular(payload, filename="evil.xml")
@@ -62,14 +64,8 @@ class XMLSecurityTests(unittest.TestCase):
         # comments may legally precede the DOCTYPE; a 64KB-window check once
         # let this billion-laughs variant through to expat
         pad = b"<!--" + b"x" * 70000 + b"-->"
-        entities = (
-            b'<!ENTITY a0 "' + b"A" * 50 + b'">'
-            b'<!ENTITY a1 "&a0;&a0;">'
-        )
-        payload = (
-            b'<?xml version="1.0"?>' + pad
-            + b"<!DOCTYPE r [" + entities + b"]><r>&a1;</r>"
-        )
+        entities = b'<!ENTITY a0 "' + b"A" * 50 + b'"><!ENTITY a1 "&a0;&a0;">'
+        payload = b'<?xml version="1.0"?>' + pad + b"<!DOCTYPE r [" + entities + b"]><r>&a1;</r>"
         self.assertGreater(payload.find(b"<!DOCTYPE"), 65536)
         t0 = time.perf_counter()
         with self.assertRaisesRegex(ValueError, "DTD"):
@@ -78,6 +74,7 @@ class XMLSecurityTests(unittest.TestCase):
 
     def test_safe_stem_blocks_traversal_and_collapses_to_one_component(self):
         from workbench.security import safe_stem
+
         self.assertEqual(safe_stem("../../etc passwd"), "etc passwd")
         self.assertEqual(safe_stem("a/b\\c:d"), "abcd")
         self.assertEqual(safe_stem("..//.."), "model")
@@ -94,10 +91,7 @@ class XMLSecurityTests(unittest.TestCase):
     def test_external_entities_cannot_trigger_network(self):
         # stdlib never fetches external entities; the DTD guard rejects the
         # document before parsing even attempts it
-        payload = (
-            b'<?xml version="1.0"?><!DOCTYPE r ['
-            b'<!ENTITY x SYSTEM "http://127.0.0.1:9/xxxe">]><r>&x;</r>'
-        )
+        payload = b'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY x SYSTEM "http://127.0.0.1:9/xxxe">]><r>&x;</r>'
         with self.assertRaisesRegex(ValueError, "DTD"):
             read_tabular(payload, filename="external.xml")
 
@@ -115,47 +109,53 @@ class PrivacyScreeningTests(unittest.TestCase):
         self.assertIn("email-like values", detect_sensitive_columns(df)["contact"])
 
     def test_clean_columns_are_not_flagged(self):
-        df = pd.DataFrame({
-            "city": ["paris", "rome", "oslo"],
-            "score": [1.5, 2.5, 3.5],
-            "when": pd.to_datetime(["2024-01-01", "2024-01-02", "2024-01-03"]),
-        })
+        df = pd.DataFrame(
+            {
+                "city": ["paris", "rome", "oslo"],
+                "score": [1.5, 2.5, 3.5],
+                "when": pd.to_datetime(["2024-01-01", "2024-01-02", "2024-01-03"]),
+            }
+        )
         self.assertEqual(detect_sensitive_columns(df), {})
 
     def test_luhn_valid_card_flagged_but_random_digits_not(self):
-        valid_card = "4532015112830366"          # passes Luhn
+        valid_card = "4532015112830366"  # passes Luhn
         df_valid = pd.DataFrame({"pay": [valid_card, valid_card]})
         self.assertIn("credit-card-like values", detect_sensitive_columns(df_valid)["pay"])
         df_random = pd.DataFrame({"ref": ["1234567812345678", "1234567812345678"]})
-        self.assertNotIn("credit-card-like values",
-                         detect_sensitive_columns(df_random).get("ref", ""))
+        self.assertNotIn("credit-card-like values", detect_sensitive_columns(df_random).get("ref", ""))
 
     def test_provider_tokens_flagged(self):
-        for token in ("sk-proj-abcdefghijklmnopqrstuvwx",
-                      "AKIAIOSFODNN7EXAMPLE",
-                      "AIzaSyA" + "x" * 28 + "1234567890",
-                      "ghp_" + "a" * 30):
+        for token in (
+            "sk-proj-abcdefghijklmnopqrstuvwx",
+            "AKIAIOSFODNN7EXAMPLE",
+            "AIzaSyA" + "x" * 28 + "1234567890",
+            "ghp_" + "a" * 30,
+        ):
             df = pd.DataFrame({"v": [token]})
             reason = detect_sensitive_columns(df)["v"]
             self.assertIn("credential", reason)
 
     def test_millisecond_epochs_and_sequential_ids_not_flagged_as_phones(self):
-        df = pd.DataFrame({
-            "event_ms": [1700000000000, 1700000001000, 1700000002000, 1700000003000],
-            "order_seq": [1000000001, 1000000002, 1000000003, 1000000004],
-        })
+        df = pd.DataFrame(
+            {
+                "event_ms": [1700000000000, 1700000001000, 1700000002000, 1700000003000],
+                "order_seq": [1000000001, 1000000002, 1000000003, 1000000004],
+            }
+        )
         self.assertEqual(detect_sensitive_columns(df), {})
 
 
 class PDFQualityFlagUnitTests(unittest.TestCase):
     def test_high_cardinality_flag_fires_on_string_dtype(self):
         from workbench.pdf import _quality_flags_for_column
+
         series = pd.Series([f"user{i}" for i in range(30)])
-        self.assertIn("Possible ID/high-cardinality",
-                      _quality_flags_for_column(series))
+        self.assertIn("Possible ID/high-cardinality", _quality_flags_for_column(series))
 
     def test_all_flag_branches(self):
         from workbench.pdf import _quality_flags_for_column
+
         mostly_empty = pd.Series([None] * 8 + [1])
         self.assertIn("High missingness", _quality_flags_for_column(mostly_empty))
         constant = pd.Series(["same"] * 10)
@@ -172,18 +172,16 @@ class PDFEdgeCaseTests(unittest.TestCase):
         self.assertTrue(pdf_bytes.startswith(b"%PDF"))
 
     def test_report_survives_single_row_single_column(self):
-        pdf_bytes = generate_pdf_report(
-            pd.DataFrame({"only": [42]}), "tiny.csv", include_charts=False
-        )
+        pdf_bytes = generate_pdf_report(pd.DataFrame({"only": [42]}), "tiny.csv", include_charts=False)
         self.assertTrue(pdf_bytes.startswith(b"%PDF"))
 
     def test_chart_failure_does_not_destroy_the_report(self):
-        with patch("workbench.pdf.sections._render_histograms", side_effect=RuntimeError("boom")), \
-             patch("workbench.pdf.sections._render_boxplots", side_effect=RuntimeError("boom")), \
-             patch("workbench.pdf.sections._render_correlation_heatmap", side_effect=RuntimeError("boom")):
-            pdf_bytes = generate_pdf_report(
-                pd.DataFrame({"value": [1, 2, 3, 4]}), "chartfail.csv", include_charts=True
-            )
+        with (
+            patch("workbench.pdf.sections._render_histograms", side_effect=RuntimeError("boom")),
+            patch("workbench.pdf.sections._render_boxplots", side_effect=RuntimeError("boom")),
+            patch("workbench.pdf.sections._render_correlation_heatmap", side_effect=RuntimeError("boom")),
+        ):
+            pdf_bytes = generate_pdf_report(pd.DataFrame({"value": [1, 2, 3, 4]}), "chartfail.csv", include_charts=True)
         self.assertTrue(pdf_bytes.startswith(b"%PDF"))
 
     def test_long_column_names_do_not_break_structure_tables(self):
@@ -195,11 +193,13 @@ class PDFEdgeCaseTests(unittest.TestCase):
 class ParquetNestedCellSafetyTests(unittest.TestCase):
     def test_parquet_nested_cells_sanitized_and_safe_downstream(self):
         # Create a parquet buffer with a column of dicts/lists
-        df_nested = pd.DataFrame({
-            "id": [1, 2, 3],
-            "details": [{"city": "Paris"}, {"city": "Berlin"}, {"city": "Tokyo"}],
-            "tags": [["a", "b"], ["c"], ["d", "e"]],
-        })
+        df_nested = pd.DataFrame(
+            {
+                "id": [1, 2, 3],
+                "details": [{"city": "Paris"}, {"city": "Berlin"}, {"city": "Tokyo"}],
+                "tags": [["a", "b"], ["c"], ["d", "e"]],
+            }
+        )
         buffer = io.BytesIO()
         df_nested.to_parquet(buffer, index=False)
         buffer.seek(0)
@@ -245,10 +245,13 @@ class XMLResourceBoundaryTests(unittest.TestCase):
 class SingleReportChartRowBoundTests(unittest.TestCase):
     def test_pdf_chart_generation_bounds_rows(self):
         from workbench.pdf import generate_pdf_report
-        large_df = pd.DataFrame({
-            "a": list(range(30_000)),
-            "b": [x * 1.5 for x in range(30_000)],
-        })
+
+        large_df = pd.DataFrame(
+            {
+                "a": list(range(30_000)),
+                "b": [x * 1.5 for x in range(30_000)],
+            }
+        )
         pdf_bytes = generate_pdf_report(
             large_df,
             "test_large.csv",
@@ -260,6 +263,7 @@ class SingleReportChartRowBoundTests(unittest.TestCase):
 
     def test_pdf_report_distinguishes_source_and_analyzed_rows(self):
         from workbench.pdf import generate_pdf_report
+
         sample_df = pd.DataFrame({"col1": [1, 2, 3], "col2": [4, 5, 6]})
         pdf_bytes = generate_pdf_report(
             sample_df,
@@ -275,12 +279,15 @@ class SingleReportChartRowBoundTests(unittest.TestCase):
 class CSVFormulaHardeningTests(unittest.TestCase):
     def test_csv_formula_injection_sanitization(self):
         from caliper.io.frames import sanitize_for_csv_export
-        df = pd.DataFrame({
-            "formula_cmd": ["=cmd|' /C calc'!A0", "@SUM(A1:A10)", "+formula", "-formula"],
-            "numeric_neg": ["-15", "-42.5", "-1e4", -99],
-            "numeric_pos": ["+100", "+3.14", 50, "+0"],
-            "control_chars": ["\tcalc", "\rcalc", "safe string", "another safe"],
-        })
+
+        df = pd.DataFrame(
+            {
+                "formula_cmd": ["=cmd|' /C calc'!A0", "@SUM(A1:A10)", "+formula", "-formula"],
+                "numeric_neg": ["-15", "-42.5", "-1e4", -99],
+                "numeric_pos": ["+100", "+3.14", 50, "+0"],
+                "control_chars": ["\tcalc", "\rcalc", "safe string", "another safe"],
+            }
+        )
         sanitized = sanitize_for_csv_export(df)
 
         self.assertTrue(sanitized["formula_cmd"].iloc[0].startswith("'="))
@@ -300,6 +307,7 @@ class CSVFormulaHardeningTests(unittest.TestCase):
 
     def test_formula_injection_and_legitimate_numeric_values(self):
         from caliper.io.frames import _sanitize_formula_val
+
         cases = [
             ("=SUM(A1:A2)", "'=SUM(A1:A2)"),
             ("+123", "+123"),

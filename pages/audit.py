@@ -29,10 +29,14 @@ tab_audit, tab_compare = st.tabs(["Train / Test Split Audit", "Optimism Gap (Com
 
 with tab_audit:
     with st.container(border=True):
-        section_card_header("1. Select Train & Test Splits", "Upload CSV/Parquet files or pick datasets from `Datasets/`.")
+        section_card_header(
+            "1. Select Train & Test Splits", "Upload CSV/Parquet files or pick datasets from `Datasets/`."
+        )
         c1, c2 = st.columns(2)
         with c1:
-            up_train = st.file_uploader("Upload training split", type=["csv", "tsv", "parquet", "xlsx"], key="audit_up_tr")
+            up_train = st.file_uploader(
+                "Upload training split", type=["csv", "tsv", "parquet", "xlsx"], key="audit_up_tr"
+            )
             sel_train = st.selectbox("Or select workspace train file", ["(none)", *ready_files], key="audit_sel_tr")
         with c2:
             up_test = st.file_uploader("Upload test split", type=["csv", "tsv", "parquet", "xlsx"], key="audit_up_te")
@@ -118,7 +122,9 @@ with tab_audit:
 
 with tab_compare:
     with st.container(border=True):
-        section_card_header("Measure Optimism Gap", "Compare naive random splits against group or chronological splits.")
+        section_card_header(
+            "Measure Optimism Gap", "Compare naive random splits against group or chronological splits."
+        )
         if not ready_files:
             st.info("Add a dataset to `Datasets/` (or load sample datasets on Home) to run `caliper.compare_splits`.")
         else:

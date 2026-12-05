@@ -236,7 +236,9 @@ class Phase3EvaluationTests(unittest.TestCase):
             df_noise,
             target_col="target",
             strategy="stratified",
-            model=Pipeline([("sel", SelectKBest(f_classif, k=15)), ("clf", LogisticRegression(max_iter=500, random_state=42))]),
+            model=Pipeline(
+                [("sel", SelectKBest(f_classif, k=15)), ("clf", LogisticRegression(max_iter=500, random_state=42))]
+            ),
             policy=EvaluationPolicy(min_calibration_positives=15, min_slice_rows=15),
             seed=42,
         )
@@ -392,8 +394,12 @@ class Phase3EvaluationTests(unittest.TestCase):
                 "--no-timestamp",
                 "--json",
             ]
-            p1 = subprocess.run([*args_eval, "-o", str(out_eval_1)], env=env, capture_output=True, text=True, check=False)
-            p2 = subprocess.run([*args_eval, "-o", str(out_eval_2)], env=env, capture_output=True, text=True, check=False)
+            p1 = subprocess.run(
+                [*args_eval, "-o", str(out_eval_1)], env=env, capture_output=True, text=True, check=False
+            )
+            p2 = subprocess.run(
+                [*args_eval, "-o", str(out_eval_2)], env=env, capture_output=True, text=True, check=False
+            )
             self.assertEqual(p1.returncode, 0, msg=p1.stderr + p1.stdout)
             self.assertEqual(p2.returncode, 0)
             self.assertEqual(out_eval_1.read_text(encoding="utf-8"), out_eval_2.read_text(encoding="utf-8"))

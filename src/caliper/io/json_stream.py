@@ -189,9 +189,7 @@ def _stream_json_from_buffer(
     return None
 
 
-def _stream_json_array(
-    text: str, nrows: int
-) -> list[dict[str, Any]] | dict[str, list[Any]] | None:
+def _stream_json_array(text: str, nrows: int) -> list[dict[str, Any]] | dict[str, list[Any]] | None:
     """Stream up to ``nrows`` JSON records/columns from an already-decoded JSON string."""
     if not text or not text.lstrip():
         return None

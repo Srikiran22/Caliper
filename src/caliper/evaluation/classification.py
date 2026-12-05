@@ -102,9 +102,7 @@ def evaluate_classification_task(
     )
 
     y_oof_true = y_train.iloc[crossfit.oof_indices].to_numpy() if len(crossfit.oof_indices) > 0 else np.asarray([])
-    threshold_proba = (
-        crossfit.calibrated_oof_proba if crossfit.calibrated_oof_proba is not None else crossfit.oof_proba
-    )
+    threshold_proba = crossfit.calibrated_oof_proba if crossfit.calibrated_oof_proba is not None else crossfit.oof_proba
     threshold_info = select_oof_threshold(
         y_oof_true,
         threshold_proba,
@@ -127,9 +125,7 @@ def evaluate_classification_task(
 
     if cal_applied and len(classes) == 2 and pos_class is not None:
         valid_train_splits = [
-            (tr, val)
-            for tr, val in cv_splits
-            if set(y_train.iloc[tr].unique()) == set(classes) and len(val) > 0
+            (tr, val) for tr, val in cv_splits if set(y_train.iloc[tr].unique()) == set(classes) and len(val) > 0
         ]
         if len(valid_train_splits) >= 2:
             try:

@@ -59,12 +59,14 @@ def calculate_vif(df: pd.DataFrame, numeric_cols: list[str]) -> pd.DataFrame:
         vif_val = 1.0 / (1.0 - r2_clipped) if (1.0 - r2_clipped) > 1e-6 else 999.99
         severity = "Low (< 5)" if vif_val < 5 else "Moderate (5 - 10)" if vif_val < 10 else "High (≥ 10)"
 
-        vif_records.append({
-            "Feature": col_name,
-            "R² with other features": round(r2_clipped, 4),
-            "VIF": round(vif_val, 2),
-            "Multicollinearity Severity": severity,
-        })
+        vif_records.append(
+            {
+                "Feature": col_name,
+                "R² with other features": round(r2_clipped, 4),
+                "VIF": round(vif_val, 2),
+                "Multicollinearity Severity": severity,
+            }
+        )
 
     return pd.DataFrame(vif_records).sort_values(by="VIF", ascending=False).reset_index(drop=True)
 
@@ -232,21 +234,23 @@ def compute_outlier_summary(
         else:
             shape = "Symmetric / Normal-like"
 
-        rows.append({
-            "Feature": col,
-            "Q1": round(q1, 3),
-            "Q3": round(q3, 3),
-            "IQR": round(iqr, 3),
-            "Lower Fence": round(lb, 3),
-            "Upper Fence": round(ub, 3),
-            "IQR Outlier Count": iqr_count,
-            "IQR Outlier %": f"{iqr_pct:.2f}%",
-            "Z-Score Count": z_count,
-            "Z-Score %": f"{z_pct:.2f}%",
-            "Skewness": round(skew_val, 3),
-            "Kurtosis": round(kurt_val, 3),
-            "Distribution Shape": shape,
-        })
+        rows.append(
+            {
+                "Feature": col,
+                "Q1": round(q1, 3),
+                "Q3": round(q3, 3),
+                "IQR": round(iqr, 3),
+                "Lower Fence": round(lb, 3),
+                "Upper Fence": round(ub, 3),
+                "IQR Outlier Count": iqr_count,
+                "IQR Outlier %": f"{iqr_pct:.2f}%",
+                "Z-Score Count": z_count,
+                "Z-Score %": f"{z_pct:.2f}%",
+                "Skewness": round(skew_val, 3),
+                "Kurtosis": round(kurt_val, 3),
+                "Distribution Shape": shape,
+            }
+        )
 
     return pd.DataFrame(rows, columns=col_names) if rows else pd.DataFrame(columns=col_names)
 
@@ -279,9 +283,12 @@ def calculate_anova(
     f_stat, p_val = stats.f_oneway(*group_data)
     p_formatted = "< 0.001" if p_val < 0.001 else f"{p_val:.4f}"
 
-    grp_summary = df[df[group_col].isin(valid_groups)].groupby(group_col)[num_target].agg(
-        ["count", "mean", "std", "median"]
-    ).reset_index()
+    grp_summary = (
+        df[df[group_col].isin(valid_groups)]
+        .groupby(group_col)[num_target]
+        .agg(["count", "mean", "std", "median"])
+        .reset_index()
+    )
 
     return float(f_stat), float(p_val), p_formatted, grp_summary
 

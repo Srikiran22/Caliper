@@ -20,14 +20,16 @@ from workbench.data.feature_engineering import (
 class FeatureEngineeringTests(unittest.TestCase):
     def setUp(self):
         rng = np.random.default_rng(42)
-        self.df = pd.DataFrame({
-            "num_a": [10.0, 20.0, 30.0, np.nan, 50.0, 60.0],
-            "num_b": [-5.0, 0.0, 5.0, 10.0, 15.0, 20.0],
-            "cat_low": ["a", "b", "a", "c", "b", "a"],
-            "cat_high": [f"lvl_{i}" for i in range(6)],
-            "target_bin": ["no", "yes", "no", "yes", "no", "yes"],
-            "target_num": rng.normal(10.0, 2.0, size=6),
-        })
+        self.df = pd.DataFrame(
+            {
+                "num_a": [10.0, 20.0, 30.0, np.nan, 50.0, 60.0],
+                "num_b": [-5.0, 0.0, 5.0, 10.0, 15.0, 20.0],
+                "cat_low": ["a", "b", "a", "c", "b", "a"],
+                "cat_high": [f"lvl_{i}" for i in range(6)],
+                "target_bin": ["no", "yes", "no", "yes", "no", "yes"],
+                "target_num": rng.normal(10.0, 2.0, size=6),
+            }
+        )
 
     def test_scale_features_methods_and_validation(self):
         scaled_std, cols_std = scale_features(self.df, ["num_a"], "standard")
@@ -114,12 +116,14 @@ class FeatureEngineeringTests(unittest.TestCase):
 
 class EDAVIFAndAnovaTests(unittest.TestCase):
     def test_calculate_vif_detects_collinearity_and_handles_small_frames(self):
-        df = pd.DataFrame({
-            "x1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
-            "x2": [2.0, 4.0, 6.0, 8.0, 10.0, 12.0],
-            "x3": [5.0, 3.0, 7.0, 2.0, 8.0, 1.0],
-            "const": [1.0] * 6,
-        })
+        df = pd.DataFrame(
+            {
+                "x1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+                "x2": [2.0, 4.0, 6.0, 8.0, 10.0, 12.0],
+                "x3": [5.0, 3.0, 7.0, 2.0, 8.0, 1.0],
+                "const": [1.0] * 6,
+            }
+        )
         vif_df = calculate_vif(df, ["x1", "x2", "x3", "const"])
         self.assertEqual(set(vif_df["Feature"]), {"x1", "x2", "x3"})
         self.assertEqual(float(vif_df.loc[vif_df["Feature"] == "x1", "VIF"].iloc[0]), 999.99)
@@ -129,10 +133,12 @@ class EDAVIFAndAnovaTests(unittest.TestCase):
         self.assertTrue(calculate_vif(pd.DataFrame(), ["x1", "x2"]).empty)
 
     def test_calculate_anova_groups_and_errors(self):
-        df = pd.DataFrame({
-            "segment": ["A", "A", "A", "B", "B", "B", "C"],
-            "spend": [10.0, 12.0, 11.0, 40.0, 42.0, 41.0, 99.0],
-        })
+        df = pd.DataFrame(
+            {
+                "segment": ["A", "A", "A", "B", "B", "B", "C"],
+                "spend": [10.0, 12.0, 11.0, 40.0, 42.0, 41.0, 99.0],
+            }
+        )
         f_stat, p_val, p_fmt, summary = calculate_anova(df, "segment", "spend")
         self.assertGreater(f_stat, 10.0)
         self.assertLess(p_val, 0.001)
@@ -169,11 +175,13 @@ class EDAVIFAndAnovaTests(unittest.TestCase):
         from workbench.data.eda import detect_tukey_outliers
         from workbench.pdf import generate_pdf_report
 
-        df = pd.DataFrame({
-            "x1": [1.0, 2.0, 3.0, 4.0, 5.0, np.inf],
-            "x2": [2.0, 4.1, 5.9, 8.0, 10.1, 12.0],
-            "x3": [5.0, 3.0, 7.0, 2.0, 8.0, -np.inf],
-        })
+        df = pd.DataFrame(
+            {
+                "x1": [1.0, 2.0, 3.0, 4.0, 5.0, np.inf],
+                "x2": [2.0, 4.1, 5.9, 8.0, 10.1, 12.0],
+                "x3": [5.0, 3.0, 7.0, 2.0, 8.0, -np.inf],
+            }
+        )
         vif_df = calculate_vif(df, ["x1", "x2", "x3"])
         self.assertEqual(len(vif_df), 3)
         self.assertTrue(np.isfinite(vif_df["VIF"]).all())

@@ -32,6 +32,7 @@ else:
             return value
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
+
 __all__ = [
     "CSV_ENCODINGS",
     "MAX_AGGREGATE_UPLOAD_BYTES",

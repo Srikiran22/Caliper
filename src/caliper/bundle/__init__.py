@@ -46,6 +46,7 @@ else:
         globals()[name] = value
         return value
 
+
 __all__ = [
     "BundleVerificationError",
     "TrustedKeyEntry",

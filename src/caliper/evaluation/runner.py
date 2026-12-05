@@ -391,11 +391,7 @@ def evaluate(
     checks: tuple[CheckResult, ...] = tuple(outcome["checks"])
     exit_code = compute_exit_code(checks)
     decision = compute_decision(checks, exit_code=exit_code)
-    gen_ts = (
-        datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        if include_timestamp
-        else None
-    )
+    gen_ts = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if include_timestamp else None
 
     splits_meta: dict[str, Any] = {
         "strategy": norm_strategy,

@@ -64,7 +64,6 @@ class ResourceAndMemoryLimitsTests(unittest.TestCase):
             enforce_size_limit(MAX_UPLOAD_BYTES + 1, "test file")
         self.assertIn("limit is 200 MB", str(ctx.exception))
 
-
     def test_load_dataset_cached_bounds_rows(self):
         DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         test_file = DATASETS_DIR / "temp_cache_test.csv"
@@ -131,6 +130,7 @@ class DatasetIdentityAndStateTests(unittest.TestCase):
 
     def test_dataset_fingerprint_changes_on_same_size_same_mtime_replacement(self):
         import os
+
         DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         test_file = DATASETS_DIR / "temp_collision_probe.csv"
         test_file.write_text("a,b\n1,2", encoding="utf-8")
@@ -150,6 +150,7 @@ class DatasetIdentityAndStateTests(unittest.TestCase):
 
     def test_dataset_fingerprint_changes_on_middle_byte_modification_same_mtime_same_size(self):
         import os
+
         DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         test_file = DATASETS_DIR / "temp_midbyte_probe.csv"
         header = "id,val\n"
@@ -180,6 +181,7 @@ class DatasetIdentityAndStateTests(unittest.TestCase):
             self.assertEqual(stat2.st_size, stat1.st_size)
 
             from workbench.ui.session import invalidate_dataset_cache
+
             invalidate_dataset_cache("temp_midbyte_probe.csv")
             fp2 = dataset_fingerprint("temp_midbyte_probe.csv")
             df2 = load_dataset_cached("temp_midbyte_probe.csv")
@@ -192,6 +194,7 @@ class DatasetIdentityAndStateTests(unittest.TestCase):
 
     def test_invalidate_dataset_cache_clears_entries(self):
         from workbench.ui.session import _CONTENT_HASH_CACHE, invalidate_dataset_cache
+
         DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         test_file = DATASETS_DIR / "temp_inval_probe.csv"
         test_file.write_text("x,y\n10,20", encoding="utf-8")
@@ -210,23 +213,25 @@ class MLPipelineHardeningTests(unittest.TestCase):
         # 10,000 rows with 5,000 unique categories would yield 50,000,000 cells
         n_rows = 1000
         # Set a small test limit to test the guard deterministically
-        df = pd.DataFrame({
-            "target": [0, 1] * (n_rows // 2),
-            "high_card": [f"cat_{i}" for i in range(n_rows)],
-        })
+        df = pd.DataFrame(
+            {
+                "target": [0, 1] * (n_rows // 2),
+                "high_card": [f"cat_{i}" for i in range(n_rows)],
+            }
+        )
         with patch("workbench.ml.contracts.ML_MAX_TRAIN_CELLS", 10_000):
             with self.assertRaises(ValueError) as ctx:
-                train_and_evaluate_model(
-                    df, "target", ["high_card"], "Logistic Regression", "Classification"
-                )
+                train_and_evaluate_model(df, "target", ["high_card"], "Logistic Regression", "Classification")
             self.assertIn("exceeds the 10,000-cell safety limit", str(ctx.exception))
             self.assertIn("One-hot encoding would risk memory exhaustion", str(ctx.exception))
 
     def test_save_trained_model_collision_safety_and_fingerprint(self):
-        df = pd.DataFrame({
-            "feature": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
-            "target": [0, 0, 0, 0, 1, 1, 1, 1],
-        })
+        df = pd.DataFrame(
+            {
+                "feature": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+                "target": [0, 0, 0, 0, 1, 1, 1, 1],
+            }
+        )
         res = train_and_evaluate_model(
             df, "target", ["feature"], "Logistic Regression", "Classification", test_size=0.5
         )
@@ -243,10 +248,12 @@ class MLPipelineHardeningTests(unittest.TestCase):
             self.assertEqual(bundle.get("dataset_fingerprint"), "abc12345")
 
     def test_stratified_split_status_tracking(self):
-        df = pd.DataFrame({
-            "feature": range(10),
-            "target": [0] * 5 + [1] * 5,
-        })
+        df = pd.DataFrame(
+            {
+                "feature": range(10),
+                "target": [0] * 5 + [1] * 5,
+            }
+        )
         res = train_and_evaluate_model(
             df, "target", ["feature"], "Logistic Regression", "Classification", test_size=0.4
         )
@@ -256,10 +263,7 @@ class MLPipelineHardeningTests(unittest.TestCase):
 class ReportingHardeningTests(unittest.TestCase):
     def test_pdf_report_sampling_disclosure(self):
         df = pd.DataFrame({"a": [1, 2, 3], "b": [4, 5, 6]})
-        pdf_bytes = generate_pdf_report(
-            df, "data.csv",
-            source_rows=50000, analyzed_rows=3
-        )
+        pdf_bytes = generate_pdf_report(df, "data.csv", source_rows=50000, analyzed_rows=3)
         self.assertIsInstance(pdf_bytes, (bytes, bytearray))
         self.assertGreater(len(pdf_bytes), 500)
 
@@ -282,10 +286,7 @@ class ComparisonAndAnalyticsTests(unittest.TestCase):
 
     def test_line_chart_chronological_datetime_sorting(self):
         # Lexicographical sort would put '10/01/2023' after '05/01/2023', but '01/01/2024' first!
-        df = pd.DataFrame({
-            "date": ["2023-12-01", "2023-01-01", "2023-06-01"],
-            "val": [30, 10, 20]
-        })
+        df = pd.DataFrame({"date": ["2023-12-01", "2023-01-01", "2023-06-01"], "val": [30, 10, 20]})
         fig = create_line_chart(df, "date", "val")
         # Check that x data was sorted chronologically
         x_data = list(fig.data[0].x)
@@ -313,6 +314,7 @@ class DependencyCompatibilityTests(unittest.TestCase):
         import inspect
 
         import streamlit as st
+
         # Requirements specify streamlit>=1.52.0 for width="stretch" support
         version_parts = [int(p) for p in st.__version__.split(".")[:2]]
         self.assertGreaterEqual((version_parts[0], version_parts[1]), (1, 52))
@@ -346,6 +348,7 @@ class TestBoundedJSONParsing(unittest.TestCase):
 
         # Full json.loads must fail on malformed tail
         import json
+
         with self.assertRaises(json.JSONDecodeError):
             json.loads(payload.decode("utf-8"))
 
@@ -360,6 +363,7 @@ class TestBoundedJSONParsing(unittest.TestCase):
         payload = b'{"col_a": [1, 2, 3, 4, 5], "col_b": [10, 20, 30, 40, 50], TRUNCATED_TAIL'
 
         import json
+
         with self.assertRaises(json.JSONDecodeError):
             json.loads(payload.decode("utf-8"))
 
@@ -381,14 +385,16 @@ class TestXMLStreamingDTDDefense(unittest.TestCase):
 
     def test_dtd_rejection_without_materializing_full_stream(self):
         # Stream with DTD header and 10MB of padding
-        dtd_payload = b'<?xml version="1.0"?>\n<!DOCTYPE root [ <!ENTITY test "val"> ]>\n<root>' + b"<row><a>1</a></row>" * 1000
+        dtd_payload = (
+            b'<?xml version="1.0"?>\n<!DOCTYPE root [ <!ENTITY test "val"> ]>\n<root>' + b"<row><a>1</a></row>" * 1000
+        )
         bio = io.BytesIO(dtd_payload)
         with self.assertRaisesRegex(ValueError, r"(?i)DTD/entity declarations"):
             _reject_dtd(bio)
 
     def test_non_dtd_xml_memory_bounded(self):
         # Valid XML parses without buffering full payload in _reject_dtd
-        xml_data = b'<root>' + b'<item><id>1</id><val>test</val></item>' * 100 + b'</root>'
+        xml_data = b"<root>" + b"<item><id>1</id><val>test</val></item>" * 100 + b"</root>"
         bio = io.BytesIO(xml_data)
         _reject_dtd(bio)
         bio.seek(0)
@@ -458,11 +464,9 @@ class TestMLCrossValidationAndBaselines(unittest.TestCase):
 
     def test_classification_cv_and_baseline(self):
         np.random.seed(42)
-        df = pd.DataFrame({
-            "f1": np.random.randn(100),
-            "f2": np.random.randn(100),
-            "target": np.random.choice([0, 1], size=100)
-        })
+        df = pd.DataFrame(
+            {"f1": np.random.randn(100), "f2": np.random.randn(100), "target": np.random.choice([0, 1], size=100)}
+        )
 
         results = train_and_evaluate_model(
             df,
@@ -481,11 +485,7 @@ class TestMLCrossValidationAndBaselines(unittest.TestCase):
 
     def test_regression_cv_and_baseline(self):
         np.random.seed(42)
-        df = pd.DataFrame({
-            "f1": np.random.randn(100),
-            "f2": np.random.randn(100),
-            "target": np.random.randn(100)
-        })
+        df = pd.DataFrame({"f1": np.random.randn(100), "f2": np.random.randn(100), "target": np.random.randn(100)})
 
         results = train_and_evaluate_model(
             df,
@@ -604,6 +604,7 @@ class TestAtomicFilenameReservation(unittest.TestCase):
             get_unique_filename,
             release_filename_reservation,
         )
+
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
             f1 = get_unique_filename("data.csv", directory=tmp_path)
@@ -624,18 +625,21 @@ class TestPDFPrivacyAndExcludedColumns(unittest.TestCase):
 
     def test_pdf_report_excludes_sensitive_columns(self):
         from workbench.pdf import generate_pdf_report
-        df = pd.DataFrame({
-            "social_security_number": [111223333, 222334444, 333445555, 444556666, 555667777],
-            "feature_x": [10.0, 20.0, 30.0, 40.0, 50.0],
-            "feature_y": [15.0, 25.0, 35.0, 45.0, 55.0],
-            "confidential_salary": [50000, 60000, 70000, 80000, 90000],
-        })
+
+        df = pd.DataFrame(
+            {
+                "social_security_number": [111223333, 222334444, 333445555, 444556666, 555667777],
+                "feature_x": [10.0, 20.0, 30.0, 40.0, 50.0],
+                "feature_y": [15.0, 25.0, 35.0, 45.0, 55.0],
+                "confidential_salary": [50000, 60000, 70000, 80000, 90000],
+            }
+        )
         pdf_bytes = generate_pdf_report(
             df=df,
             dataset_name="privacy_test.csv",
             report_title="Confidential Test Report",
             include_charts=True,
-            excluded_columns=["confidential_salary"]
+            excluded_columns=["confidential_salary"],
         )
         self.assertTrue(len(pdf_bytes) > 1000)
 
@@ -645,11 +649,14 @@ class TestChartHueAndCategoryCapping(unittest.TestCase):
 
     def test_histogram_and_box_plots_cap_high_cardinality(self):
         from workbench.ui.charts import create_box_violin_plot, create_histogram_plot
+
         np.random.seed(42)
-        df = pd.DataFrame({
-            "val": np.random.randn(500),
-            "user_id": [f"user_{i}" for i in range(500)],
-        })
+        df = pd.DataFrame(
+            {
+                "val": np.random.randn(500),
+                "user_id": [f"user_{i}" for i in range(500)],
+            }
+        )
         fig_hist = create_histogram_plot(df, "val", hue_col="user_id")
         self.assertIsNotNone(fig_hist)
 
@@ -662,19 +669,22 @@ class TestMLFeatureContractAndSemantics(unittest.TestCase):
 
     def test_ml_contract_and_unparseable_string_rejection(self):
         from workbench.ml import predict_with_model
+
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
-            df = pd.DataFrame({
-                "num_feat": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
-                "cat_feat": ["A", "B", "A", "B", "A", "B"],
-                "target": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0]
-            })
+            df = pd.DataFrame(
+                {
+                    "num_feat": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+                    "cat_feat": ["A", "B", "A", "B", "A", "B"],
+                    "target": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0],
+                }
+            )
             res = train_and_evaluate_model(
                 df,
                 target_col="target",
                 feature_cols=["num_feat", "cat_feat"],
                 model_name="Linear Regression",
-                problem_type="Regression"
+                problem_type="Regression",
             )
             self.assertIn("feature_dtypes", res)
             self.assertIn("categories", res)
@@ -702,11 +712,13 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
         """Confusion matrix counts predictions for integer targets (0/1), not all zeros."""
         np.random.seed(42)
         n = 100
-        df = pd.DataFrame({
-            "feat1": np.random.normal(0, 1, n),
-            "feat2": np.random.normal(2, 1, n),
-            "churned": np.random.choice([0, 1], size=n, p=[0.7, 0.3]),
-        })
+        df = pd.DataFrame(
+            {
+                "feat1": np.random.normal(0, 1, n),
+                "feat2": np.random.normal(2, 1, n),
+                "churned": np.random.choice([0, 1], size=n, p=[0.7, 0.3]),
+            }
+        )
         results = train_and_evaluate_model(
             df=df,
             target_col="churned",
@@ -725,11 +737,13 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
         """Confusion matrix counts predictions for string target labels."""
         np.random.seed(42)
         n = 100
-        df = pd.DataFrame({
-            "feat1": np.random.normal(0, 1, n),
-            "feat2": np.random.normal(2, 1, n),
-            "status": np.random.choice(["active", "churned"], size=n, p=[0.7, 0.3]),
-        })
+        df = pd.DataFrame(
+            {
+                "feat1": np.random.normal(0, 1, n),
+                "feat2": np.random.normal(2, 1, n),
+                "status": np.random.choice(["active", "churned"], size=n, p=[0.7, 0.3]),
+            }
+        )
         results = train_and_evaluate_model(
             df=df,
             target_col="status",
@@ -746,10 +760,12 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
         """Binary classification returns positive-class precision, recall, F1, and support."""
         np.random.seed(42)
         n = 100
-        df = pd.DataFrame({
-            "feat1": np.random.normal(0, 1, n),
-            "churned": np.random.choice([0, 1], size=n, p=[0.8, 0.2]),
-        })
+        df = pd.DataFrame(
+            {
+                "feat1": np.random.normal(0, 1, n),
+                "churned": np.random.choice([0, 1], size=n, p=[0.8, 0.2]),
+            }
+        )
         results = train_and_evaluate_model(
             df=df,
             target_col="churned",
@@ -770,10 +786,12 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
         """Target variable metadata is saved as both target_col and target_column."""
         np.random.seed(42)
         n = 50
-        df = pd.DataFrame({
-            "feat": np.random.normal(0, 1, n),
-            "churned": np.random.choice([0, 1], size=n),
-        })
+        df = pd.DataFrame(
+            {
+                "feat": np.random.normal(0, 1, n),
+                "churned": np.random.choice([0, 1], size=n),
+            }
+        )
         results = train_and_evaluate_model(
             df=df,
             target_col="churned",
@@ -791,11 +809,13 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
     def test_schema_extraction_excludes_holdout_only_categories(self):
         from workbench.ml import detect_inference_category_drift
 
-        df = pd.DataFrame({
-            "cat": ["A", "B"] * 8 + ["C", "C", "C", "C"],
-            "num": list(range(20)),
-            "target": [0, 1] * 8 + [0, 1, 0, 1],
-        })
+        df = pd.DataFrame(
+            {
+                "cat": ["A", "B"] * 8 + ["C", "C", "C", "C"],
+                "num": list(range(20)),
+                "target": [0, 1] * 8 + [0, 1, 0, 1],
+            }
+        )
         res = train_and_evaluate_model(
             df=df,
             target_col="target",
@@ -825,9 +845,10 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
 
         pre = ColumnTransformer([("num", SimpleImputer(strategy="median"), ["x"])])
         pipe = Pipeline([("preprocessor", pre), ("clf", LogisticRegression())])
-        with patch.object(pre, "fit", wraps=pre.fit) as spy_fit, patch.object(
-            pre, "fit_transform", wraps=pre.fit_transform
-        ) as spy_fit_tx:
+        with (
+            patch.object(pre, "fit", wraps=pre.fit) as spy_fit,
+            patch.object(pre, "fit_transform", wraps=pre.fit_transform) as spy_fit_tx,
+        ):
             evaluate_classification(
                 pipe,
                 pre,
@@ -848,10 +869,12 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
         self.assertEqual(spy_fit.call_count + spy_fit_tx.call_count, 1)
 
     def test_classification_uses_pipe_classes_when_holdout_omits_rare_class(self):
-        df = pd.DataFrame({
-            "x": [0.1 * i for i in range(26)],
-            "target": [2, 2] + [0, 1] * 12,
-        })
+        df = pd.DataFrame(
+            {
+                "x": [0.1 * i for i in range(26)],
+                "target": [2, 2] + [0, 1] * 12,
+            }
+        )
         res = train_and_evaluate_model(
             df=df,
             target_col="target",
@@ -870,14 +893,17 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
         from workbench.ml import evaluation as eval_mod
 
         rng = np.random.RandomState(42)
-        df = pd.DataFrame({
-            "f1": rng.normal(size=40),
-            "f2": rng.normal(size=40),
-            "target": [0, 1] * 20,
-        })
-        with patch.object(eval_mod, "_CV_MAX_SAMPLE_ROWS", 16), patch.object(
-            eval_mod, "cross_val_predict", wraps=eval_mod.cross_val_predict
-        ) as spy_oof:
+        df = pd.DataFrame(
+            {
+                "f1": rng.normal(size=40),
+                "f2": rng.normal(size=40),
+                "target": [0, 1] * 20,
+            }
+        )
+        with (
+            patch.object(eval_mod, "_CV_MAX_SAMPLE_ROWS", 16),
+            patch.object(eval_mod, "cross_val_predict", wraps=eval_mod.cross_val_predict) as spy_oof,
+        ):
             res = train_and_evaluate_model(
                 df=df,
                 target_col="target",
@@ -896,12 +922,14 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
 
     def test_time_series_cv_collects_expanding_window_oof_probabilities(self):
         rng = np.random.RandomState(42)
-        df = pd.DataFrame({
-            "date": pd.date_range("2025-01-01", periods=60, freq="D"),
-            "f1": rng.normal(size=60),
-            "f2": np.linspace(0.0, 1.0, 60),
-            "target": [0, 1] * 30,
-        })
+        df = pd.DataFrame(
+            {
+                "date": pd.date_range("2025-01-01", periods=60, freq="D"),
+                "f1": rng.normal(size=60),
+                "f2": np.linspace(0.0, 1.0, 60),
+                "target": [0, 1] * 30,
+            }
+        )
         res = train_and_evaluate_model(
             df=df,
             target_col="target",
@@ -922,11 +950,13 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
 
     def test_time_series_cv_warns_when_expanding_folds_have_single_class(self):
         # Early TimeSeriesSplit folds are single-class, while later expanding folds see both classes.
-        partial_df = pd.DataFrame({
-            "date": pd.date_range("2025-01-01", periods=60, freq="D"),
-            "f1": np.linspace(0.0, 1.0, 60),
-            "target": [0] * 24 + [1, 0] * 18,
-        })
+        partial_df = pd.DataFrame(
+            {
+                "date": pd.date_range("2025-01-01", periods=60, freq="D"),
+                "f1": np.linspace(0.0, 1.0, 60),
+                "target": [0] * 24 + [1, 0] * 18,
+            }
+        )
         res = train_and_evaluate_model(
             df=partial_df,
             target_col="target",
@@ -941,11 +971,13 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
         self.assertIn("skipped", res.get("oof_warning", "").lower())
 
         # When all expanding training prefixes lack a second class, OOF stays None with a visible warning.
-        all_early_single = pd.DataFrame({
-            "date": pd.date_range("2025-01-01", periods=60, freq="D"),
-            "f1": np.linspace(0.0, 1.0, 60),
-            "target": [0] * 40 + [1, 0] * 10,
-        })
+        all_early_single = pd.DataFrame(
+            {
+                "date": pd.date_range("2025-01-01", periods=60, freq="D"),
+                "f1": np.linspace(0.0, 1.0, 60),
+                "target": [0] * 40 + [1, 0] * 10,
+            }
+        )
         res_empty = train_and_evaluate_model(
             df=all_early_single,
             target_col="target",
@@ -968,11 +1000,13 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
         self.assertTrue(np.isfinite(row["Mean Shift %"]))
 
     def test_train_and_save_preserves_random_state(self):
-        df = pd.DataFrame({
-            "f1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
-            "y_cls": [0, 0, 0, 0, 1, 1, 1, 1],
-            "y_reg": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
-        })
+        df = pd.DataFrame(
+            {
+                "f1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+                "y_cls": [0, 0, 0, 0, 1, 1, 1, 1],
+                "y_reg": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+            }
+        )
         res_cls = train_and_evaluate_model(
             df, "y_cls", ["f1"], "Logistic Regression", "Classification", test_size=0.25, random_state=77
         )
@@ -987,5 +1021,5 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
             self.assertEqual(loaded.get("random_state"), 77)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

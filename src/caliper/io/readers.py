@@ -90,9 +90,7 @@ def _enforce_tabular_limits(
 ) -> None:
     """Enforce row, column, cell, and deep RAM ingestion limits uniformly."""
     mem_limit = (
-        max_memory_bytes
-        if max_memory_bytes is not None
-        else default_limits.ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES
+        max_memory_bytes if max_memory_bytes is not None else default_limits.ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES
     )
     if max_rows is not None and row_count > max_rows:
         raise ValueError(

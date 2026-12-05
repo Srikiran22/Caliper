@@ -55,8 +55,10 @@ def check_schema_novelty(
         if delta_miss >= max_missingness_shift:
             missingness_shifts[col] = round(delta_miss, 4)
 
-        if col not in entity_or_time_cols and not (is_numeric_dtype(s_tr) or is_bool_dtype(s_tr)) and not (
-            is_numeric_dtype(s_te) or is_bool_dtype(s_te)
+        if (
+            col not in entity_or_time_cols
+            and not (is_numeric_dtype(s_tr) or is_bool_dtype(s_tr))
+            and not (is_numeric_dtype(s_te) or is_bool_dtype(s_te))
         ):
             te_non_null = s_te.dropna()
             if not te_non_null.empty:
@@ -68,7 +70,9 @@ def check_schema_novelty(
                     unseen_category_rates[col] = round(rate, 4)
 
     max_unseen_rate = max(unseen_category_rates.values(), default=0.0)
-    has_findings = bool(missing_in_test or extra_in_test or dtype_changes or missingness_shifts or unseen_category_rates)
+    has_findings = bool(
+        missing_in_test or extra_in_test or dtype_changes or missingness_shifts or unseen_category_rates
+    )
     status = CheckStatus.WARN if has_findings else CheckStatus.PASS
     message = (
         f"Schema/novelty drift detected: missing={len(missing_in_test)}, extra={len(extra_in_test)}, "

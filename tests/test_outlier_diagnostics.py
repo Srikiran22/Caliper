@@ -13,11 +13,13 @@ class TestOutlierDiagnostics(unittest.TestCase):
         normal_data = np.random.normal(loc=50.0, scale=5.0, size=100)
         outliers = np.array([120.0, 130.0, 140.0, 150.0, 160.0])
         combined = np.concatenate([normal_data, outliers])
-        self.df = pd.DataFrame({
-            "injected_feature": combined,
-            "constant_feature": [10.0] * 105,
-            "small_feature": [1.0, 2.0, float("nan")] + [float("nan")] * 102,
-        })
+        self.df = pd.DataFrame(
+            {
+                "injected_feature": combined,
+                "constant_feature": [10.0] * 105,
+                "small_feature": [1.0, 2.0, float("nan")] + [float("nan")] * 102,
+            }
+        )
 
     def test_compute_outlier_summary_identifies_injected_outliers(self):
         summary = compute_outlier_summary(self.df, columns=["injected_feature"])
@@ -45,6 +47,7 @@ class TestOutlierDiagnostics(unittest.TestCase):
         count_standard = summary_standard.iloc[0]["IQR Outlier Count"]
         count_extreme = summary_extreme.iloc[0]["IQR Outlier Count"]
         self.assertGreaterEqual(count_standard, count_extreme)
+
 
 if __name__ == "__main__":
     unittest.main()

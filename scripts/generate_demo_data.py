@@ -232,14 +232,8 @@ def main(argv: list[str] | None = None) -> int:
             drift_filename=args.drift_name,
         )
         elapsed = time.perf_counter() - t0
-        print(
-            f"Generated {args.rows:,} baseline rows -> {train_path} "
-            f"({train_path.stat().st_size / 1024:.1f} KB)"
-        )
-        print(
-            f"Generated {args.rows:,} drifted rows  -> {drift_path} "
-            f"({drift_path.stat().st_size / 1024:.1f} KB)"
-        )
+        print(f"Generated {args.rows:,} baseline rows -> {train_path} ({train_path.stat().st_size / 1024:.1f} KB)")
+        print(f"Generated {args.rows:,} drifted rows  -> {drift_path} ({drift_path.stat().st_size / 1024:.1f} KB)")
         print(f"Completed in {elapsed:.3f}s (seed={args.seed}, drift_intensity={args.drift_intensity})")
 
         if args.verify_drift:

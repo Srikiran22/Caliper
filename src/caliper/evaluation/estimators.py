@@ -22,9 +22,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
 
 _CLASSIFIER_FACTORIES: dict[str, Callable[[int], BaseEstimator]] = {
-    "logistic_regression": lambda seed: LogisticRegression(
-        max_iter=1000, random_state=seed, class_weight="balanced"
-    ),
+    "logistic_regression": lambda seed: LogisticRegression(max_iter=1000, random_state=seed, class_weight="balanced"),
     "random_forest": lambda seed: RandomForestClassifier(
         n_estimators=100,
         max_depth=15,
@@ -33,9 +31,7 @@ _CLASSIFIER_FACTORIES: dict[str, Callable[[int], BaseEstimator]] = {
         class_weight="balanced",
     ),
     "gradient_boosting": lambda seed: GradientBoostingClassifier(random_state=seed),
-    "decision_tree": lambda seed: DecisionTreeClassifier(
-        random_state=seed, class_weight="balanced"
-    ),
+    "decision_tree": lambda seed: DecisionTreeClassifier(random_state=seed, class_weight="balanced"),
 }
 
 _REGRESSOR_FACTORIES: dict[str, Callable[[int], BaseEstimator]] = {

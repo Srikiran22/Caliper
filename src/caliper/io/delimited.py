@@ -57,9 +57,7 @@ def _read_delimited_buffer(
                 buffer, sep=sep, encoding=enc, max_rows=nrows, limits_mod=limits_mod
             )
             buffer.seek(0)
-            return _read_chunked_delimited_buffer(
-                buffer, sep=sep, encoding=enc, nrows=nrows, limits_mod=limits_mod
-            )
+            return _read_chunked_delimited_buffer(buffer, sep=sep, encoding=enc, nrows=nrows, limits_mod=limits_mod)
         except UnicodeDecodeError as error:
             last_error = error
     if last_error:
@@ -90,9 +88,7 @@ def _read_csv_from_buffer(
                 buffer, sep=",", encoding=encoding, max_rows=nrows, limits_mod=limits_mod
             )
             buffer.seek(0)
-            df = _read_chunked_delimited_buffer(
-                buffer, sep=",", encoding=encoding, nrows=nrows, limits_mod=limits_mod
-            )
+            df = _read_chunked_delimited_buffer(buffer, sep=",", encoding=encoding, nrows=nrows, limits_mod=limits_mod)
             if df.shape[1] == 1:
                 detected_sep = _detect_csv_delimiter(sample_text)
                 if detected_sep != ",":

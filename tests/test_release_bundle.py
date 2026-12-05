@@ -49,7 +49,9 @@ class _CanaryPicklePayload:
         return (_touch_canary, (self.canary_path,))
 
 
-def _write_clean_evidence(work_dir: Path, *, min_cal_positives: int = 10, min_slice_rows: int = 10) -> tuple[Path, Path, Path]:
+def _write_clean_evidence(
+    work_dir: Path, *, min_cal_positives: int = 10, min_slice_rows: int = 10
+) -> tuple[Path, Path, Path]:
     rng = np.random.default_rng(42)
     n = 180
     x1 = rng.normal(size=n)
@@ -514,7 +516,19 @@ class Phase5ReleaseBundleTests(unittest.TestCase):
             cli_key = root / "keys" / "cli.pem"
             cli_kr = root / "cli-keyring.json"
             r_kg = subprocess.run(
-                [sys.executable, "-m", "caliper", "keygen", "--key-id", "cli-1", "--private-key", str(cli_key), "--keyring", str(cli_kr), "--no-timestamp"],
+                [
+                    sys.executable,
+                    "-m",
+                    "caliper",
+                    "keygen",
+                    "--key-id",
+                    "cli-1",
+                    "--private-key",
+                    str(cli_key),
+                    "--keyring",
+                    str(cli_kr),
+                    "--no-timestamp",
+                ],
                 env=env,
                 capture_output=True,
                 text=True,
@@ -539,7 +553,9 @@ class Phase5ReleaseBundleTests(unittest.TestCase):
             warn_audit_p = root / "warn_audit.json"
             warn_audit_p.write_text(json.dumps(warn_audit), encoding="utf-8")
             pol_warn = root / "warn.toml"
-            pol_warn.write_text('[release]\nrequired_checks = ["group_leakage"]\nfail_on_warning = true\n', encoding="utf-8")
+            pol_warn.write_text(
+                '[release]\nrequired_checks = ["group_leakage"]\nfail_on_warning = true\n', encoding="utf-8"
+            )
             b_warn = root / "bundle_warn"
             package_bundle(
                 b_warn,

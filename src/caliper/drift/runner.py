@@ -301,11 +301,7 @@ def _evaluate_numeric_feature_drift(
             cur_vals,
             ref_iqr=float(ref_iqr) if ref_iqr is not None else None,
         )
-        ks_pair = (
-            compute_ks_against_profile(q_grid, n_ref_col, cur_vals)
-            if not too_small
-            else None
-        )
+        ks_pair = compute_ks_against_profile(q_grid, n_ref_col, cur_vals) if not too_small else None
 
     w_norm = w_info["wasserstein_normalized"]
     if w_norm is not None and float(w_norm) >= drift_policy.max_wasserstein_iqr:
@@ -399,9 +395,7 @@ def _evaluate_feature_record(
         if tvd is not None and float(tvd) >= drift_policy.max_tvd and not too_small:
             reasons.append(f"tvd={tvd:.3f} >= {drift_policy.max_tvd:.3f}")
         if unseen_rate > drift_policy.max_unseen_category_rate:
-            reasons.append(
-                f"unseen_category_rate={unseen_rate:.4f} > {drift_policy.max_unseen_category_rate:.4f}"
-            )
+            reasons.append(f"unseen_category_rate={unseen_rate:.4f} > {drift_policy.max_unseen_category_rate:.4f}")
         rec.update(cat_info)
     else:
         rec["kind"] = "type_mismatch"
@@ -640,7 +634,9 @@ def run_drift(
         ValueError: If neither ``reference`` nor ``profile`` is supplied, or duplicate column names exist.
     """
     if reference is None and profile is None:
-        raise ValueError("Either reference data (--reference) or a saved reference profile (--profile) must be provided.")
+        raise ValueError(
+            "Either reference data (--reference) or a saved reference profile (--profile) must be provided."
+        )
 
     drift_policy, policy_path, forbidden_from_policy = _resolve_drift_policy(policy)
 
@@ -671,16 +667,12 @@ def run_drift(
         else "Performance impact is unknown without ground-truth labels on current data; drift measures distribution shift, not model error."
     )
 
-    cur_sampled, cur_was_sampled = sample_frame_bounded(
-        cur_raw, max_rows=drift_policy.max_sample_rows, seed=seed
-    )
+    cur_sampled, cur_was_sampled = sample_frame_bounded(cur_raw, max_rows=drift_policy.max_sample_rows, seed=seed)
     if ref_raw is not None:
         ref_cols, _, common_cols, missing_in_current, extra_in_current = _align_drift_columns(
             list(ref_raw.columns), cur_raw, excluded, feature_cols
         )
-        ref_sampled, ref_was_sampled = sample_frame_bounded(
-            ref_raw, max_rows=drift_policy.max_sample_rows, seed=seed
-        )
+        ref_sampled, ref_was_sampled = sample_frame_bounded(ref_raw, max_rows=drift_policy.max_sample_rows, seed=seed)
         ref_total_rows, ref_sample_rows = int(len(ref_raw)), int(len(ref_sampled))
         active_profile = loaded_profile or build_reference_profile(
             ref_sampled,

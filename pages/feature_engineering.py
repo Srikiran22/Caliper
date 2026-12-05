@@ -22,7 +22,7 @@ from workbench.ui.theme import metric_card, page_header, section_card_header
 page_header(
     "Feature Engineering",
     "Scale numeric columns, encode categories, apply power transforms, and rank Mutual Information.",
-    badge="DATA PREPARATION"
+    badge="DATA PREPARATION",
 )
 
 df, selected_file = select_working_dataset("Active dataset")
@@ -54,13 +54,9 @@ with st.container(border=True):
     with m4:
         metric_card("Likely Identifiers", len(id_cols), subtext="Recommended to exclude")
 
-tab_scale, tab_encode, tab_transform, tab_select, tab_interact = st.tabs([
-    "Numerical Scaling",
-    "Categorical Encoding",
-    "Math Transforms",
-    "Mutual Information",
-    "Interactions"
-])
+tab_scale, tab_encode, tab_transform, tab_select, tab_interact = st.tabs(
+    ["Numerical Scaling", "Categorical Encoding", "Math Transforms", "Mutual Information", "Interactions"]
+)
 
 # -----------------------------------------------------------------------------
 # TAB 1: NUMERICAL SCALING
@@ -69,19 +65,27 @@ with tab_scale:
     with st.container(border=True):
         section_card_header(
             "Numerical Feature Scaling",
-            "Normalize or standardize continuous numeric features for distance-based and gradient-descent algorithms."
+            "Normalize or standardize continuous numeric features for distance-based and gradient-descent algorithms.",
         )
         if not numeric_cols:
             st.info("No numerical features found in active dataset.")
         else:
             scale_candidates = [c for c in numeric_cols if c not in id_cols]
+
             def is_binary_or_target(c):
-                return (df[c].dropna().nunique() <= 2) or (c.lower() in ["churned", "churn", "target", "label", "is_churned"])
+                return (df[c].dropna().nunique() <= 2) or (
+                    c.lower() in ["churned", "churn", "target", "label", "is_churned"]
+                )
+
             scale_defaults = [c for c in scale_candidates if not is_binary_or_target(c)]
             selected_scale_cols = st.multiselect("Select columns to scale", scale_candidates, default=scale_defaults)
             scale_method = st.selectbox(
                 "Scaling Strategy",
-                ["StandardScaler (Mean=0, Std=1)", "MinMaxScaler (Range [0, 1])", "RobustScaler (Median & IQR, outlier robust)"]
+                [
+                    "StandardScaler (Mean=0, Std=1)",
+                    "MinMaxScaler (Range [0, 1])",
+                    "RobustScaler (Median & IQR, outlier robust)",
+                ],
             )
 
             if st.button("Apply Scaling", type="primary", key="btn_apply_scale"):
@@ -101,14 +105,18 @@ with tab_encode:
     with st.container(border=True):
         section_card_header(
             "Categorical Encoding",
-            "Convert discrete categorical columns into numeric indicators for machine learning models."
+            "Convert discrete categorical columns into numeric indicators for machine learning models.",
         )
         if not cat_cols:
             st.info("No categorical features found in active dataset.")
         else:
             cat_candidates = [c for c in cat_cols if c not in id_cols]
-            selected_cat_cols = st.multiselect("Select categorical columns to encode", cat_candidates, default=cat_candidates[:5])
-            encode_method = st.radio("Encoding Strategy", ["One-Hot Encoding (Dummies)", "Ordinal / Integer Encoding"], horizontal=True)
+            selected_cat_cols = st.multiselect(
+                "Select categorical columns to encode", cat_candidates, default=cat_candidates[:5]
+            )
+            encode_method = st.radio(
+                "Encoding Strategy", ["One-Hot Encoding (Dummies)", "Ordinal / Integer Encoding"], horizontal=True
+            )
 
             if st.button("Apply Categorical Encoding", type="primary", key="btn_apply_encode"):
                 if not selected_cat_cols:
@@ -130,7 +138,7 @@ with tab_transform:
     with st.container(border=True):
         section_card_header(
             "Mathematical & Distribution Transforms",
-            "Reduce positive skewness and stabilize variance across numeric columns."
+            "Reduce positive skewness and stabilize variance across numeric columns.",
         )
         if not numeric_cols:
             st.info("No numerical features available.")
@@ -139,7 +147,11 @@ with tab_transform:
             selected_tf_cols = st.multiselect("Select columns to transform", skew_candidates)
             transform_kind = st.selectbox(
                 "Transformation",
-                ["Log1p transform (log(1 + x))", "Square Root transform (sqrt(x))", "Yeo-Johnson power transform (variance stabilization)"]
+                [
+                    "Log1p transform (log(1 + x))",
+                    "Square Root transform (sqrt(x))",
+                    "Yeo-Johnson power transform (variance stabilization)",
+                ],
             )
 
             if st.button("Apply Transform", type="primary", key="btn_apply_transform"):
@@ -159,9 +171,11 @@ with tab_select:
     with st.container(border=True):
         section_card_header(
             "Mutual Information & Feature Screening",
-            "Screen non-linear feature dependency relative to a prediction target variable."
+            "Screen non-linear feature dependency relative to a prediction target variable.",
         )
-        target_col = st.selectbox("Select Target Variable for Importance Ranking", all_cols, index=len(all_cols) - 1, key="fe_target_select")
+        target_col = st.selectbox(
+            "Select Target Variable for Importance Ranking", all_cols, index=len(all_cols) - 1, key="fe_target_select"
+        )
         predictor_candidates = [c for c in numeric_cols if c != target_col and c not in id_cols]
 
         if not predictor_candidates:
@@ -185,9 +199,11 @@ with tab_select:
             if isinstance(mi_state, dict) and mi_state.get("key") == mi_cache_key:
                 mi_df = mi_state["df"]
                 st.dataframe(
-                    mi_df.style.background_gradient(cmap="Blues", subset=["Mutual Information"]).format({"Mutual Information": "{:.4f}"}),
+                    mi_df.style.background_gradient(cmap="Blues", subset=["Mutual Information"]).format(
+                        {"Mutual Information": "{:.4f}"}
+                    ),
                     width="stretch",
-                    hide_index=True
+                    hide_index=True,
                 )
 
 
@@ -196,8 +212,7 @@ with tab_select:
 # -----------------------------------------------------------------------------
 with tab_interact, st.container(border=True):
     section_card_header(
-        "Feature Interactions & Ratios",
-        "Compute pairwise products (A × B), ratios (A / B), or differences (A - B)."
+        "Feature Interactions & Ratios", "Compute pairwise products (A × B), ratios (A / B), or differences (A - B)."
     )
     if len(numeric_cols) < 2:
         st.info("Need at least two numerical features to build interactions.")
@@ -226,16 +241,13 @@ if active_fe_df is not None and active_fe_df.shape != df.shape:
     with st.container(border=True):
         section_card_header(
             "Engineered Dataset Export",
-            f"Original dataset: {df.shape[1]} columns → Engineered dataset: {active_fe_df.shape[1]} columns"
+            f"Original dataset: {df.shape[1]} columns → Engineered dataset: {active_fe_df.shape[1]} columns",
         )
         st.dataframe(active_fe_df.head(10), width="stretch", hide_index=True)
 
         c_save1, c_save2, c_save3 = st.columns([2, 1, 1])
         with c_save1:
-            save_name_input = st.text_input(
-                "Save engineered dataset as",
-                value=f"engineered_{selected_file}"
-            )
+            save_name_input = st.text_input("Save engineered dataset as", value=f"engineered_{selected_file}")
         with c_save2:
             st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
             if st.button("Save & Activate Dataset", type="primary", key="btn_save_fe_dataset"):

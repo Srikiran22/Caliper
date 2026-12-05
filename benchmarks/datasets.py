@@ -67,9 +67,7 @@ def _load_frozen_csv(spec: dict[str, Any]) -> tuple[pd.DataFrame, str]:
         df[time_col] = pd.to_datetime(df[time_col], errors="raise")
     elif str(spec.get("name", "")) == "parkinsons":
         subj_codes = pd.factorize(df[str(spec["group_col"])])[0]
-        df[time_col] = (
-            pd.Timestamp("2025-01-01") + pd.to_timedelta(subj_codes * 24 + np.arange(len(df)), unit="h")
-        )
+        df[time_col] = pd.Timestamp("2025-01-01") + pd.to_timedelta(subj_codes * 24 + np.arange(len(df)), unit="h")
     return df, actual_sha
 
 

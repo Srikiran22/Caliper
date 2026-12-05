@@ -48,6 +48,7 @@ class MLHardeningTests(unittest.TestCase):
         """save_trained_model writes model bundle to disk atomically."""
         from sklearn.pipeline import Pipeline
         from sklearn.preprocessing import StandardScaler
+
         with tempfile.TemporaryDirectory() as tmpdir:
             res = {
                 "pipeline": Pipeline([("scaler", StandardScaler())]),
@@ -61,11 +62,13 @@ class MLHardeningTests(unittest.TestCase):
 
     def test_train_and_evaluate_model_f1_macro_and_rf_bounds(self):
         """Classification returns f1_macro and Random Forest bounds depth and leaf size."""
-        df = pd.DataFrame({
-            "feat1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
-            "feat2": [2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0],
-            "target": ["A", "A", "A", "A", "B", "B", "B", "B"]
-        })
+        df = pd.DataFrame(
+            {
+                "feat1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+                "feat2": [2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0],
+                "target": ["A", "A", "A", "A", "B", "B", "B", "B"],
+            }
+        )
         res = train_and_evaluate_model(
             df=df,
             target_col="target",
@@ -73,7 +76,7 @@ class MLHardeningTests(unittest.TestCase):
             model_name="Random Forest",
             problem_type="Classification",
             test_size=0.25,
-            random_state=42
+            random_state=42,
         )
         self.assertIn("f1_macro", res)
         # Check pipeline classifier parameters
@@ -83,11 +86,13 @@ class MLHardeningTests(unittest.TestCase):
 
     def test_unsupported_model_names_raise_value_error(self):
         """Unsupported model names raise ValueError for both Classification and Regression."""
-        df = pd.DataFrame({
-            "feat": [1, 2, 3, 4, 5, 6],
-            "target_cls": ["A", "A", "A", "B", "B", "B"],
-            "target_reg": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
-        })
+        df = pd.DataFrame(
+            {
+                "feat": [1, 2, 3, 4, 5, 6],
+                "target_cls": ["A", "A", "A", "B", "B", "B"],
+                "target_reg": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            }
+        )
         with self.assertRaises(ValueError) as ctx:
             train_and_evaluate_model(df, "target_cls", ["feat"], "Neural Network", "Classification")
         self.assertIn("Unsupported classification model", str(ctx.exception))
@@ -102,22 +107,26 @@ class PrivacyHardeningTests(unittest.TestCase):
 
     def test_token_boundary_prevents_false_positives(self):
         """Substring-overlap words like cancelled, hotel, telemetry are not flagged."""
-        df = pd.DataFrame({
-            "cancelled_orders": [1, 0, 1, 0],
-            "hotel_rating": [4.5, 3.8, 4.9, 2.1],
-            "telemetry_ms": [12.4, 15.1, 9.8, 11.2],
-        })
+        df = pd.DataFrame(
+            {
+                "cancelled_orders": [1, 0, 1, 0],
+                "hotel_rating": [4.5, 3.8, 4.9, 2.1],
+                "telemetry_ms": [12.4, 15.1, 9.8, 11.2],
+            }
+        )
         flags = detect_sensitive_columns(df)
         self.assertEqual(flags, {})
 
     def test_token_boundary_detects_real_sensitive_names(self):
         """Tokens like cell, tel, pwd, ssn are properly flagged."""
-        df = pd.DataFrame({
-            "cell_phone": ["123", "456"],
-            "user_tel": ["789", "012"],
-            "my_pwd": ["abc", "def"],
-            "ssn": ["111", "222"],
-        })
+        df = pd.DataFrame(
+            {
+                "cell_phone": ["123", "456"],
+                "user_tel": ["789", "012"],
+                "my_pwd": ["abc", "def"],
+                "ssn": ["111", "222"],
+            }
+        )
         flags = detect_sensitive_columns(df)
         self.assertIn("cell_phone", flags)
         self.assertIn("user_tel", flags)
@@ -126,9 +135,11 @@ class PrivacyHardeningTests(unittest.TestCase):
 
     def test_epoch_timestamps_not_flagged_as_phone_numbers(self):
         """10-digit Unix timestamps (seconds) must not be flagged as phone numbers."""
-        df = pd.DataFrame({
-            "login_epoch": [1700000000, 1700000010, 1700000020, 1700000030],
-        })
+        df = pd.DataFrame(
+            {
+                "login_epoch": [1700000000, 1700000010, 1700000020, 1700000030],
+            }
+        )
         flags = detect_sensitive_columns(df)
         self.assertNotIn("login_epoch", flags)
 
@@ -157,11 +168,13 @@ class PDFHardeningTests(unittest.TestCase):
 
     def test_pdf_masks_sensitive_sample_records(self):
         """PDF generation masks sensitive column values in sample preview."""
-        df = pd.DataFrame({
-            "user_id": [1, 2, 3],
-            "password": ["super_secret_1", "super_secret_2", "super_secret_3"],
-            "score": [10.0, 20.0, 30.0],
-        })
+        df = pd.DataFrame(
+            {
+                "user_id": [1, 2, 3],
+                "password": ["super_secret_1", "super_secret_2", "super_secret_3"],
+                "score": [10.0, 20.0, 30.0],
+            }
+        )
         pdf_bytes = generate_pdf_report(df, dataset_name="users.csv", include_charts=False)
         self.assertIsInstance(pdf_bytes, bytes)
         self.assertGreater(len(pdf_bytes), 1000)
@@ -197,11 +210,13 @@ class MixedTypeAndDuplicateColumnTests(unittest.TestCase):
         self.assertEqual(rows[0]["Column"], "x")
 
     def test_pdf_report_with_mixed_type_and_integer_headers(self):
-        df = pd.DataFrame({
-            1: [10.0, 20.0, 30.0, 40.0],
-            "feature_b": [1.0, 2.0, 3.0, 4.0],
-            3: [100.0, 90.0, 80.0, 70.0],
-        })
+        df = pd.DataFrame(
+            {
+                1: [10.0, 20.0, 30.0, 40.0],
+                "feature_b": [1.0, 2.0, 3.0, 4.0],
+                3: [100.0, 90.0, 80.0, 70.0],
+            }
+        )
         # Integer column names must not crash escape() with AttributeError
         pdf_bytes = generate_pdf_report(
             df=df,
@@ -271,10 +286,12 @@ class NonFiniteValueHandlingTests(unittest.TestCase):
         self.assertTrue(np.isfinite(max_v))
 
     def test_ml_prediction_line_finite_filtering(self):
-        pred_df = pd.DataFrame({
-            "Actual": [1.0, 2.0, np.inf, 4.0],
-            "Predicted": [-np.inf, 2.1, 3.1, np.nan],
-        })
+        pred_df = pd.DataFrame(
+            {
+                "Actual": [1.0, 2.0, np.inf, 4.0],
+                "Predicted": [-np.inf, 2.1, 3.1, np.nan],
+            }
+        )
         valid_actual = pred_df["Actual"].dropna()
         valid_actual = valid_actual[np.isfinite(valid_actual)]
         valid_pred = pred_df["Predicted"].dropna()
@@ -333,6 +350,7 @@ class FingerprintFreshnessAndCacheInvalidationTests(unittest.TestCase):
             invalidate_dataset_cache,
             results_match_active,
         )
+
         DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         test_file = DATASETS_DIR / "temp_fresh_probe.csv"
         test_file.write_text("x,y\n1,2", encoding="utf-8")
@@ -357,6 +375,7 @@ class FingerprintFreshnessAndCacheInvalidationTests(unittest.TestCase):
 class UnhashableCellOptimizationTests(unittest.TestCase):
     def test_pure_numeric_columns_fast_path(self):
         from caliper.io.frames import _sanitize_unhashable_cells
+
         df = pd.DataFrame({"ints": range(10), "floats": [1.1 * i for i in range(10)]})
         # Should return quickly without modifying dtypes
         sanitized = _sanitize_unhashable_cells(df)
@@ -365,6 +384,7 @@ class UnhashableCellOptimizationTests(unittest.TestCase):
 
     def test_compound_structures_in_object_columns_serialized(self):
         from caliper.io.frames import _sanitize_unhashable_cells
+
         df = pd.DataFrame({"mixed": [{"a": 1}, [2, 3], "plain_str", 42]})
         sanitized = _sanitize_unhashable_cells(df)
         self.assertEqual(sanitized["mixed"].iloc[0], '{"a": 1}')
@@ -392,11 +412,13 @@ class PDFPIIRedactionTests(unittest.TestCase):
             return orig_build(doc_self, flowables, *args, **kwargs)
 
         # Create dataset with sensitive SSN column
-        df = pd.DataFrame({
-            "user_ssn": ["123-45-6789", "123-45-6789", "987-65-4321"],
-            "normal_cat": ["A", "B", "A"],
-            "normal_num": [10, 20, 30]
-        })
+        df = pd.DataFrame(
+            {
+                "user_ssn": ["123-45-6789", "123-45-6789", "987-65-4321"],
+                "normal_cat": ["A", "B", "A"],
+                "normal_num": [10, 20, 30],
+            }
+        )
         with patch.object(SimpleDocTemplate, "build", autospec=True, side_effect=capture_build):
             pdf_bytes = generate_pdf_report(df, dataset_name="pii_test.csv")
         self.assertGreater(len(pdf_bytes), 0)
@@ -413,33 +435,30 @@ class MLInputValidationAndFeatureImportanceTests(unittest.TestCase):
             train_and_evaluate_model,
         )
 
-        train_df = pd.DataFrame({
-            "age": [25, 30, 35, 40, 45, 50],
-            "salary": [50000, 60000, 70000, 80000, 90000, 100000],
-            "target": [0, 0, 0, 1, 1, 1]
-        })
-        res = train_and_evaluate_model(
-            train_df, "target", ["age", "salary"], "Logistic Regression", "Classification"
+        train_df = pd.DataFrame(
+            {
+                "age": [25, 30, 35, 40, 45, 50],
+                "salary": [50000, 60000, 70000, 80000, 90000, 100000],
+                "target": [0, 0, 0, 1, 1, 1],
+            }
         )
+        res = train_and_evaluate_model(train_df, "target", ["age", "salary"], "Logistic Regression", "Classification")
         # Inference with invalid string data in numeric feature
-        bad_df = pd.DataFrame({
-            "age": ["twenty-five", "thirty"],
-            "salary": [50000, 60000]
-        })
+        bad_df = pd.DataFrame({"age": ["twenty-five", "thirty"], "salary": [50000, 60000]})
         with self.assertRaisesRegex(ValueError, "was trained as a numeric feature"):
             predict_with_model(res, bad_df)
 
     def test_grouped_feature_importances_aggregates_encoded_levels(self):
         from workbench.ml import train_and_evaluate_model
 
-        train_df = pd.DataFrame({
-            "country": ["US", "UK", "DE", "FR", "US", "DE", "UK", "FR"],
-            "age": [20, 30, 40, 50, 25, 35, 45, 55],
-            "target": [100, 200, 300, 400, 150, 250, 350, 450]
-        })
-        res = train_and_evaluate_model(
-            train_df, "target", ["country", "age"], "Linear Regression", "Regression"
+        train_df = pd.DataFrame(
+            {
+                "country": ["US", "UK", "DE", "FR", "US", "DE", "UK", "FR"],
+                "age": [20, 30, 40, 50, 25, 35, 45, 55],
+                "target": [100, 200, 300, 400, 150, 250, 350, 450],
+            }
         )
+        res = train_and_evaluate_model(train_df, "target", ["country", "age"], "Linear Regression", "Regression")
         self.assertIn("grouped_feature_importances", res)
         grouped = res["grouped_feature_importances"]
         self.assertIn("country", grouped)

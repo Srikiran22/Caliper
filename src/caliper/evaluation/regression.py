@@ -117,8 +117,7 @@ def evaluate_regression_task(
         check_id="baseline_lift",
         status=CheckStatus.PASS if lift_passed else CheckStatus.FAIL,
         message=(
-            f"Candidate {primary_metric}={cand_val:.4f} vs dummy_mean={base_val:.4f} "
-            f"(relative_lift={lift:+.4f})."
+            f"Candidate {primary_metric}={cand_val:.4f} vs dummy_mean={base_val:.4f} (relative_lift={lift:+.4f})."
         ),
         metric=round(lift, 6),
         threshold=policy.min_lift_over_baseline,
@@ -145,7 +144,9 @@ def evaluate_regression_task(
     perf_check = CheckResult(
         check_id="holdout_performance",
         status=CheckStatus.FAIL if perf_failures else CheckStatus.PASS,
-        message="; ".join(perf_failures) if perf_failures else f"Holdout {primary_metric}={cand_val:.4f} satisfies policy.",
+        message="; ".join(perf_failures)
+        if perf_failures
+        else f"Holdout {primary_metric}={cand_val:.4f} satisfies policy.",
         metric=round(cand_val, 6),
         threshold=threshold_val,
         check_version="1",

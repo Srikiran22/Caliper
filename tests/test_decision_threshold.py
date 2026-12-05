@@ -24,7 +24,7 @@ class TestDecisionThreshold(unittest.TestCase):
             "problem_type": "Classification",
             "classes": ["No", "Yes"],
             "positive_class": "Yes",
-            "decision_threshold": 0.50
+            "decision_threshold": 0.50,
         }
         self.X_test = X
 
@@ -42,7 +42,9 @@ class TestDecisionThreshold(unittest.TestCase):
     def test_evaluate_threshold_metrics(self):
         y_true = np.array(["No", "No", "Yes", "Yes"])
         y_proba = np.array([0.1, 0.4, 0.6, 0.8])
-        metrics = evaluate_threshold_metrics(y_true, y_proba, classes=["No", "Yes"], threshold=0.5, positive_class="Yes")
+        metrics = evaluate_threshold_metrics(
+            y_true, y_proba, classes=["No", "Yes"], threshold=0.5, positive_class="Yes"
+        )
         self.assertIn("accuracy", metrics)
         self.assertIn("precision", metrics)
         self.assertIn("recall", metrics)

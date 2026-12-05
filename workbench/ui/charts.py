@@ -74,9 +74,7 @@ def create_hygiene_gauge(value: float, height: int = 230) -> go.Figure:
     return fig
 
 
-def _cap_hue_column(
-    df: pd.DataFrame, hue_col: str | None, max_categories: int = MAX_HUE_CATEGORIES
-) -> pd.DataFrame:
+def _cap_hue_column(df: pd.DataFrame, hue_col: str | None, max_categories: int = MAX_HUE_CATEGORIES) -> pd.DataFrame:
     """Cap high-cardinality hue column to top N categories plus 'Other' to prevent browser freeze."""
     if not hue_col or hue_col not in df.columns:
         return df
@@ -111,19 +109,14 @@ def create_histogram_plot(
         barmode="overlay" if hue_col else "relative",
         opacity=0.75,
         color_discrete_sequence=color_discrete_sequence or chart_palette(),
-        template=plot_template()
+        template=plot_template(),
     )
     safe_x = escape(str(x_col))
     safe_hue = escape(str(hue_col)) if hue_col else ""
     title_text = f"Distribution: {safe_x}" + (f" by {safe_hue}" if hue_col else "")
     if is_sampled:
         title_text += f" (sampled {len(df_sample):,}/{len(df):,} rows)"
-    fig.update_layout(
-        title=title_text,
-        xaxis_title=str(x_col),
-        yaxis_title="Count",
-        bargap=0.05
-    )
+    fig.update_layout(title=title_text, xaxis_title=str(x_col), yaxis_title="Count", bargap=0.05)
     return style_plotly_fig(fig)
 
 
@@ -153,7 +146,7 @@ def create_box_violin_plot(
             box=True,
             points=points,
             color_discrete_sequence=chart_palette(),
-            template=plot_template()
+            template=plot_template(),
         )
         fig.update_layout(title=f"Violin: {safe_y}" + (f" by {safe_x}" if x_col else "") + sample_suffix)
     else:
@@ -165,7 +158,7 @@ def create_box_violin_plot(
             points=points,
             notched=False,
             color_discrete_sequence=chart_palette(),
-            template=plot_template()
+            template=plot_template(),
         )
         fig.update_layout(title=f"Box Plot: {safe_y}" + (f" by {safe_x}" if x_col else "") + sample_suffix)
 
@@ -184,9 +177,8 @@ def create_scatter_plot(
     df_sample, is_sampled, _ = sample_for_visualization(df)
     assert df_sample is not None
     # OLS only makes sense when both axes are numeric and finite
-    can_fit_trendline = (
-        pd.api.types.is_numeric_dtype(df_sample[x_col])
-        and pd.api.types.is_numeric_dtype(df_sample[y_col])
+    can_fit_trendline = pd.api.types.is_numeric_dtype(df_sample[x_col]) and pd.api.types.is_numeric_dtype(
+        df_sample[y_col]
     )
     plot_df = _cap_hue_column(df_sample, hue_col)
     if add_trendline and can_fit_trendline:
@@ -226,7 +218,7 @@ def create_scatter_plot(
             opacity=0.8,
             color_discrete_sequence=chart_palette(),
             template=plot_template(),
-            hover_data=plot_df.columns[:5].tolist()
+            hover_data=plot_df.columns[:5].tolist(),
         )
     except Exception:
         fig = px.scatter(
@@ -239,15 +231,11 @@ def create_scatter_plot(
             opacity=0.8,
             color_discrete_sequence=chart_palette(),
             template=plot_template(),
-            hover_data=plot_df.columns[:5].tolist()
+            hover_data=plot_df.columns[:5].tolist(),
         )
     safe_x = escape(str(x_col))
     safe_y = escape(str(y_col))
-    fig.update_layout(
-        title=f"{safe_x} vs {safe_y}",
-        xaxis_title=str(x_col),
-        yaxis_title=str(y_col)
-    )
+    fig.update_layout(title=f"{safe_x} vs {safe_y}", xaxis_title=str(x_col), yaxis_title=str(y_col))
     return style_plotly_fig(fig)
 
 
@@ -285,9 +273,11 @@ def create_bar_count_plot(
             color=hue_col,
             color_discrete_sequence=[chart_palette()[0]] if not hue_col else None,
             orientation=orientation,
-            template=plot_template()
+            template=plot_template(),
         )
-        fig.update_layout(title=f"{agg_func} of {y_col} by {x_col}" + (f" ({hue_col})" if hue_col and hue_col != x_col else ""))
+        fig.update_layout(
+            title=f"{agg_func} of {y_col} by {x_col}" + (f" ({hue_col})" if hue_col and hue_col != x_col else "")
+        )
     else:
         fig = px.histogram(
             plot_df,
@@ -296,12 +286,12 @@ def create_bar_count_plot(
             color=hue_col,
             color_discrete_sequence=[chart_palette()[0]] if not hue_col else None,
             orientation=orientation,
-            template=plot_template()
+            template=plot_template(),
         )
         fig.update_layout(
             title=f"Frequency: {x_col}" + (f" by {hue_col}" if hue_col else ""),
             xaxis_title=x_col if orientation == "v" else "Count",
-            yaxis_title="Count" if orientation == "v" else x_col
+            yaxis_title="Count" if orientation == "v" else x_col,
         )
     if orientation == "v":
         fig.update_xaxes(type="category")
@@ -420,15 +410,11 @@ def create_line_chart(
         color=hue_col,
         markers=markers,
         color_discrete_sequence=chart_palette(),
-        template=plot_template()
+        template=plot_template(),
     )
     safe_x = escape(str(x_col))
     safe_y = escape(str(y_col))
-    fig.update_layout(
-        title=f"{safe_y} over {safe_x}",
-        xaxis_title=str(x_col),
-        yaxis_title=str(y_col)
-    )
+    fig.update_layout(title=f"{safe_y} over {safe_x}", xaxis_title=str(x_col), yaxis_title=str(y_col))
     return style_plotly_fig(fig)
 
 
@@ -478,7 +464,7 @@ def create_pie_treemap_plot(
             path=[names_col],
             values=value_name,
             color_discrete_sequence=chart_palette(),
-            template=plot_template()
+            template=plot_template(),
         )
         fig.update_layout(title=f"Treemap: {safe_names}")
     elif plot_type == "Donut":
@@ -488,7 +474,7 @@ def create_pie_treemap_plot(
             values=value_name,
             hole=0.45,
             color_discrete_sequence=chart_palette(),
-            template=plot_template()
+            template=plot_template(),
         )
         fig.update_layout(title=f"Donut: {safe_names}")
     else:
@@ -497,7 +483,7 @@ def create_pie_treemap_plot(
             names=names_col,
             values=value_name,
             color_discrete_sequence=chart_palette(),
-            template=plot_template()
+            template=plot_template(),
         )
         fig.update_layout(title=f"Pie: {safe_names}")
     return style_plotly_fig(fig)
@@ -531,7 +517,7 @@ def create_correlation_heatmap(df: pd.DataFrame, colorscale: str = "RdBu_r") -> 
             zmax=1,
             text=corr.values,
             texttemplate="%{text}",
-            textfont={"size": 11}
+            textfont={"size": 11},
         )
     )
     fig.update_layout(
@@ -539,6 +525,6 @@ def create_correlation_heatmap(df: pd.DataFrame, colorscale: str = "RdBu_r") -> 
         template=plot_template(),
         xaxis_showgrid=False,
         yaxis_showgrid=False,
-        yaxis_autorange="reversed"
+        yaxis_autorange="reversed",
     )
     return style_plotly_fig(fig)

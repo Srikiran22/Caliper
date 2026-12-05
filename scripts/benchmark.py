@@ -199,9 +199,17 @@ def _build_regression_dataset(n_rows: int, seed: int) -> pd.DataFrame:
     baths = np.round(beds * 0.75 + rng.normal(0.0, 0.3, n_rows)).clip(1, 4)
     age = rng.integers(1, 55, size=n_rows)
     grade = rng.choice(["A", "B", "C", "D"], size=n_rows, p=[0.20, 0.45, 0.25, 0.10])
-    grade_bonus = np.where(grade == "A", 45000.0, np.where(grade == "B", 15000.0, np.where(grade == "C", -10000.0, -30000.0)))
+    grade_bonus = np.where(
+        grade == "A", 45000.0, np.where(grade == "B", 15000.0, np.where(grade == "C", -10000.0, -30000.0))
+    )
     price = np.round(
-        85000.0 + (sqft * 195.0) + (beds * 18000.0) + (baths * 24000.0) - (age * 1200.0) + grade_bonus + rng.normal(0.0, 28000.0, n_rows),
+        85000.0
+        + (sqft * 195.0)
+        + (beds * 18000.0)
+        + (baths * 24000.0)
+        - (age * 1200.0)
+        + grade_bonus
+        + rng.normal(0.0, 28000.0, n_rows),
         -2,
     )
     return pd.DataFrame(
@@ -498,9 +506,7 @@ def run_audit_benchmark(
 ) -> dict[str, Any]:
     """Measure Audit v2 throughput and peak traced memory on a wide tabular split."""
     rng = np.random.default_rng(seed)
-    data: dict[str, Any] = {
-        f"num_{i}": rng.normal(size=n_rows) for i in range(n_cols - 3)
-    }
+    data: dict[str, Any] = {f"num_{i}": rng.normal(size=n_rows) for i in range(n_cols - 3)}
     data["group_id"] = np.arange(n_rows) // 10
     data["recorded_at"] = pd.date_range("2025-01-01", periods=n_rows, freq="s")
     data["target"] = rng.integers(0, 2, size=n_rows)

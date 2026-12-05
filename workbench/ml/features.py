@@ -43,9 +43,7 @@ def _non_finite_columns(frame: pd.DataFrame, columns: list[str]) -> list[str]:
     return bad
 
 
-def detect_problem_type(
-    df: pd.DataFrame | None, target_col: str | None
-) -> Literal["Classification", "Regression"]:
+def detect_problem_type(df: pd.DataFrame | None, target_col: str | None) -> Literal["Classification", "Regression"]:
     """Heuristic classification-vs-regression choice for a target column.
 
     Non-numeric or boolean targets are always Classification. Integer-like
@@ -64,9 +62,9 @@ def detect_problem_type(
         return "Classification"
 
     numeric_values = pd.to_numeric(target_series, errors="coerce").dropna()
-    integer_like = not numeric_values.empty and np.isclose(
-        numeric_values.to_numpy(), np.round(numeric_values.to_numpy())
-    ).all()
+    integer_like = (
+        not numeric_values.empty and np.isclose(numeric_values.to_numpy(), np.round(numeric_values.to_numpy())).all()
+    )
     unique_ratio = unique_count / len(target_series)
 
     if integer_like and unique_count <= 10 and unique_ratio <= 0.5:

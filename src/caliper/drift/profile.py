@@ -156,11 +156,7 @@ def build_reference_profile(
                 "category_frequencies": freqs,
             }
 
-    gen_ts = (
-        datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        if include_timestamp
-        else None
-    )
+    gen_ts = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if include_timestamp else None
     return DriftProfile(
         schema_version="1.0",
         dataset_rows=int(len(df)),

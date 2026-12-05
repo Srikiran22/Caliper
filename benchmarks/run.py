@@ -336,7 +336,9 @@ def run_benchmark_suite(
     return payload
 
 
-def render_benchmarks_markdown(results: dict[str, Any], *, results_rel_path: str = "../benchmarks/results/latest.json") -> str:
+def render_benchmarks_markdown(
+    results: dict[str, Any], *, results_rel_path: str = "../benchmarks/results/latest.json"
+) -> str:
     """Render ``docs/BENCHMARKS.md`` deterministically from a harness JSON results payload."""
     env = results["environment"]
     tier = results["tier"]
@@ -439,9 +441,7 @@ def render_benchmarks_markdown(results: dict[str, Any], *, results_rel_path: str
             cells: list[str] = []
             for sw in sweep_rows:
                 entry = sw.get("per_dataset", {}).get(ds_n, {})
-                cells.append(
-                    f"{entry.get('detected', 0)}/{entry.get('trials', 0)} ({entry.get('rate', 0.0):.2f})"
-                )
+                cells.append(f"{entry.get('detected', 0)}/{entry.get('trials', 0)} ({entry.get('rate', 0.0):.2f})")
             lines.append(f"| `{ds_n}` | " + " | ".join(cells) + " |")
     lines.extend(
         [
@@ -477,10 +477,17 @@ def render_benchmarks_markdown(results: dict[str, Any], *, results_rel_path: str
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run Caliper multi-dataset fault-injection benchmarks.")
-    parser.add_argument("--tier", choices=("pr", "full"), default="full", help="Benchmark tier (pr=fast 5-seed subset, full=20 seeds all datasets).")
+    parser.add_argument(
+        "--tier",
+        choices=("pr", "full"),
+        default="full",
+        help="Benchmark tier (pr=fast 5-seed subset, full=20 seeds all datasets).",
+    )
     parser.add_argument("--seeds", type=int, default=None, help="Override seeds per dataset.")
     parser.add_argument("--output-json", type=Path, default=DEFAULT_RESULTS_PATH, help="Path to write JSON results.")
-    parser.add_argument("--update-docs", action="store_true", help="Regenerate docs/BENCHMARKS.md from the measured JSON results.")
+    parser.add_argument(
+        "--update-docs", action="store_true", help="Regenerate docs/BENCHMARKS.md from the measured JSON results."
+    )
     parser.add_argument("--no-timestamp", action="store_true", help="Omit generated_at for deterministic JSON output.")
     args = parser.parse_args(argv)
 

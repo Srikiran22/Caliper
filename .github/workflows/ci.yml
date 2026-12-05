@@ -47,6 +47,9 @@ jobs:
       - name: Lint (ruff)
         run: ruff check --output-format=github .
 
+      - name: Formatting check (ruff format)
+        run: ruff format --check .
+
       - name: Typecheck (mypy)
         run: mypy workbench pages app.py scripts src/caliper benchmarks
 

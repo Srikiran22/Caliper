@@ -202,7 +202,9 @@ def _register_compare_splits_subparser(subparsers: argparse._SubParsersAction[ar
         choices=("auto", "classification", "regression"),
         help="Task type (auto, classification, or regression).",
     )
-    cmp_parser.add_argument("--metric", default=None, help="Explicit comparison metric (e.g. roc_auc, f1_macro, r2, rmse).")
+    cmp_parser.add_argument(
+        "--metric", default=None, help="Explicit comparison metric (e.g. roc_auc, f1_macro, r2, rmse)."
+    )
     cmp_parser.add_argument("--test-size", type=float, default=0.25, help="Holdout fraction in [0.05, 0.50].")
     cmp_parser.add_argument("--repeats", type=int, default=10, help="Number of paired seed/window repeats.")
     cmp_parser.add_argument("--seed", type=int, default=42, help="Base deterministic seed.")
@@ -249,7 +251,9 @@ def _register_bundle_and_release_subparsers(
         help="Generate an Ed25519 signing keypair and update a pinned keyring outside any bundle.",
     )
     kg_parser.add_argument("--key-id", required=True, help="Unique key identifier recorded in manifests.")
-    kg_parser.add_argument("--private-key", required=True, type=Path, help="Output PEM file for the Ed25519 private key.")
+    kg_parser.add_argument(
+        "--private-key", required=True, type=Path, help="Output PEM file for the Ed25519 private key."
+    )
     kg_parser.add_argument("--keyring", type=Path, default=None, help="Optional trusted-keys JSON file to update.")
     kg_parser.add_argument("--not-before", default=None, help="Optional ISO-8601 UTC validity start timestamp.")
     kg_parser.add_argument("--not-after", default=None, help="Optional ISO-8601 UTC validity expiration timestamp.")
@@ -824,7 +828,7 @@ def launch_ui(argv: Sequence[str] | None = None) -> int:
             "usage: caliper-ui [STREAMLIT_ARGS...]\n\n"
             "Launch the optional Streamlit workbench (`app.py`, `pages/`, `workbench/`).\n\n"
             "Distribution contract:\n"
-            "  - Installing `caliper` (even `pip install \"caliper[ui]\"`) ships only the headless\n"
+            '  - Installing `caliper` (even `pip install "caliper[ui]"`) ships only the headless\n'
             "    `src/caliper/` SDK and CLI; `[ui]` installs runtime UI packages only.\n"
             "  - Run `caliper-ui` from a Caliper source checkout or set `CALIPER_APP_PATH=/path/to/app.py`.\n\n"
             "Exit codes: 0 (normal exit), 2 (missing `caliper[ui]` extra or missing `app.py`)."

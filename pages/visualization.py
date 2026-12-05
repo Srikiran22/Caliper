@@ -22,7 +22,7 @@ from workbench.ui.theme import page_header, section_card_header
 page_header(
     "Interactive Visual Analytics",
     "Distributions, bivariate relationships, category composition, and correlation heatmaps.",
-    badge="VISUAL ANALYTICS"
+    badge="VISUAL ANALYTICS",
 )
 
 df, selected_file = select_working_dataset("Active dataset")
@@ -32,11 +32,13 @@ all_cols = df.columns.tolist()
 numeric_cols = df.select_dtypes(include="number").columns.tolist()
 cat_cols = df.select_dtypes(exclude="number").columns.tolist()
 
+
 def rank_categorical_candidates(data: pd.DataFrame, cols: list[str] | Sequence[str]) -> list[str]:
     """Sort candidate columns prioritizing low-to-medium cardinality business dimensions (2 <= nunique <= 50)
     and deprioritizing ID-like or high-cardinality features. String and categorical columns are prioritized
     ahead of numeric binary columns.
     """
+
     def _score(col: str) -> tuple[int, ...]:
         n = data[col].nunique()
         is_id = is_likely_id_column(data, col)
@@ -52,14 +54,12 @@ def rank_categorical_candidates(data: pd.DataFrame, cols: list[str] | Sequence[s
 
     return sorted(cols, key=_score)
 
+
 cat_ranked_cols = rank_categorical_candidates(df, all_cols) if not df.empty else all_cols
 
-tab_dist, tab_rel, tab_cat, tab_corr = st.tabs([
-    "Distributions",
-    "Relational & trends",
-    "Categorical & composition",
-    "Correlation heatmap"
-])
+tab_dist, tab_rel, tab_cat, tab_corr = st.tabs(
+    ["Distributions", "Relational & trends", "Categorical & composition", "Correlation heatmap"]
+)
 
 with tab_dist:
     if not numeric_cols:
@@ -96,7 +96,9 @@ with tab_dist:
                         st.info("Displaying outliers only for large dataset (>10,000 rows) to keep browser responsive.")
                         points_opt = "outliers"
                 with c_grp:
-                    group_choice = st.selectbox("Categorical axis (optional)", ["None"] + cat_ranked_cols, key="box_group")
+                    group_choice = st.selectbox(
+                        "Categorical axis (optional)", ["None"] + cat_ranked_cols, key="box_group"
+                    )
                     group_col = None if group_choice == "None" else group_choice
 
         with st.container(border=True):
@@ -109,7 +111,7 @@ with tab_dist:
                     x_col=group_col,
                     hue_col=hue,
                     plot_type="Violin" if plot_kind == "Violin Plot" else "Box",
-                    points=points_opt
+                    points=points_opt,
                 )
             st.plotly_chart(fig, width="stretch", theme="streamlit")
 
@@ -118,7 +120,9 @@ with tab_rel:
         st.info("At least 2 numeric columns are required for relational scatter plots.")
     else:
         with st.container(border=True):
-            section_card_header("Relational & Trend Controls", "Select coordinate mapping, color encoding, and trendlines")
+            section_card_header(
+                "Relational & Trend Controls", "Select coordinate mapping, color encoding, and trendlines"
+            )
             rel_type = st.radio("Chart style", ["Scatter / Bubble Plot", "Line / Trend Plot"], horizontal=True)
 
             r1, r2, r3, r4 = st.columns(4)
@@ -151,31 +155,23 @@ with tab_rel:
                 st.info(f"Plotting a random sample of 25,000 of {len(df):,} rows.")
                 scatter_df = df.sample(n=25_000, random_state=42)
             fig = create_scatter_plot(
-                scatter_df,
-                x_col=x_axis,
-                y_col=y_axis,
-                hue_col=color_by,
-                size_col=size_by,
-                add_trendline=add_trend
+                scatter_df, x_col=x_axis, y_col=y_axis, hue_col=color_by, size_col=size_by, add_trendline=add_trend
             )
         else:
             line_df = df
             if len(df) > 25_000:
                 st.info(f"Downsampled {len(df):,} rows to 25,000 points (bucket min, max, and endpoints preserved).")
                 line_df = downsample_timeseries(df, x_col=x_axis, y_col=y_axis, max_points=25_000, hue_col=color_by)
-            fig = create_line_chart(
-                line_df,
-                x_col=x_axis,
-                y_col=y_axis,
-                hue_col=color_by,
-                markers=show_markers
-            )
+            fig = create_line_chart(line_df, x_col=x_axis, y_col=y_axis, hue_col=color_by, markers=show_markers)
         with st.container(border=True):
             st.plotly_chart(fig, width="stretch", theme="streamlit")
 
 with tab_cat:
     with st.container(border=True):
-        section_card_header("Categorical & Composition Controls", "Inspect distribution of discrete categories and part-to-whole proportions")
+        section_card_header(
+            "Categorical & Composition Controls",
+            "Inspect distribution of discrete categories and part-to-whole proportions",
+        )
         cat_type = st.radio("Chart type", ["Bar / Count Chart", "Pie Chart", "Donut Chart", "Treemap"], horizontal=True)
 
         if cat_type == "Bar / Count Chart":
@@ -200,17 +196,15 @@ with tab_cat:
             with p1:
                 cat_name = st.selectbox("Category / labels column", cat_ranked_cols, index=0, key="pie_labels")
             with p2:
-                val_choice = st.selectbox("Value column (optional)", ["Count (Frequency)"] + numeric_cols, key="pie_vals")
+                val_choice = st.selectbox(
+                    "Value column (optional)", ["Count (Frequency)"] + numeric_cols, key="pie_vals"
+                )
                 val_col = None if val_choice == "Count (Frequency)" else val_choice
 
     with st.container(border=True):
         if cat_type == "Bar / Count Chart":
             fig = create_bar_count_plot(
-                df,
-                x_col=cat_x,
-                y_col=val_y,
-                agg_func=agg_type,
-                orientation="v" if orient == "Vertical" else "h"
+                df, x_col=cat_x, y_col=val_y, agg_func=agg_type, orientation="v" if orient == "Vertical" else "h"
             )
             st.plotly_chart(fig, width="stretch", theme="streamlit")
         else:
@@ -226,10 +220,13 @@ with tab_corr:
         st.info("At least 2 numeric columns are required to generate a correlation heatmap.")
     else:
         with st.container(border=True):
-            section_card_header("Correlation Controls", "Compute Pearson pairwise correlation matrix across numerical features")
-            c_theme = st.selectbox("Heatmap color palette", ["RdBu_r", "Viridis", "Plasma", "Cividis", "Spectral", "Blues"])
+            section_card_header(
+                "Correlation Controls", "Compute Pearson pairwise correlation matrix across numerical features"
+            )
+            c_theme = st.selectbox(
+                "Heatmap color palette", ["RdBu_r", "Viridis", "Plasma", "Cividis", "Spectral", "Blues"]
+            )
         fig = create_correlation_heatmap(df, colorscale=c_theme)
         if fig:
             with st.container(border=True):
                 st.plotly_chart(fig, width="stretch", theme="streamlit")
-

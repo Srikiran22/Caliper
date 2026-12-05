@@ -102,9 +102,7 @@ def _prepare_target(
         if y.isna().any():
             raise ValueError("Regression targets must contain only numeric values.")
         if not np.isfinite(y).all():
-            raise ValueError(
-                f"Regression target '{target_col}' contains infinity or overflow-sized values."
-            )
+            raise ValueError(f"Regression target '{target_col}' contains infinity or overflow-sized values.")
         if ceil(len(clean_df) * test_size) < 2:
             raise ValueError("Regression needs at least two test rows. Increase the dataset size or test split.")
         return y

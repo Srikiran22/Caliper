@@ -40,9 +40,7 @@ def _read_validated_key(key_path: Path) -> bytes:
     """Read an existing signing key and reject corrupt/non-32-byte files."""
     key = key_path.read_bytes()
     if len(key) != _KEY_BYTES_LEN:
-        raise RuntimeError(
-            f"Invalid model signing key at {key_path}: expected {_KEY_BYTES_LEN} bytes, got {len(key)}."
-        )
+        raise RuntimeError(f"Invalid model signing key at {key_path}: expected {_KEY_BYTES_LEN} bytes, got {len(key)}.")
     return key
 
 
@@ -89,11 +87,7 @@ def _get_or_create_model_signing_key(directory: Path | str | None = None) -> byt
 
     if directory is None:
         with _MODEL_KEY_LOCK:
-            if (
-                _CACHED_MODEL_KEY is not None
-                and resolved_key_path == _CACHED_MODEL_KEY_PATH
-                and key_path.is_file()
-            ):
+            if _CACHED_MODEL_KEY is not None and resolved_key_path == _CACHED_MODEL_KEY_PATH and key_path.is_file():
                 return _CACHED_MODEL_KEY
 
     key_dir.mkdir(parents=True, exist_ok=True)

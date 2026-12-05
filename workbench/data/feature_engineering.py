@@ -55,9 +55,7 @@ def scale_features(
     elif "robust" in method_lower:
         scaler = RobustScaler()
     else:
-        raise ValueError(
-            f"Unsupported scaling method '{method}'. Must be 'standard', 'minmax', or 'robust'."
-        )
+        raise ValueError(f"Unsupported scaling method '{method}'. Must be 'standard', 'minmax', or 'robust'.")
 
     # Impute missing values with column median for scaler fitting; fallback to 0.0
     clean_vals = res_df[valid_cols].copy()
@@ -133,9 +131,7 @@ def encode_features(
             res_df[col_name] = ord_matrix[:, idx]
             new_cols.append(col_name)
     else:
-        raise ValueError(
-            f"Unsupported encoding method '{method}'. Must be 'onehot' or 'ordinal'."
-        )
+        raise ValueError(f"Unsupported encoding method '{method}'. Must be 'onehot' or 'ordinal'.")
 
     return res_df, new_cols
 
@@ -198,9 +194,7 @@ def transform_power(
             new_cols.append(col_name)
 
         else:
-            raise ValueError(
-                f"Unsupported transform '{method}'. Must be 'log1p', 'sqrt', or 'yeo-johnson'."
-            )
+            raise ValueError(f"Unsupported transform '{method}'. Must be 'log1p', 'sqrt', or 'yeo-johnson'.")
 
     return res_df, new_cols
 
@@ -253,9 +247,7 @@ def create_interaction_feature(
         res_df[new_col_name] = res_df[col_a] + res_df[col_b]
 
     else:
-        raise ValueError(
-            f"Unsupported operation '{operation}'. Must be multiplication, ratio, difference, or sum."
-        )
+        raise ValueError(f"Unsupported operation '{operation}'. Must be multiplication, ratio, difference, or sum.")
 
     return res_df, new_col_name
 
@@ -312,7 +304,13 @@ def compute_mutual_information(
     else:
         mi_scores = mutual_info_regression(X, y, random_state=42)
 
-    return pd.DataFrame({
-        "Feature": valid_features,
-        "Mutual Information": mi_scores,
-    }).sort_values(by="Mutual Information", ascending=False).reset_index(drop=True)
+    return (
+        pd.DataFrame(
+            {
+                "Feature": valid_features,
+                "Mutual Information": mi_scores,
+            }
+        )
+        .sort_values(by="Mutual Information", ascending=False)
+        .reset_index(drop=True)
+    )

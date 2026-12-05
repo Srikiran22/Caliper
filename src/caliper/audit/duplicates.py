@@ -26,9 +26,11 @@ def _freeze_value(val: Any, *, normalize_strings: bool = False) -> Any:
         return ("ndarray", _freeze_value(val.tolist(), normalize_strings=normalize_strings))
     if isinstance(val, dict):
         items = sorted(
-            (str(_freeze_value(k, normalize_strings=normalize_strings)),
-             _freeze_value(k, normalize_strings=normalize_strings),
-             _freeze_value(v, normalize_strings=normalize_strings))
+            (
+                str(_freeze_value(k, normalize_strings=normalize_strings)),
+                _freeze_value(k, normalize_strings=normalize_strings),
+                _freeze_value(v, normalize_strings=normalize_strings),
+            )
             for k, v in val.items()
         )
         return ("dict", tuple((k, v) for _, k, v in items))
@@ -178,15 +180,15 @@ def _iter_row_fingerprints(
 ) -> Iterator[bytes]:
     """Yield 16-byte BLAKE2b canonical row digests in bounded 25k-row chunks."""
     ordered_cols = sorted(cols)
-    col_prefixes = [
-        len(nb := str(c).encode("utf-8", errors="replace")).to_bytes(4, "big") + nb
-        for c in ordered_cols
-    ]
+    col_prefixes = [len(nb := str(c).encode("utf-8", errors="replace")).to_bytes(4, "big") + nb for c in ordered_cols]
     blake2b = hashlib.blake2b
     for start in range(0, len(df), _CHUNK_ROWS):
         chunk = df.iloc[start : start + _CHUNK_ROWS][ordered_cols]
         encoded_cols = [
-            [pref + len(vb).to_bytes(4, "big") + vb for vb in _encode_column_bytes(chunk[col], normalize_strings=normalize_strings)]
+            [
+                pref + len(vb).to_bytes(4, "big") + vb
+                for vb in _encode_column_bytes(chunk[col], normalize_strings=normalize_strings)
+            ]
             for pref, col in zip(col_prefixes, ordered_cols)
         ]
         for row_parts in zip(*encoded_cols):
@@ -210,9 +212,7 @@ def _resolve_compare_columns(
         missing_train = [c for c in feature_cols if c not in train_df.columns]
         missing_test = [c for c in feature_cols if c not in test_df.columns]
         if missing_train or missing_test:
-            raise ValueError(
-                f"Feature columns missing in split(s): train={missing_train}, test={missing_test}"
-            )
+            raise ValueError(f"Feature columns missing in split(s): train={missing_train}, test={missing_test}")
     else:
         excluded = {c for c in (target_col, id_col) if c is not None}
         non_excluded = [c for c in common_cols if c not in excluded]
@@ -359,8 +359,12 @@ def check_conflicting_labels(
         id_col=id_col,
     )
 
-    train_targets = [_encode_canonical_bytes(v, normalize_strings=normalize_strings) for v in train_df[target_col].tolist()]
-    test_targets = [_encode_canonical_bytes(v, normalize_strings=normalize_strings) for v in test_df[target_col].tolist()]
+    train_targets = [
+        _encode_canonical_bytes(v, normalize_strings=normalize_strings) for v in train_df[target_col].tolist()
+    ]
+    test_targets = [
+        _encode_canonical_bytes(v, normalize_strings=normalize_strings) for v in test_df[target_col].tolist()
+    ]
     train_ids = train_df[id_col].tolist() if id_col is not None else list(train_df.index)
     test_ids = test_df[id_col].tolist() if id_col is not None else list(test_df.index)
 

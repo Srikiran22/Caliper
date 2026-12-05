@@ -44,7 +44,9 @@ def _read_delimited_buffer(
     return _core_delimited._read_delimited_buffer(buffer, sep=sep, encoding=encoding, nrows=nrows, limits_mod=limits)
 
 
-def _read_csv_from_buffer(buffer: io.BytesIO | io.IOBase | Any, nrows: int | None = None, sep: str | None = None) -> pd.DataFrame:
+def _read_csv_from_buffer(
+    buffer: io.BytesIO | io.IOBase | Any, nrows: int | None = None, sep: str | None = None
+) -> pd.DataFrame:
     return _core_delimited._read_csv_from_buffer(buffer, nrows=nrows, sep=sep, limits_mod=limits)
 
 
@@ -90,6 +92,7 @@ def _read_pdf_from_buffer(buffer: io.BytesIO | io.IOBase | Any, filename: str = 
         raw_text=extracted[:MAX_PDF_EXTRACT_CHARS],
         filename=filename,
     )
+
 
 logger = get_logger("Paths")
 
@@ -255,9 +258,7 @@ def read_tabular(
                 buffer, "\t", fetch_rows, limit_check, max_ing_cells, _read_tsv_from_buffer
             )
         elif suffix in {".xlsx", ".xls"}:
-            df = _core_readers._read_excel_from_buffer(
-                buffer, suffix=suffix, fetch_rows=fetch_rows, limits_mod=limits
-            )
+            df = _core_readers._read_excel_from_buffer(buffer, suffix=suffix, fetch_rows=fetch_rows, limits_mod=limits)
         elif suffix == ".json":
             df = _read_json_from_buffer(buffer, nrows=fetch_rows)
         elif suffix in {".jsonl", ".ndjson"}:
@@ -366,11 +367,13 @@ def _enforce_tabular_limits(
         )
 
 
-_SQLITE_ALLOWED_ACTIONS = frozenset({
-    sqlite3.SQLITE_SELECT,
-    sqlite3.SQLITE_READ,
-    sqlite3.SQLITE_FUNCTION,
-})
+_SQLITE_ALLOWED_ACTIONS = frozenset(
+    {
+        sqlite3.SQLITE_SELECT,
+        sqlite3.SQLITE_READ,
+        sqlite3.SQLITE_FUNCTION,
+    }
+)
 
 
 def _sqlite_read_only_authorizer(
@@ -399,9 +402,7 @@ def list_sqlite_tables(db_path: Path | str) -> list[str]:
     conn = _connect_sqlite_readonly(db_path)
     try:
         cursor = conn.cursor()
-        cursor.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';"
-        )
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%';")
         return [str(row[0]) for row in cursor.fetchall()]
     finally:
         conn.close()

@@ -19,10 +19,7 @@ class TestInferenceScriptGeneration(unittest.TestCase):
         self.tmp_dir = tempfile.TemporaryDirectory()
         self.path = Path(self.tmp_dir.name)
 
-        X = pd.DataFrame({
-            "age": [25, 45, 35, 50, 23, 40],
-            "balance": [1000.0, 5000.0, 1500.0, 7000.0, 800.0, 3200.0]
-        })
+        X = pd.DataFrame({"age": [25, 45, 35, 50, 23, 40], "balance": [1000.0, 5000.0, 1500.0, 7000.0, 800.0, 3200.0]})
         y = np.array(["No", "Yes", "No", "Yes", "No", "Yes"])
         pipe = Pipeline([("clf", LogisticRegression())])
         pipe.fit(X, y)
@@ -62,10 +59,7 @@ class TestInferenceScriptGeneration(unittest.TestCase):
         output_csv = self.path / "output.csv"
 
         # Generate script pointing to saved model
-        code = generate_standalone_inference_code(
-            self.bundle,
-            model_rel_path=model_path.name
-        )
+        code = generate_standalone_inference_code(self.bundle, model_rel_path=model_path.name)
         script_path = self.path / "predict_standalone.py"
         script_path.write_text(code, encoding="utf-8")
 
@@ -74,7 +68,7 @@ class TestInferenceScriptGeneration(unittest.TestCase):
             [sys.executable, str(script_path), "--input", str(input_csv), "--output", str(output_csv)],
             cwd=str(self.path),
             capture_output=True,
-            text=True
+            text=True,
         )
         self.assertEqual(res.returncode, 0, f"Script failed with: {res.stderr}\nOutput: {res.stdout}")
         self.assertTrue(output_csv.exists(), "Output CSV should have been created")
@@ -117,7 +111,16 @@ class TestInferenceScriptGeneration(unittest.TestCase):
         script_path.write_text(code, encoding="utf-8")
 
         res = subprocess.run(
-            [sys.executable, str(script_path), "--input", str(input_csv), "--output", str(output_csv), "--threshold", "1.5"],
+            [
+                sys.executable,
+                str(script_path),
+                "--input",
+                str(input_csv),
+                "--output",
+                str(output_csv),
+                "--threshold",
+                "1.5",
+            ],
             cwd=str(self.path),
             capture_output=True,
             text=True,
@@ -130,6 +133,7 @@ class TestInferenceScriptGeneration(unittest.TestCase):
         self.assertIn("joblib.load(io.BytesIO(content))", code)
         self.assertNotIn("joblib.load(model_path)", code)
         self.assertIn("chunksize=", code)
+
 
 if __name__ == "__main__":
     unittest.main()

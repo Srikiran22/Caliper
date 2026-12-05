@@ -94,8 +94,7 @@ class TextIngestionPolicyTests(unittest.TestCase):
 
     def test_prose_with_commas_still_raises_unstructured_input_error(self):
         prose = (
-            "Dear reviewer, I write regarding the audit.\n"
-            "Findings were many, varied, and occasionally, confusing.\n"
+            "Dear reviewer, I write regarding the audit.\nFindings were many, varied, and occasionally, confusing.\n"
         )
         with self.assertRaises(UnstructuredInputError):
             self._txt(prose)
@@ -158,10 +157,12 @@ class BatchMergeTests(unittest.TestCase):
             merge_frames([])
 
     def test_merge_preserves_an_existing_source_file_column(self):
-        merged = merge_frames([
-            ("first.csv", pd.DataFrame({"source_file": ["original"], "value": [1]})),
-            ("second.csv", pd.DataFrame({"source_file": ["legacy"], "value": [2]})),
-        ])
+        merged = merge_frames(
+            [
+                ("first.csv", pd.DataFrame({"source_file": ["original"], "value": [1]})),
+                ("second.csv", pd.DataFrame({"source_file": ["legacy"], "value": [2]})),
+            ]
+        )
         self.assertEqual(list(merged.columns)[:2], ["uploaded_file", "source_file"])
         self.assertEqual(merged["uploaded_file"].tolist(), ["first.csv", "second.csv"])
         self.assertEqual(merged["source_file"].tolist(), ["original", "legacy"])
@@ -174,6 +175,7 @@ class DatasetIdentityTests(unittest.TestCase):
 
         from workbench.config import DATASETS_DIR
         from workbench.ui.session import dataset_fingerprint
+
         DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         name = f"_fp_{uuid.uuid4().hex[:8]}.csv"
         path = DATASETS_DIR / name
@@ -181,12 +183,12 @@ class DatasetIdentityTests(unittest.TestCase):
             pd.DataFrame({"v": [1]}).to_csv(path, index=False)
             os.utime(path, ns=(time.time_ns(), time.time_ns()))  # pin lazy-flush mtimes
             fp1 = dataset_fingerprint(name)
-            self.assertEqual(fp1, dataset_fingerprint(name))       # stable
+            self.assertEqual(fp1, dataset_fingerprint(name))  # stable
             time.sleep(0.02)
             pd.DataFrame({"v": [2]}).to_csv(path, index=False)
             os.utime(path, ns=(time.time_ns() + 1_000_000_000, time.time_ns() + 1_000_000_000))
             fp2 = dataset_fingerprint(name)
-            self.assertNotEqual(fp1, fp2)                          # content-aware
+            self.assertNotEqual(fp1, fp2)  # content-aware
         finally:
             path.unlink(missing_ok=True)
 
@@ -197,6 +199,7 @@ class DatasetIdentityTests(unittest.TestCase):
 
         from workbench.config import DATASETS_DIR
         from workbench.ui.session import dataset_fingerprint, results_match_active
+
         DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         name = f"_match_{uuid.uuid4().hex[:8]}.csv"
         path = DATASETS_DIR / name
@@ -204,7 +207,7 @@ class DatasetIdentityTests(unittest.TestCase):
             pd.DataFrame({"v": [1]}).to_csv(path, index=False)
             fp = dataset_fingerprint(name)
 
-            legacy = {"dataset_name": name}                       # no fingerprint yet
+            legacy = {"dataset_name": name}  # no fingerprint yet
             self.assertTrue(results_match_active(legacy, name))
             self.assertFalse(results_match_active(legacy, "unrelated.csv"))
 
@@ -216,7 +219,7 @@ class DatasetIdentityTests(unittest.TestCase):
             _time.sleep(0.02)
             pd.DataFrame({"v": [2]}).to_csv(path, index=False)
             os.utime(path, ns=(time.time_ns() + 1_000_000, time.time_ns() + 1_000_000))
-            self.assertFalse(results_match_active(fresh, name))   # file replaced
+            self.assertFalse(results_match_active(fresh, name))  # file replaced
         finally:
             path.unlink(missing_ok=True)
 
@@ -227,6 +230,7 @@ class DatasetCacheBehaviorTests(unittest.TestCase):
 
         from workbench.config import DATASETS_DIR
         from workbench.ui.session import load_dataset_cached
+
         DATASETS_DIR.mkdir(parents=True, exist_ok=True)
         name = f"_cache_probe_{uuid.uuid4().hex[:8]}.csv"
         path = DATASETS_DIR / name
@@ -245,6 +249,7 @@ class SessionStateContractTests(unittest.TestCase):
         fake_st = SimpleNamespace(session_state={})
         with patch("workbench.ui.session.st", fake_st):
             from workbench.ui.session import init_session_state, set_active_dataset
+
             init_session_state()
             self.assertIsNone(fake_st.session_state["current_df"])
             self.assertIsNone(fake_st.session_state["dataset_name"])
@@ -272,12 +277,15 @@ class SessionStateContractTests(unittest.TestCase):
             stop=lambda: None,
         )
 
-        with patch.object(dataset_ui, "st", fake_st), \
-             patch.object(dataset_ui, "list_dataset_files",
-                          return_value=[colliding_file]), \
-             patch.object(dataset_ui, "load_dataset_cached",
-                          side_effect=lambda name, max_rows=None:
-                          (loaded.append(name), session_df)[1]):
+        with (
+            patch.object(dataset_ui, "st", fake_st),
+            patch.object(dataset_ui, "list_dataset_files", return_value=[colliding_file]),
+            patch.object(
+                dataset_ui,
+                "load_dataset_cached",
+                side_effect=lambda name, max_rows=None: (loaded.append(name), session_df)[1],
+            ),
+        ):
             df_out, name_out = dataset_ui.select_working_dataset("Pick:")
 
         self.assertEqual(name_out, colliding_file)
@@ -360,9 +368,11 @@ class PreserveUnsavedWorkingDataTests(unittest.TestCase):
             stop=lambda: None,
         )
 
-        with patch("workbench.ui.session.st", fake_st), \
-             patch("workbench.ui.session.list_dataset_files", return_value=["stored.csv"]), \
-             patch("workbench.ui.session.load_dataset_cached", return_value=stored_df):
+        with (
+            patch("workbench.ui.session.st", fake_st),
+            patch("workbench.ui.session.list_dataset_files", return_value=["stored.csv"]),
+            patch("workbench.ui.session.load_dataset_cached", return_value=stored_df),
+        ):
             loaded_df, chosen_name = select_working_dataset("Choose:")
 
             # The page receives the stored dataset to view
@@ -380,7 +390,7 @@ class BoundedBatchReportTests(unittest.TestCase):
             tmp_path = Path(tmp)
             csv_path = tmp_path / "large.csv"
             # Write 500 rows
-            lines = ["id,val\n"] + [f"{i},{i*2}\n" for i in range(500)]
+            lines = ["id,val\n"] + [f"{i},{i * 2}\n" for i in range(500)]
             csv_path.write_text("".join(lines), encoding="utf-8")
 
             with patch("workbench.config.limits.DATASETS_DIR", tmp_path):
@@ -443,6 +453,7 @@ class RowCountEdgeCaseTests(unittest.TestCase):
 class FingerprintCacheRealLookupTests(unittest.TestCase):
     def test_real_cache_hit_does_not_reread_unchanged_file(self):
         from workbench.ui.session import dataset_fingerprint, invalidate_dataset_cache
+
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             fpath = tmp_path / "probe.csv"
@@ -461,6 +472,7 @@ class FingerprintCacheRealLookupTests(unittest.TestCase):
 
     def test_cache_misses_and_recomputes_after_file_modification(self):
         from workbench.ui.session import dataset_fingerprint, invalidate_dataset_cache
+
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             fpath = tmp_path / "probe_mod.csv"
@@ -476,6 +488,7 @@ class FingerprintCacheRealLookupTests(unittest.TestCase):
 
     def test_same_size_same_mtime_invalidation_and_force_refresh(self):
         from workbench.ui.session import dataset_fingerprint, invalidate_dataset_cache
+
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             fpath = tmp_path / "probe_same.csv"
@@ -490,6 +503,7 @@ class FingerprintCacheRealLookupTests(unittest.TestCase):
                 # Overwrite with same byte length and preserve mtime
                 fpath.write_text("a,b\n3,4", encoding="utf-8")
                 import os
+
                 os.utime(fpath, ns=(orig_stat.st_atime_ns, orig_stat.st_mtime_ns))
 
                 # Normal call with force_refresh=False hits stat cache
@@ -510,6 +524,7 @@ class FingerprintCacheRealLookupTests(unittest.TestCase):
 class CleaningUploadDiskCollisionTests(unittest.TestCase):
     def test_upload_with_same_name_as_disk_file_uses_dataframe_fingerprint(self):
         from workbench.ui.session import dataframe_fingerprint, dataset_fingerprint
+
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             disk_file = tmp_path / "data.csv"

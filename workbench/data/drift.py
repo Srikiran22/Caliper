@@ -51,6 +51,7 @@ def _safe_nunique(series):
     try:
         return int(series.nunique(dropna=True))
     except TypeError:
+
         def _to_hashable(val):
             if val is None:
                 return None
@@ -68,6 +69,7 @@ def _safe_nunique(series):
                 except Exception:
                     return str(val)
             return str(val)
+
         return int(series.dropna().map(_to_hashable).nunique())
 
 
@@ -175,26 +177,28 @@ def column_drift_rows(
             if ks_stat_raw is not None and ks_pval_raw is not None:
                 ks_tests.append((row_idx, ks_stat_raw, ks_pval_raw))
 
-            rows.append({
-                "Column": col,
-                "Dtype Match": "yes" if dtype_match else "no",
-                "Missing % A": round(miss_a, 1),
-                "Missing % B": round(miss_b, 1),
-                "Mean A": round(mean_a, 3) if mean_a is not None else None,
-                "Mean B": round(mean_b, 3) if mean_b is not None else None,
-                "Mean Shift %": (
-                    round(mean_drift, 1)
-                    if mean_drift is not None
-                    else ("N/A (baseline ≈ 0)" if is_near_zero_baseline else None)
-                ),
-                "KS Stat": ks_stat,
-                "KS p-val": ks_pval,
-                "KS p-adj (FDR)": None,
-                "Categorical TVD": tvd_val,
-                "Unique A": _safe_nunique(sa),
-                "Unique B": _safe_nunique(sb),
-                "Flags": "; ".join(flags) if flags else "OK",
-            })
+            rows.append(
+                {
+                    "Column": col,
+                    "Dtype Match": "yes" if dtype_match else "no",
+                    "Missing % A": round(miss_a, 1),
+                    "Missing % B": round(miss_b, 1),
+                    "Mean A": round(mean_a, 3) if mean_a is not None else None,
+                    "Mean B": round(mean_b, 3) if mean_b is not None else None,
+                    "Mean Shift %": (
+                        round(mean_drift, 1)
+                        if mean_drift is not None
+                        else ("N/A (baseline ≈ 0)" if is_near_zero_baseline else None)
+                    ),
+                    "KS Stat": ks_stat,
+                    "KS p-val": ks_pval,
+                    "KS p-adj (FDR)": None,
+                    "Categorical TVD": tvd_val,
+                    "Unique A": _safe_nunique(sa),
+                    "Unique B": _safe_nunique(sb),
+                    "Flags": "; ".join(flags) if flags else "OK",
+                }
+            )
 
         # Apply Benjamini-Hochberg FDR correction across all conducted KS tests
         if ks_tests:

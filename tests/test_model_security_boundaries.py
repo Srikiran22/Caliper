@@ -73,6 +73,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         """Unsigned model in allowed_dir is rejected before loading."""
         model_file = self.test_path / "model.joblib"
         import joblib
+
         joblib.dump({"pipeline": None, "bundle_version": 1}, model_file)
 
         with self.assertRaises(ValueError) as ctx:
@@ -83,6 +84,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         """Valid signed model in allowed_dir loads successfully."""
         model_file = self.test_path / "model.joblib"
         import joblib
+
         bundle = {
             "pipeline": "mock_pipeline",
             "bundle_version": 1,
@@ -99,6 +101,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         """Tampered model file invalidates signature and is rejected."""
         model_file = self.test_path / "model.joblib"
         import joblib
+
         joblib.dump({"pipeline": "clean", "bundle_version": 1}, model_file)
         sign_model_artifact(model_file)
 
@@ -114,6 +117,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         """Modified signature hash in .joblib.sig fails verification and blocks deserialization."""
         model_file = self.test_path / "model_tampered_hash.joblib"
         import joblib
+
         joblib.dump({"pipeline": "clean_model", "bundle_version": 1}, model_file)
         sig_path = sign_model_artifact(model_file)
         self.assertTrue(sig_path.is_file())
@@ -136,12 +140,15 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         """Corrupted, empty, or non-object JSON in .joblib.sig fails verification and blocks load."""
         model_file = self.test_path / "model_bad_json.joblib"
         import joblib
+
         joblib.dump({"pipeline": "clean_model", "bundle_version": 1}, model_file)
         sig_path = sign_model_artifact(model_file)
         self.assertTrue(sig_path.is_file())
 
         # Sub-case A: Syntactically invalid / truncated JSON
-        sig_path.write_text('{"model_file": "model_bad_json.joblib", "algo": "hmac-sha256", "signature":', encoding="utf-8")
+        sig_path.write_text(
+            '{"model_file": "model_bad_json.joblib", "algo": "hmac-sha256", "signature":', encoding="utf-8"
+        )
         self.assertFalse(verify_model_artifact_signature(model_file))
         with self.assertRaises(ValueError) as ctx:
             load_trained_model(model_file, allowed_dir=self.test_path)
@@ -165,6 +172,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         """Unsupported, downgraded, or absent algorithm in .joblib.sig fails verification and blocks load."""
         model_file = self.test_path / "model_bad_algo.joblib"
         import joblib
+
         joblib.dump({"pipeline": "clean_model", "bundle_version": 1}, model_file)
         sig_path = sign_model_artifact(model_file)
         self.assertTrue(sig_path.is_file())
@@ -196,6 +204,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         """Mismatched model_file name binding in .joblib.sig fails verification and blocks load."""
         model_file = self.test_path / "model_target_a.joblib"
         import joblib
+
         joblib.dump({"pipeline": "clean_model", "bundle_version": 1}, model_file)
         sig_path = sign_model_artifact(model_file)
         self.assertTrue(sig_path.is_file())
@@ -218,6 +227,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         try:
             model_file = Path(outside_dir) / "model.joblib"
             import joblib
+
             joblib.dump({"pipeline": "clean", "bundle_version": 1}, model_file)
             sign_model_artifact(model_file)
 
@@ -241,6 +251,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         """Untrusted pickle execution payload is rejected BEFORE joblib.load executes."""
         model_file = self.test_path / "exploit.joblib"
         import pickle
+
         with open(model_file, "wb") as f:
             pickle.dump(Exploit(), f)
 
@@ -287,11 +298,13 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
     # -------------------------------------------------------------------------
     def test_batch_report_privacy_propagation(self):
         """Batch report generation excludes PII columns and handles AI insights."""
-        df = pd.DataFrame({
-            "name": ["Alice", "Bob", "Charlie", "David", "Eve"],
-            "age": [25, 30, 35, 40, 45],
-            "salary": [50000, 60000, 75000, 90000, 110000],
-        })
+        df = pd.DataFrame(
+            {
+                "name": ["Alice", "Bob", "Charlie", "David", "Eve"],
+                "age": [25, 30, 35, 40, 45],
+                "salary": [50000, 60000, 75000, 90000, 110000],
+            }
+        )
 
         # Exclude 'name'
         pdf_bytes = generate_pdf_report(
@@ -315,10 +328,12 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         utc_ts = pd.Timestamp("2026-01-01 12:00:00", tz="UTC")
         est_ts = pd.Timestamp("2026-01-01 07:00:00", tz="US/Eastern")
 
-        df = pd.DataFrame({
-            "utc_date": [utc_ts, pd.NaT],
-            "est_date": [est_ts, pd.NaT],
-        })
+        df = pd.DataFrame(
+            {
+                "utc_date": [utc_ts, pd.NaT],
+                "est_date": [est_ts, pd.NaT],
+            }
+        )
 
         _datetime_to_epoch(df)
 
@@ -326,7 +341,6 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         self.assertEqual(df["utc_date"].iloc[0], df["est_date"].iloc[0])
         self.assertTrue(np.isnan(df["utc_date"].iloc[1]))
         self.assertTrue(np.isnan(df["est_date"].iloc[1]))
-
 
     # -------------------------------------------------------------------------
     # Finding F: Global ingestion cell budget
@@ -451,11 +465,13 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
     # -------------------------------------------------------------------------
     def test_metadata_and_category_drift(self):
         """Model training captures metadata and inference detects unseen category drift."""
-        df_train = pd.DataFrame({
-            "category": ["A", "B", "A", "B", "A", "B"],
-            "numeric": [10, 20, 15, 25, 12, 22],
-            "target": [0, 1, 0, 1, 0, 1],
-        })
+        df_train = pd.DataFrame(
+            {
+                "category": ["A", "B", "A", "B", "A", "B"],
+                "numeric": [10, 20, 15, 25, 12, 22],
+                "target": [0, 1, 0, 1, 0, 1],
+            }
+        )
 
         res = train_and_evaluate_model(
             df=df_train,
@@ -479,10 +495,12 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         self.assertIn("numpy_version", bundle)
 
         # Inference on unseen category 'C'
-        df_test = pd.DataFrame({
-            "category": ["A", "C"],
-            "numeric": [14, 28],
-        })
+        df_test = pd.DataFrame(
+            {
+                "category": ["A", "C"],
+                "numeric": [14, 28],
+            }
+        )
 
         pred_df = predict_with_model(bundle, df_test)
         self.assertIn("prediction", pred_df.columns)
@@ -495,9 +513,11 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
     # -------------------------------------------------------------------------
     def test_formula_sanitization_boundary(self):
         """Internal analytical data preserves formulas; export sanitizes them."""
-        df = pd.DataFrame({
-            "code": ["=SUM(A1:A2)", "-123", "+456", "@user", "-calc()", "regular"],
-        })
+        df = pd.DataFrame(
+            {
+                "code": ["=SUM(A1:A2)", "-123", "+456", "@user", "-calc()", "regular"],
+            }
+        )
 
         # Internal analytical dataset must preserve exact raw strings
         self.assertEqual(df["code"].iloc[0], "=SUM(A1:A2)")
@@ -515,10 +535,12 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
 
     def test_save_and_activate_dataset_formula_sanitization(self):
         """save_and_activate_dataset neutralizes formula triggers on disk while preserving in-memory frame."""
-        df_raw = pd.DataFrame({
-            "formula_col": ["=cmd|' /C calc'!A0", "@SUM(A1:B2)", "-calc()", "+999", "safe_val"],
-            "numeric_col": [-42.5, 100, 0, -1, 5],
-        })
+        df_raw = pd.DataFrame(
+            {
+                "formula_col": ["=cmd|' /C calc'!A0", "@SUM(A1:B2)", "-calc()", "+999", "safe_val"],
+                "numeric_col": [-42.5, 100, 0, -1, 5],
+            }
+        )
         with patch("workbench.config.limits.DATASETS_DIR", self.test_path):
             saved_path = save_and_activate_dataset(df_raw, "test_sanitize.csv", sanitize=True)
             self.assertTrue(saved_path.is_file())
@@ -532,6 +554,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
 
             # Verify active session frame retained original unescaped values for analysis
             import streamlit as st
+
             self.assertEqual(st.session_state["current_df"]["formula_col"].iloc[0], "=cmd|' /C calc'!A0")
 
     def test_save_and_activate_dataset_rejects_none(self):
@@ -587,21 +610,21 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
             load_trained_model(self.test_path / "model.joblib:stream", allowed_dir=self.test_path)
         self.assertIn("Invalid character ':'", str(ctx.exception))
 
-
     # -------------------------------------------------------------------------
     # Finding 2.13: Temporal preprocessing (no lookahead bias by default)
     # -------------------------------------------------------------------------
     def test_temporal_preprocessing_no_lookahead(self):
         """fill_missing_values defaults to ffill for temporal data to avoid lookahead bias."""
-        ts_df = pd.DataFrame({
-            "ts": pd.to_datetime([None, "2026-01-02", None, "2026-01-04"]),
-            "val": [1.0, 2.0, None, 4.0]
-        })
+        ts_df = pd.DataFrame(
+            {"ts": pd.to_datetime([None, "2026-01-02", None, "2026-01-04"]), "val": [1.0, 2.0, None, 4.0]}
+        )
 
         # Default "ffill" does NOT back-fill index 0 from future index 1
         filled_ffill = fill_missing_values(ts_df, datetime_strategy="ffill")
         self.assertTrue(pd.isna(filled_ffill["ts"].iloc[0]), "Initial timestamp must not be backfilled from the future")
-        self.assertEqual(filled_ffill["ts"].iloc[2], pd.Timestamp("2026-01-02"), "Intermediate timestamp forward-filled")
+        self.assertEqual(
+            filled_ffill["ts"].iloc[2], pd.Timestamp("2026-01-02"), "Intermediate timestamp forward-filled"
+        )
 
         # Explicit "ffill_bfill" fills all when requested
         filled_bfill = fill_missing_values(ts_df, datetime_strategy="ffill_bfill")
@@ -657,11 +680,13 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
     def test_ml_cross_validation_temporal_awareness(self):
         """train_and_evaluate_model detects temporal structure and supports TimeSeriesSplit."""
         dates = pd.date_range("2026-01-01", periods=30, freq="D")
-        df = pd.DataFrame({
-            "date": dates,
-            "feature": np.arange(30, dtype=float),
-            "target": np.arange(30, dtype=float) * 2 + 1,
-        })
+        df = pd.DataFrame(
+            {
+                "date": dates,
+                "feature": np.arange(30, dtype=float),
+                "target": np.arange(30, dtype=float) * 2 + 1,
+            }
+        )
 
         # Shuffled CV on temporal data surfaces warning
         res_shuffled = train_and_evaluate_model(

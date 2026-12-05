@@ -67,17 +67,13 @@ def fill_missing_values(
 
         if is_numeric_dtype(cleaned_df[column]):
             is_int_col = is_integer_dtype(cleaned_df[column])
-            has_inf = False if is_int_col else bool(
-                np.isinf(cleaned_df[column].to_numpy(dtype=float, na_value=np.nan)).any()
+            has_inf = (
+                False if is_int_col else bool(np.isinf(cleaned_df[column].to_numpy(dtype=float, na_value=np.nan)).any())
             )
             if cleaned_df[column].isnull().sum() == 0 and not has_inf:
                 continue
 
-            col_series = (
-                cleaned_df[column]
-                if is_int_col
-                else cleaned_df[column].replace([np.inf, -np.inf], np.nan)
-            )
+            col_series = cleaned_df[column] if is_int_col else cleaned_df[column].replace([np.inf, -np.inf], np.nan)
             finite_vals = col_series.dropna()
             fill_val: int | float
             if numeric_strategy == "median":

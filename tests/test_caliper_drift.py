@@ -23,7 +23,9 @@ from tests._subprocess_env import build_subprocess_env
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
-def _make_ref_cur(seed: int = 42, *, shift_num: bool = False, shift_cat: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _make_ref_cur(
+    seed: int = 42, *, shift_num: bool = False, shift_cat: bool = False
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     rng = np.random.default_rng(seed)
     n = 300
     ref = pd.DataFrame(
@@ -139,7 +141,9 @@ class Phase4DriftTests(unittest.TestCase):
 
     def test_small_samples_skip_significance_cleanly(self) -> None:
         ref, cur = _make_ref_cur(19, shift_num=True)
-        rep = run_drift(reference=ref.iloc[:12], current=cur.iloc[:12], policy=DriftPolicy(min_samples_for_significance=30))
+        rep = run_drift(
+            reference=ref.iloc[:12], current=cur.iloc[:12], policy=DriftPolicy(min_samples_for_significance=30)
+        )
         self.assertIsNotNone(rep.sample_sizes["sample_size_note"])
         self.assertFalse(any(f["sufficient_for_significance"] for f in rep.features))
 

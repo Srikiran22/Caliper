@@ -54,10 +54,7 @@ def _render_feature_importance_tabs(results: dict[str, Any]) -> None:
         return
 
     imp_metric = results.get("importance_type", "Feature Importance / Relative Weight")
-    st.caption(
-        f"**Metric:** {imp_metric}. "
-        "Values reflect model associations, not causal effect."
-    )
+    st.caption(f"**Metric:** {imp_metric}. Values reflect model associations, not causal effect.")
     if grouped_fi and raw_fi and grouped_fi != raw_fi:
         tab_orig, tab_encoded = st.tabs(["Original features (aggregated)", "Encoded levels"])
         with tab_orig:
@@ -141,14 +138,14 @@ def render_classification_evaluation(results: dict[str, Any]) -> None:
     if results.get("positive_class") is not None:
         st.markdown(
             f'<div style="font-size: 0.84rem; color: var(--ci-text-2); margin: 0.6rem 0 0.85rem 0; '
-            f'padding: 8px 14px; background: var(--ci-tint); border-radius: var(--ci-radius-sm); '
+            f"padding: 8px 14px; background: var(--ci-tint); border-radius: var(--ci-radius-sm); "
             f'border: 1px solid var(--ci-border); font-variant-numeric: tabular-nums;">'
-            f'<strong>Positive class {escape(str(results["positive_class"]))}</strong> &nbsp;|&nbsp; '
-            f'Precision <strong>{results["positive_precision"] * 100:.2f}%</strong> &nbsp;|&nbsp; '
-            f'Recall <strong>{results["positive_recall"] * 100:.2f}%</strong> &nbsp;|&nbsp; '
-            f'F1 <strong>{results["positive_f1"] * 100:.2f}%</strong> &nbsp;|&nbsp; '
-            f'Support <strong>{results["positive_support"]}</strong>'
-            f'</div>',
+            f"<strong>Positive class {escape(str(results['positive_class']))}</strong> &nbsp;|&nbsp; "
+            f"Precision <strong>{results['positive_precision'] * 100:.2f}%</strong> &nbsp;|&nbsp; "
+            f"Recall <strong>{results['positive_recall'] * 100:.2f}%</strong> &nbsp;|&nbsp; "
+            f"F1 <strong>{results['positive_f1'] * 100:.2f}%</strong> &nbsp;|&nbsp; "
+            f"Support <strong>{results['positive_support']}</strong>"
+            f"</div>",
             unsafe_allow_html=True,
         )
 
@@ -182,9 +179,7 @@ def render_classification_evaluation(results: dict[str, Any]) -> None:
                 with col_th2:
                     val_mcc_str = f" | Val MCC: **{val_metrics['mcc']:.3f}**" if "mcc" in val_metrics else ""
                     val_f1_str = (
-                        f" | Val F1: **{val_metrics['f1_score'] * 100:.2f}%**"
-                        if "f1_score" in val_metrics
-                        else ""
+                        f" | Val F1: **{val_metrics['f1_score'] * 100:.2f}%**" if "f1_score" in val_metrics else ""
                     )
                     st.caption(
                         f"Positive class: **{escape(str(results['positive_class']))}** "
@@ -291,11 +286,13 @@ def render_regression_evaluation(results: dict[str, Any], target_column: str) ->
 
     tab_res, tab_fi_reg = st.tabs(["Actual vs Predicted", "Feature Importance"])
     with tab_res:
-        pred_df = pd.DataFrame({
-            "Actual": results["y_test"],
-            "Predicted": results["y_pred"],
-            "Residual": results["residuals"],
-        })
+        pred_df = pd.DataFrame(
+            {
+                "Actual": results["y_test"],
+                "Predicted": results["y_pred"],
+                "Residual": results["residuals"],
+            }
+        )
         plot_pred_df = pred_df.sample(25_000, random_state=42) if len(pred_df) > 25_000 else pred_df
         fig_pred = px.scatter(
             plot_pred_df,
@@ -348,15 +345,19 @@ def render_model_export_section(selected_file: str, df: pd.DataFrame) -> None:
             if last_saved and Path(last_saved).is_file():
                 st.markdown(
                     f'<div class="ci-trust-row">{trust_pill("HMAC-SHA256 Signed", "ok")}'
-                    f'{trust_pill(Path(last_saved).name, "info")}</div>',
+                    f"{trust_pill(Path(last_saved).name, 'info')}</div>",
                     unsafe_allow_html=True,
                 )
                 st.success(f"Model saved and HMAC-signed as `{Path(last_saved).name}` in `Models/`.")
 
             default_save_name = (
-                f"{current_results.get('model_name', 'model')}_"
-                f"{current_results.get('target_col', current_results.get('target_column', 'model'))}"
-            ).replace(" ", "_").lower()
+                (
+                    f"{current_results.get('model_name', 'model')}_"
+                    f"{current_results.get('target_col', current_results.get('target_column', 'model'))}"
+                )
+                .replace(" ", "_")
+                .lower()
+            )
             save_name = st.text_input("Save copy with custom name", value=default_save_name, key="ml_save_model_name")
             if st.button("Save named copy", key="btn_save_model_explicit"):
                 try:
@@ -366,7 +367,9 @@ def render_model_export_section(selected_file: str, df: pd.DataFrame) -> None:
                     st.error(f"Save failed: {e}")
 
         with col_save_right:
-            st.markdown('<div class="ci-side-label" style="margin-top:0.3rem;">Batch Scoring</div>', unsafe_allow_html=True)
+            st.markdown(
+                '<div class="ci-side-label" style="margin-top:0.3rem;">Batch Scoring</div>', unsafe_allow_html=True
+            )
             try:
                 st.page_link(
                     "pages/predict.py",

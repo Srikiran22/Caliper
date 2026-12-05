@@ -47,7 +47,7 @@ logger = get_logger("Upload")
 page_header(
     "Data Upload",
     "Bounded local ingestion for CSV, TSV, Parquet, Excel, JSON, and SQLite with XXE, zip-bomb, and formula-injection guards.",
-    badge="BOUNDED INGEST"
+    badge="BOUNDED INGEST",
 )
 render_sidebar()
 
@@ -55,12 +55,9 @@ df = None
 file_name = None
 fresh_ingest = False
 
-tab_files, tab_sqlite, tab_paste, tab_catalog = st.tabs([
-    "File Ingestion (CSV / Parquet / Excel / JSON)",
-    "SQLite Database Ingest",
-    "Quick Paste / TSV",
-    "Active Catalog"
-])
+tab_files, tab_sqlite, tab_paste, tab_catalog = st.tabs(
+    ["File Ingestion (CSV / Parquet / Excel / JSON)", "SQLite Database Ingest", "Quick Paste / TSV", "Active Catalog"]
+)
 
 # -----------------------------------------------------------------------------
 # TAB 1: FILE INGESTION
@@ -69,14 +66,11 @@ with tab_files:
     with st.container(border=True):
         section_card_header(
             "Local Tabular File Upload",
-            "Upload one or more tabular files (.csv, .tsv, .xlsx, .xls, .parquet, .json, .jsonl, .xml, .html) or inspect text/PDF sources (.txt, .log, .md, .rst, .sql, .pdf)."
+            "Upload one or more tabular files (.csv, .tsv, .xlsx, .xls, .parquet, .json, .jsonl, .xml, .html) or inspect text/PDF sources (.txt, .log, .md, .rst, .sql, .pdf).",
         )
         accepted_types = sorted(ext.lstrip(".") for ext in SUPPORTED_DATASET_EXTENSIONS)
         uploaded_files = st.file_uploader(
-            "Select dataset file(s)",
-            type=accepted_types,
-            accept_multiple_files=True,
-            key="file_uploader_tabular"
+            "Select dataset file(s)", type=accepted_types, accept_multiple_files=True, key="file_uploader_tabular"
         )
 
     _compute_upload_signature = compute_upload_signature
@@ -92,7 +86,9 @@ with tab_files:
             total_bytes = sum(getattr(f, "size", 0) for f in uploaded_files)
             max_aggregate_bytes = limits.MAX_AGGREGATE_UPLOAD_BYTES
             if total_bytes > max_aggregate_bytes:
-                st.error(f"Total upload size ({total_bytes / (1024 * 1024):.1f} MB) exceeds aggregate limit of {max_aggregate_bytes // (1024 * 1024)} MB.")
+                st.error(
+                    f"Total upload size ({total_bytes / (1024 * 1024):.1f} MB) exceeds aggregate limit of {max_aggregate_bytes // (1024 * 1024)} MB."
+                )
             else:
                 current_sig = _compute_upload_signature(uploaded_files)
                 last_sig = st.session_state.get("last_upload_signature")
@@ -133,7 +129,9 @@ with tab_files:
                             needed.__traceback__ = None
                             pending.append((target_name, needed))
                         except Exception as read_error:
-                            logger.warning("ingest failed for %s: %s: %s", target_name, type(read_error).__name__, read_error)
+                            logger.warning(
+                                "ingest failed for %s: %s: %s", target_name, type(read_error).__name__, read_error
+                            )
                             failures.append((target_name, sanitize_error_message(read_error)))
                             release_filename_reservation(target_name, directory=datasets_dir)
 
@@ -166,11 +164,13 @@ with tab_files:
                                     sanitized_combined = sanitize_for_csv_export(combined)
                                     csv_bytes = sanitized_combined.to_csv(index=False).encode("utf-8")
                                     if len(csv_bytes) > MAX_UPLOAD_BYTES:
-                                        merge_error = f"Combined dataset byte size ({len(csv_bytes)/(1024*1024):.1f} MB) exceeds maximum limit. Merge was aborted."
+                                        merge_error = f"Combined dataset byte size ({len(csv_bytes) / (1024 * 1024):.1f} MB) exceeds maximum limit. Merge was aborted."
                                         st.error(merge_error)
                                         file_name, df = None, None
                                     else:
-                                        saved_path = save_and_activate_dataset(combined, "combined_dataset.csv", sanitize=True)
+                                        saved_path = save_and_activate_dataset(
+                                            combined, "combined_dataset.csv", sanitize=True
+                                        )
                                         file_name = saved_path.name
                                         df = combined
                                         fresh_ingest = True
@@ -231,12 +231,10 @@ with tab_sqlite:
     with st.container(border=True):
         section_card_header(
             "SQLite Database Connector",
-            "Query or extract tables from a local SQLite database file (.db, .sqlite, .sqlite3)."
+            "Query or extract tables from a local SQLite database file (.db, .sqlite, .sqlite3).",
         )
         sqlite_file = st.file_uploader(
-            "Upload SQLite database file",
-            type=["db", "sqlite", "sqlite3"],
-            key="sqlite_uploader"
+            "Upload SQLite database file", type=["db", "sqlite", "sqlite3"], key="sqlite_uploader"
         )
 
         if sqlite_file:
@@ -274,7 +272,9 @@ with tab_sqlite:
                             else:
                                 safe_table = safe_stem(selected_table, fallback="table")
                                 saved_path = save_and_activate_dataset(sql_df, f"{safe_table}.csv", sanitize=True)
-                                st.success(f"Ingested `{saved_path.name}` ({sql_df.shape[0]:,} rows × {sql_df.shape[1]} columns).")
+                                st.success(
+                                    f"Ingested `{saved_path.name}` ({sql_df.shape[0]:,} rows × {sql_df.shape[1]} columns)."
+                                )
                                 st.rerun()
             except Exception as e:
                 st.error(f"SQLite error: {sanitize_error_message(e)}")
@@ -288,14 +288,11 @@ with tab_sqlite:
 # -----------------------------------------------------------------------------
 with tab_paste:
     with st.container(border=True):
-        section_card_header(
-            "Paste Tabular Text",
-            "Paste raw CSV, TSV, or pipe-delimited text."
-        )
+        section_card_header("Paste Tabular Text", "Paste raw CSV, TSV, or pipe-delimited text.")
         paste_text = st.text_area(
             "Paste structured data here (first row should be headers)",
             height=220,
-            placeholder="feature_a,feature_b,category,label\n1.2,3.4,GroupA,0\n5.6,7.8,GroupB,1\n..."
+            placeholder="feature_a,feature_b,category,label\n1.2,3.4,GroupA,0\n5.6,7.8,GroupB,1\n...",
         )
         col_p1, col_p2, col_p3 = st.columns([1.5, 1.5, 1])
         with col_p1:
@@ -333,9 +330,13 @@ with tab_paste:
                 except pd.errors.EmptyDataError:
                     st.warning("Pasted content contains no columns or data.")
                 except pd.errors.ParserError as parse_err:
-                    st.error(f"Malformed tabular data: Could not parse text with delimiter '{chosen_sep}'. Details: {parse_err}")
+                    st.error(
+                        f"Malformed tabular data: Could not parse text with delimiter '{chosen_sep}'. Details: {parse_err}"
+                    )
                 except Exception as exc:
-                    logger.warning("Quick-paste ingestion failed for '%s': %s: %s", target_name, type(exc).__name__, exc)
+                    logger.warning(
+                        "Quick-paste ingestion failed for '%s': %s: %s", target_name, type(exc).__name__, exc
+                    )
                     st.error(f"Ingestion error: {exc}")
 
 
@@ -345,8 +346,7 @@ with tab_paste:
 with tab_catalog:
     with st.container(border=True):
         section_card_header(
-            "Workspace Dataset Catalog",
-            "View and manage tabular datasets stored locally in the Datasets directory."
+            "Workspace Dataset Catalog", "View and manage tabular datasets stored locally in the Datasets directory."
         )
         ready_files = list_ready_datasets()
         if not ready_files:
@@ -357,11 +357,13 @@ with tab_catalog:
                 fpath = limits.DATASETS_DIR / rf
                 fsize_kb = fpath.stat().st_size / 1024
                 mtime_str = pd.to_datetime(fpath.stat().st_mtime, unit="s").strftime("%Y-%m-%d %H:%M:%S")
-                cat_rows.append({
-                    "Dataset": rf,
-                    "Size (KB)": f"{fsize_kb:.1f} KB",
-                    "Last Modified": mtime_str,
-                })
+                cat_rows.append(
+                    {
+                        "Dataset": rf,
+                        "Size (KB)": f"{fsize_kb:.1f} KB",
+                        "Last Modified": mtime_str,
+                    }
+                )
             st.dataframe(pd.DataFrame(cat_rows), width="stretch", hide_index=True)
 
             c_act1, c_act2 = st.columns(2)

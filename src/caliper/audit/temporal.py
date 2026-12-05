@@ -48,8 +48,7 @@ def _parse_temporal_pair(
     te_parsed, te_num, te_tz = _parse_single_temporal_series(test_raw, col_name)
     if tr_num != te_num:
         raise ValueError(
-            f"Time column {col_name!r} has incompatible dtypes across splits "
-            f"({train_raw.dtype} vs {test_raw.dtype})."
+            f"Time column {col_name!r} has incompatible dtypes across splits ({train_raw.dtype} vs {test_raw.dtype})."
         )
     if tr_num:
         return tr_parsed, te_parsed, True, False

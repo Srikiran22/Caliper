@@ -43,6 +43,7 @@ class TestDeploymentConfig(unittest.TestCase):
         self.assertIn("tests:", content)
         self.assertIn("docker-build:", content)
         self.assertIn("ruff check", content)
+        self.assertIn("ruff format --check", content)
         self.assertIn("mypy workbench", content)
         self.assertIn("test_architecture_boundaries.py", content)
         self.assertIn("pytest", content)
@@ -80,7 +81,16 @@ class TestDeploymentConfig(unittest.TestCase):
 
         data = tomllib.loads((self.root / "pyproject.toml").read_text(encoding="utf-8"))
         core_deps = [d.lower() for d in data["project"]["dependencies"]]
-        for forbidden in ("streamlit", "plotly", "reportlab", "matplotlib", "statsmodels", "pyarrow", "openpyxl", "xlrd"):
+        for forbidden in (
+            "streamlit",
+            "plotly",
+            "reportlab",
+            "matplotlib",
+            "statsmodels",
+            "pyarrow",
+            "openpyxl",
+            "xlrd",
+        ):
             self.assertFalse(
                 any(dep.startswith(forbidden) for dep in core_deps),
                 f"Core dependencies must not include {forbidden}: {core_deps}",
