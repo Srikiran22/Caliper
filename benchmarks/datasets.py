@@ -28,7 +28,7 @@ class BenchmarkDataset:
     source_url: str
     licence: str
     retrieval_note: str
-    sha256_expected: str | None
+    sha256_expected: str
     sha256_actual: str
     df: pd.DataFrame
     target_col: str
@@ -36,6 +36,21 @@ class BenchmarkDataset:
     time_col: str
     id_col: str | None
     feature_cols: tuple[str, ...]
+    feature_source: str = "unknown"
+    metadata_source: str = "unknown"
+
+
+def _verify_expected_sha256(spec: dict[str, Any], actual_sha: str, *, label: str) -> str:
+    """Validate that a dataset spec defines a non-empty sha256 digest matching actual_sha."""
+    expected = spec.get("sha256")
+    if not isinstance(expected, str) or not expected.strip():
+        raise ValueError(f"Benchmark spec for {label!r} must declare a non-empty 'sha256' checksum.")
+    expected_norm = expected.strip().lower()
+    if actual_sha.lower() != expected_norm:
+        raise ValueError(
+            f"Checksum mismatch for benchmark dataset {label!r}: expected {expected_norm}, got {actual_sha}"
+        )
+    return expected_norm
 
 
 def _load_parkinsons(spec: dict[str, Any]) -> tuple[pd.DataFrame, str]:
@@ -44,9 +59,6 @@ def _load_parkinsons(spec: dict[str, Any]) -> tuple[pd.DataFrame, str]:
     if not csv_path.is_file():
         raise FileNotFoundError(f"Benchmark dataset file missing: {csv_path}")
     actual_sha = sha256_file(csv_path)
-    expected = spec.get("sha256")
-    if expected and actual_sha != expected:
-        raise ValueError(f"Checksum mismatch for {csv_path}: expected {expected}, got {actual_sha}")
     df = pd.read_csv(csv_path)
     # Attach deterministic monotonic timestamp per subject cohort for unified temporal/group testing
     subj_codes = pd.factorize(df["subject_id"])[0]
@@ -130,6 +142,7 @@ def load_benchmark_dataset(name: str) -> BenchmarkDataset:
     if loader is None:
         raise ValueError(f"No offline loader registered for benchmark dataset {name!r}.")
     df, actual_sha = loader(spec)
+    expected_sha = _verify_expected_sha256(spec, actual_sha, label=name)
 
     target_col = str(spec["target_col"])
     group_col = str(spec["group_col"])
@@ -147,7 +160,7 @@ def load_benchmark_dataset(name: str) -> BenchmarkDataset:
         source_url=str(spec["source_url"]),
         licence=str(spec["licence"]),
         retrieval_note=str(spec["retrieval_note"]),
-        sha256_expected=spec.get("sha256"),
+        sha256_expected=expected_sha,
         sha256_actual=actual_sha,
         df=df,
         target_col=target_col,
@@ -155,6 +168,8 @@ def load_benchmark_dataset(name: str) -> BenchmarkDataset:
         time_col=time_col,
         id_col=id_col,
         feature_cols=feature_cols,
+        feature_source=str(spec.get("feature_source", "unknown")),
+        metadata_source=str(spec.get("metadata_source", "unknown")),
     )
 
 
