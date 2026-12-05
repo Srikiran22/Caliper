@@ -1,6 +1,22 @@
 # Caliper Checks Catalog & Failure Modes
 
-Every Caliper check returns a canonical `CheckResult` with status in `{PASS, WARN, FAIL, SKIPPED, NOT_APPLICABLE, ERROR}`, `sufficient_evidence`, and structured `evidence` metadata.
+Every Caliper check returns a canonical `CheckResult` with status in `{PASS, WARN, FAIL, SKIPPED, NOT_APPLICABLE, ERROR}`, `sufficient_evidence`, and structured `evidence` + `details` metadata.
+
+## Actionable Feedback & Distinction of Signals
+
+Failed and warned checks report five structured facts in JSON `details` and CLI output:
+
+1. **What failed:** `check_id`, `status`, and concise diagnosis in `message`.
+2. **Affected scope:** affected rows/entities/columns (`affected_rows` / `affected_rate` / `sample_*_ids` or `sample_violating_row_indices` without printing raw feature rows).
+3. **Observed value:** `metric` (and boundaries such as `train_min`, `train_max`, `test_min`, `embargo_cutoff`).
+4. **Policy threshold:** `threshold`.
+5. **Next step:** `recommended_action` in `details` (`Investigate: ...` in CLI text output).
+
+Caliper separates four distinct release signals:
+- **Schema/data corruption** (`schema_alignment` missing columns or dtype shifts): blocks when `critical_features` or `fail_on_drift = true`.
+- **Statistical/practical distribution shift** (`feature_drift`, `unseen_categories`): emits `WARN` by default so shifts trigger investigation rather than blind rejection.
+- **Measured model degradation** (`holdout_performance`, `baseline_lift`, `calibration`, `worst_slice`): requires ground-truth labels via `caliper evaluate`.
+- **Insufficient evidence** (`SKIPPED`, `ERROR`, or `sufficient_evidence = false`): stays visibly unverified rather than passing, causing `caliper release check` to emit `INCONCLUSIVE` when required.
 
 ## Audit Checks (`caliper audit`)
 

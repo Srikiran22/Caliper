@@ -4,11 +4,11 @@ Keep changes small, tested, offline, and within existing module boundaries.
 
 ## Development setup
 
-1. Follow [docs/SETUP.md](docs/SETUP.md) to create `.venv` and install dependencies (`pip install -r requirements.txt` and `pip install -e ".[dev]"`).
+1. Follow [docs/SETUP.md](docs/SETUP.md) to create `.venv` and install canonical dependencies (`pip install -e ".[all,dev]"`).
 2. Run lint, typecheck, static checks, and tests before pushing:
    ```bash
    ruff check .
-   mypy utils pages app.py scripts src/caliper
+   mypy utils pages app.py scripts src/caliper benchmarks
    python scripts/verify_pipeline.py --check-only
    pytest --cov=utils --cov=src/caliper --cov-report=term-missing --cov-fail-under=80
    ```
@@ -23,9 +23,10 @@ Keep changes small, tested, offline, and within existing module boundaries.
 
 ## Conventions
 
-- Keep parsing, statistics, ML, and security logic inside `utils/`, leaving `app.py` and `pages/` as Streamlit UI wrappers.
-- Keep file, row, column, and memory limits in `utils/limits.py` and path containment in `utils/paths/`.
+- Keep standalone SDK/CLI logic (`audit`, `evaluation`, `drift`, `bundle`, `release`, `io`, `splitting`, `policy`) inside `src/caliper/` with zero Streamlit/Plotly imports; keep legacy workbench wrappers in `utils/` and Streamlit UI wrappers in `app.py` and `pages/`.
+- Keep file, row, column, and memory limits in `src/caliper/io/limits.py` (mirrored by `utils/limits.py`) and path containment in `utils/paths/`.
 - Keep ML preprocessing inside scikit-learn `Pipeline` and `ColumnTransformer` objects instead of fitting transforms before the train/test split.
-- Keep HMAC-SHA256 signing and in-memory signature verification around `.joblib` reads and writes (`utils/model_security.py`, `utils/ml/`).
+- Keep Ed25519 manifest signing and single-read in-memory verification for release bundles (`src/caliper/bundle/`) and HMAC-SHA256 verification for local workbench artifacts (`utils/model_security.py`, `utils/ml/`).
+- Update `pyproject.toml` as the canonical source of dependencies and keep `requirements.txt` synchronized (`tests/test_deployment_config.py` verifies parity).
 - Update impacted docs alongside behavior changes, and record architectural trade-offs as numbered files in `docs/decisions/` per [docs/decisions/README.md](docs/decisions/README.md).
 - Add offline regression tests in `tests/` for bug fixes, parser edge cases, statistical calculations, or security checks.

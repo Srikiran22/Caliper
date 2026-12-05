@@ -4,6 +4,21 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Added
+- End-to-end group-aware CI release-gate example ([`examples/ci_release_gate/`](examples/ci_release_gate/README.md)) with `workflow.yml`, `caliper.toml`, and `run_release_gate.py`.
+- Benchmark improvements in [`benchmarks/`](benchmarks/run.py): separated IID no-shift false-alarm control (`N1_iid_no_shift`) from clean grouped/chronological split variance (`N2_grouped_temporal_clean_split`), controlled drift effect-size sweep (`0.25..1.50 SD`), universal SHA-256 spec enforcement across all four dataset specs, explicit feature/metadata provenance columns, and recorded `git_commit` revision.
+- Packaging and repository metadata: `src/caliper/py.typed` (PEP 561), `[project.urls]` and `keywords` in `pyproject.toml`, `CITATION.cff`, `.github/ISSUE_TEMPLATE/audit_false_positive.yml`, `docs/README.md`, and `docs/GLOSSARY.md`.
+
+### Changed
+- Consolidated `pyproject.toml` as the single dependency source of truth (syncing `requirements.txt` with `[all]` including `cryptography`, updating CI to `pip install -e ".[all,dev]"` across Python `3.11`/`3.12`/`3.13`, and expanding `mypy` to cover `benchmarks`).
+- Enriched failed/warned `CheckResult` payloads (`affected_rows`/`affected_rate`, temporal boundaries/indices, and `recommended_action`) and drift CLI summaries (`ks_stat`, `ks_qvalue`, `wasserstein_normalized`, `iqr_reference`, `tvd`, sample sizes).
+- Clarified SDK (`src/caliper`) vs. optional root Streamlit workbench distribution boundaries, Ed25519 vs. local HMAC trust models, and `joblib`/pickle signing provenance caveats across `README.md`, `SECURITY.md`, `docs/SECURITY_MODEL.md`, `docs/ARCHITECTURE.md`, `docs/CI.md`, `docs/SETUP.md`, `docs/TESTING.md`, and `ADR-009`.
+
+### Fixed
+- Anchored `.gitignore` rules (`/Datasets/`, `/Reports/`, `/Models/`) so `benchmarks/datasets/*.toml` are no longer ignored on case-insensitive filesystems, and tracked all four dataset specs.
+- Eliminated the verify-to-load TOCTOU race in `src/caliper/bundle/loader.py` and `verify.py` via single-read atomic `read_verified_artifact_bytes()`.
+- Fixed `caliper.fingerprint.get_caliper_version()` so source checkouts resolve version directly from `pyproject.toml` without being shadowed by stale local `.egg-info`.
+
 ## [3.0.0] - 2026-12-05
 
 ### Added

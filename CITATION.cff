@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use Caliper in research, benchmarks, or ML validation workflows, please cite it using this metadata."
+title: "Caliper"
+version: 3.0.0
+date-released: 2026-12-05
+type: software
+license: MIT
+repository-code: "https://github.com/Srikiran22/Caliper"
+url: "https://github.com/Srikiran22/Caliper"
+authors:
+  - name: "Srikiran"
+keywords:
+  - machine-learning
+  - tabular
+  - data-leakage
+  - validation
+  - release-gate
+  - drift-detection
+  - ed25519

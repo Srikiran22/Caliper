@@ -48,7 +48,11 @@ class TestDeploymentConfig(unittest.TestCase):
         self.assertIn("--cov=utils", content)
         self.assertIn("--cov=src/caliper", content)
         self.assertIn("--cov-fail-under=80", content)
+        self.assertIn(".[all,dev]", content)
+        self.assertIn("src/caliper benchmarks", content)
         self.assertIn("3.11", content)
+        self.assertIn("3.12", content)
+        self.assertIn("3.13", content)
         self.assertIn("contents: read", content)
         self.assertIn("persist-credentials: false", content)
         uses_lines = [line.strip() for line in content.splitlines() if line.strip().startswith("uses:")]
@@ -59,6 +63,8 @@ class TestDeploymentConfig(unittest.TestCase):
         self.assertTrue((self.root / ".github" / "CODEOWNERS").is_file(), ".github/CODEOWNERS should exist")
         self.assertTrue((self.root / ".github" / "PULL_REQUEST_TEMPLATE.md").is_file())
         self.assertTrue((self.root / ".github" / "ISSUE_TEMPLATE" / "bug_report.yml").is_file())
+        self.assertTrue((self.root / ".github" / "ISSUE_TEMPLATE" / "audit_false_positive.yml").is_file())
+        self.assertTrue((self.root / "CITATION.cff").is_file(), "CITATION.cff should exist")
         self.assertTrue((self.root / ".env.example").is_file(), ".env.example should exist")
         self.assertTrue((self.root / "Makefile").is_file(), "Makefile should exist")
 
@@ -80,12 +86,26 @@ class TestDeploymentConfig(unittest.TestCase):
         for extra_name in ("data", "ui", "report", "security", "dev", "all"):
             self.assertIn(extra_name, extras)
         self.assertIn("jsonschema", " ".join(extras["dev"]).lower())
+        self.assertIn("keywords", data["project"])
+        self.assertIn("urls", data["project"])
 
         pkg_find = data["tool"]["setuptools"]["packages"]["find"]
         self.assertEqual(pkg_find["where"], ["src"])
         self.assertEqual(pkg_find["include"], ["caliper*"])
         self.assertNotIn("py-modules", data["tool"]["setuptools"])
-        self.assertIn("schemas/*.json", data["tool"]["setuptools"]["package-data"]["caliper"])
+        pkg_data = data["tool"]["setuptools"]["package-data"]["caliper"]
+        self.assertIn("schemas/*.json", pkg_data)
+        self.assertIn("py.typed", pkg_data)
+        self.assertTrue((self.root / "src" / "caliper" / "py.typed").is_file())
+
+        # Verify requirements.txt stays strictly synchronized with pyproject.toml [dependencies] + [all]
+        req_lines = []
+        for raw_line in (self.root / "requirements.txt").read_text(encoding="utf-8").splitlines():
+            stripped = raw_line.split("#", 1)[0].strip()
+            if stripped:
+                req_lines.append(stripped)
+        expected_reqs = [*data["project"]["dependencies"], *extras["all"]]
+        self.assertEqual(sorted(req_lines), sorted(expected_reqs))
 
         dockerfile = (self.root / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn("/app/src", dockerfile)

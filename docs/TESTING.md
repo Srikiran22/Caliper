@@ -42,12 +42,12 @@ python scripts/verify_pipeline.py --check-only
 # Full verification runner (static checks and tests)
 python scripts/verify_pipeline.py
 
-# Pytest with coverage
-pytest --cov=utils --cov-report=term-missing
+# Pytest with 80% coverage gate across utils/ and src/caliper/
+pytest --cov=utils --cov=src/caliper --cov-report=term-missing --cov-fail-under=80
 
 # Lint and static typecheck
 ruff check .
-mypy utils pages app.py scripts
+mypy utils pages app.py scripts src/caliper benchmarks
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs three jobs in parallel: `lint-and-types` (`ruff check`, `mypy utils pages app.py scripts`, `scripts/verify_pipeline.py --check-only`), `tests` (`pytest --cov=utils --cov-report=term-missing --cov-fail-under=75` on Python `3.11` and `3.12` plus demo drift verification), and `docker-build`. Dependabot (`.github/dependabot.yml`) checks `pip` and `github-actions` weekly.
+GitHub Actions (`.github/workflows/ci.yml`) runs three jobs in parallel: `lint-and-types` (`ruff check`, `mypy utils pages app.py scripts src/caliper benchmarks`, `scripts/verify_pipeline.py --check-only`), `tests` (`pip install -e ".[all,dev]"` and `pytest --cov=utils --cov=src/caliper --cov-report=term-missing --cov-fail-under=80` on Python `3.11`, `3.12`, and `3.13`, plus deterministic demo, hero demo, PR benchmark tier, and clean non-editable install smoke test), and `docker-build`. Dependabot (`.github/dependabot.yml`) checks `pip` and `github-actions` weekly.
