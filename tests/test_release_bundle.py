@@ -1,0 +1,410 @@
+"""Tests for Phase 5: Ed25519 bundles, canary tamper rejection, model cards, and release check."""
+
+from __future__ import annotations
+
+import datetime
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from typing import Any
+
+import joblib
+import numpy as np
+import pandas as pd
+
+from caliper.audit import audit_to_dict, run_audit
+from caliper.bundle import (
+    BundleVerificationError,
+    add_key_to_keyring,
+    build_manifest_payload,
+    canonical_json_bytes,
+    generate_ed25519_keypair,
+    load_model,
+    package_bundle,
+    verify_bundle,
+)
+from caliper.evaluation import evaluate
+from caliper.policy import EvaluationPolicy, load_release_policy
+from caliper.release import release_check
+from tests._subprocess_env import build_subprocess_env
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _touch_canary(canary_path_str: str) -> str:
+    Path(canary_path_str).write_text("CANARY_TRIGGERED\n", encoding="utf-8")
+    return "loaded"
+
+
+class _CanaryPicklePayload:
+    """Pickle payload whose deserialization touches a canary file on disk."""
+
+    def __init__(self, canary_path: str) -> None:
+        self.canary_path = canary_path
+
+    def __reduce__(self) -> tuple[Any, tuple[str]]:
+        return (_touch_canary, (self.canary_path,))
+
+
+def _write_clean_evidence(work_dir: Path, *, min_cal_positives: int = 10, min_slice_rows: int = 10) -> tuple[Path, Path, Path]:
+    rng = np.random.default_rng(42)
+    n = 180
+    x1 = rng.normal(size=n)
+    x2 = rng.normal(size=n)
+    logits = 1.6 * x1 - 0.8 * x2
+    probs = 1.0 / (1.0 + np.exp(-logits))
+    y = (rng.random(n) < probs).astype(int)
+    df = pd.DataFrame(
+        {
+            "grp": [f"g{i // 3}" for i in range(n)],
+            "cohort": np.where(np.arange(n) % 2 == 0, "A", "B"),
+            "x1": x1,
+            "x2": x2,
+            "target": y,
+        }
+    )
+
+    train_df = df.iloc[:120].reset_index(drop=True)
+    test_df = df.iloc[120:].reset_index(drop=True)
+    audit_res = run_audit(train_df, test_df, group_col="grp", target_col="target")
+    audit_doc = audit_to_dict(audit_res, train_rows=len(train_df), test_rows=len(test_df), include_timestamp=False)
+    audit_path = work_dir / "audit.json"
+    audit_path.write_text(json.dumps(audit_doc, indent=2), encoding="utf-8")
+
+    eval_rep = evaluate(
+        df,
+        target_col="target",
+        strategy="group",
+        group_col="grp",
+        model="logistic_regression",
+        policy=EvaluationPolicy(
+            min_calibration_positives=min_cal_positives,
+            max_ece=0.35,
+            min_slice_rows=min_slice_rows,
+            min_slice_fraction=0.05,
+            max_worst_slice_gap=0.50,
+            slice_cols=("cohort",),
+        ),
+        seed=42,
+        include_timestamp=False,
+    )
+    eval_path = work_dir / "evaluation.json"
+    eval_path.write_text(json.dumps(eval_rep.to_dict(include_timestamp=False), indent=2), encoding="utf-8")
+
+    from sklearn.linear_model import LogisticRegression
+
+    clf = LogisticRegression(random_state=42).fit(train_df[["x1", "x2"]], train_df["target"])
+    model_path = work_dir / "model.joblib"
+    joblib.dump(clf, model_path)
+    return audit_path, eval_path, model_path
+
+
+class Phase5ReleaseBundleTests(unittest.TestCase):
+    def test_release_policy_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "caliper.toml"
+            p.write_text(
+                "[release]\n"
+                'required_checks = ["group_leakage", "artifact_signature"]\n'
+                "require_signature = false\n"
+                "fail_on_warning = true\n"
+                "inconclusive_exit_code = 4\n",
+                encoding="utf-8",
+            )
+            pol = load_release_policy(p)
+            self.assertEqual(pol.required_checks, ("group_leakage", "artifact_signature"))
+            self.assertFalse(pol.require_signature)
+            self.assertTrue(pol.fail_on_warning)
+            self.assertEqual(pol.inconclusive_exit_code, 4)
+
+            bad = Path(tmp) / "bad.toml"
+            bad.write_text("[release]\ninconclusive_exit_code = 99\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_release_policy(bad)
+
+    def test_canonical_manifest_rfc8785_determinism(self) -> None:
+        a = {"b": 1.0, "a": {"z": -0.0, "y": "hello"}}
+        b = {"a": {"y": "hello", "z": 0}, "b": 1}
+        self.assertEqual(canonical_json_bytes(a), canonical_json_bytes(b))
+        self.assertEqual(canonical_json_bytes(a), b'{"a":{"y":"hello","z":0},"b":1}')
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp) / "bundle"
+            tdir.mkdir()
+            (tdir / "alpha.txt").write_text("abc", encoding="utf-8")
+            (tdir / "beta.json").write_text('{"k":1}\n', encoding="utf-8")
+            m1 = canonical_json_bytes(build_manifest_payload(tdir, key_id="k1", include_timestamp=False))
+            m2 = canonical_json_bytes(build_manifest_payload(tdir, key_id="k1", include_timestamp=False))
+            self.assertEqual(m1, m2)
+
+    def test_canary_payload_never_deserialized_on_tamper_or_bad_key(self) -> None:
+        env = build_subprocess_env()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            canary_file = root / "canary_executed.txt"
+            audit_p, eval_p, _ = _write_clean_evidence(root)
+
+            # Save canary pickle as model.joblib
+            canary_model = root / "canary_model.joblib"
+            joblib.dump(_CanaryPicklePayload(str(canary_file)), canary_model)
+
+            priv_p = root / "keys" / "prod.pem"
+            kr_p = root / "trusted-keys.json"
+            entry = generate_ed25519_keypair("prod-2026", priv_p, keyring_path=kr_p)
+
+            bundle_dir = root / "release_bundle"
+            package_bundle(
+                bundle_dir,
+                audit_path=audit_p,
+                evaluation_path=eval_p,
+                model=canary_model,
+                private_key_path=priv_p,
+                key_id="prod-2026",
+                include_timestamp=False,
+            )
+
+            # Delete private key to verify offline verification with ONLY public keyring
+            priv_p.unlink()
+            ver_ok = verify_bundle(bundle_dir, keyring_path=kr_p, include_timestamp=False)
+            self.assertTrue(ver_ok.passed)
+            self.assertEqual(ver_ok.exit_code, 0)
+            self.assertFalse(canary_file.exists())
+
+            # 1-byte flip in model.joblib -> CLI verify exits 4 and load_model refuses BEFORE canary runs
+            raw_model = bytearray((bundle_dir / "model.joblib").read_bytes())
+            raw_model[-1] ^= 0x01
+            (bundle_dir / "model.joblib").write_bytes(bytes(raw_model))
+
+            p_tamper = subprocess.run(
+                [sys.executable, "-m", "caliper", "verify", str(bundle_dir), "--keyring", str(kr_p), "--json"],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_tamper.returncode, 4, msg=p_tamper.stderr + p_tamper.stdout)
+            with self.assertRaises(BundleVerificationError):
+                load_model(bundle_dir, keyring=kr_p)
+            self.assertFalse(canary_file.exists(), "Tampered model must NEVER be deserialized!")
+
+            # Restore model.joblib, tamper 1 byte in audit.json -> still rejected before model load
+            (bundle_dir / "model.joblib").write_bytes(canary_model.read_bytes())
+            audit_bytes = bytearray((bundle_dir / "audit.json").read_bytes())
+            audit_bytes[0] = ord(" ") if audit_bytes[0] != ord(" ") else ord("\n")
+            (bundle_dir / "audit.json").write_bytes(bytes(audit_bytes))
+            ver_audit_tamper = verify_bundle(bundle_dir, keyring_path=kr_p)
+            self.assertFalse(ver_audit_tamper.passed)
+            self.assertEqual(ver_audit_tamper.exit_code, 4)
+            self.assertFalse(canary_file.exists())
+
+            # Restore audit.json, test revoked / expired / unknown keyring states
+            (bundle_dir / "audit.json").write_bytes(audit_p.read_bytes())
+            revoked_kr = root / "revoked-keys.json"
+            add_key_to_keyring(
+                revoked_kr,
+                type(entry)(
+                    key_id=entry.key_id,
+                    public_key_b64=entry.public_key_b64,
+                    revoked=True,
+                ),
+            )
+            self.assertEqual(verify_bundle(bundle_dir, keyring_path=revoked_kr).exit_code, 4)
+
+            expired_kr = root / "expired-keys.json"
+            add_key_to_keyring(
+                expired_kr,
+                type(entry)(
+                    key_id=entry.key_id,
+                    public_key_b64=entry.public_key_b64,
+                    not_after="2020-01-01T00:00:00Z",
+                ),
+            )
+            self.assertEqual(
+                verify_bundle(
+                    bundle_dir,
+                    keyring_path=expired_kr,
+                    now=datetime.datetime(2026, 12, 5, tzinfo=datetime.UTC),
+                ).exit_code,
+                4,
+            )
+
+            other_kr = root / "other-keys.json"
+            generate_ed25519_keypair("other-key", root / "keys" / "other.pem", keyring_path=other_kr)
+            self.assertEqual(verify_bundle(bundle_dir, keyring_path=other_kr).exit_code, 4)
+            self.assertFalse(canary_file.exists())
+
+    def test_load_model_legacy_trusted_flag_and_verified_bundle_roundtrip(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            audit_p, eval_p, model_p = _write_clean_evidence(root)
+            priv_p = root / "keys" / "sign.pem"
+            kr_p = root / "keyring.json"
+            generate_ed25519_keypair("k1", priv_p, keyring_path=kr_p)
+
+            # Legacy file refused unless trusted=True
+            with self.assertRaises(BundleVerificationError):
+                load_model(model_p)
+            with self.assertLogs("caliper.bundle", level="WARNING"):
+                legacy_loaded = load_model(model_p, trusted=True)
+            self.assertTrue(hasattr(legacy_loaded, "predict"))
+
+            bundle_dir = root / "release"
+            package_bundle(
+                bundle_dir,
+                audit_path=audit_p,
+                evaluation_path=eval_p,
+                model=model_p,
+                private_key_path=priv_p,
+                key_id="k1",
+                include_timestamp=False,
+            )
+
+            # Validate model_card.json against schema
+            card = json.loads((bundle_dir / "model_card.json").read_text(encoding="utf-8"))
+            self.assertTrue(card["limitations"])
+            try:
+                import jsonschema  # type: ignore[import-untyped]
+
+                schema = json.loads(
+                    (PROJECT_ROOT / "src" / "caliper" / "schemas" / "model_card-1.0.json").read_text(encoding="utf-8")
+                )
+                jsonschema.validate(instance=card, schema=schema)
+            except ImportError:
+                pass
+
+            bundle_model = load_model(bundle_dir, keyring=kr_p)
+            self.assertTrue(hasattr(bundle_model, "predict"))
+
+    def test_release_check_approved_rejected_and_inconclusive_cli(self) -> None:
+        env = build_subprocess_env()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            priv_p = root / "keys" / "rel.pem"
+            kr_p = root / "keyring.json"
+            generate_ed25519_keypair("rel-key", priv_p, keyring_path=kr_p)
+
+            # 1) APPROVED bundle
+            audit_p, eval_p, model_p = _write_clean_evidence(root)
+            pol_p = root / "caliper.toml"
+            pol_p.write_text(
+                '[release]\nrequired_checks = ["group_leakage", "exact_duplicate_overlap", "calibration", "artifact_signature"]\n'
+                "require_signature = true\n",
+                encoding="utf-8",
+            )
+            bundle_ok = root / "bundle_ok"
+            package_bundle(
+                bundle_ok,
+                audit_path=audit_p,
+                evaluation_path=eval_p,
+                model=model_p,
+                policy_path=pol_p,
+                private_key_path=priv_p,
+                key_id="rel-key",
+                include_timestamp=False,
+            )
+            dec_ok = root / "decision_ok.json"
+            p_ok = subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "caliper",
+                    "release",
+                    "check",
+                    str(bundle_ok),
+                    "--policy",
+                    str(pol_p),
+                    "--keyring",
+                    str(kr_p),
+                    "-o",
+                    str(dec_ok),
+                    "--no-timestamp",
+                    "--json",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(p_ok.returncode, 0, msg=p_ok.stderr + p_ok.stdout)
+            d_ok = json.loads(p_ok.stdout)
+            self.assertEqual(d_ok["decision"], "APPROVED")
+
+            try:
+                import jsonschema  # type: ignore[import-untyped]
+
+                rel_schema = json.loads(
+                    (PROJECT_ROOT / "src" / "caliper" / "schemas" / "release-1.0.json").read_text(encoding="utf-8")
+                )
+                jsonschema.validate(instance=d_ok, schema=rel_schema)
+            except ImportError:
+                pass
+
+            # 2) INCONCLUSIVE when required check ('calibration') was SKIPPED due to min_calibration_positives=999
+            sub_skip = root / "skip_src"
+            sub_skip.mkdir()
+            audit_s, eval_s, model_s = _write_clean_evidence(sub_skip, min_cal_positives=999)
+            bundle_inc = root / "bundle_inc"
+            package_bundle(
+                bundle_inc,
+                audit_path=audit_s,
+                evaluation_path=eval_s,
+                model=model_s,
+                policy_path=pol_p,
+                private_key_path=priv_p,
+                key_id="rel-key",
+                include_timestamp=False,
+            )
+            rep_inc = release_check(bundle_inc, policy=pol_p, keyring=kr_p, include_timestamp=False)
+            self.assertEqual(rep_inc.decision, "INCONCLUSIVE")
+            self.assertEqual(rep_inc.exit_code, 1)
+
+            # 3) REJECTED when a check FAILs (inject failed group_leakage check)
+            bad_audit = json.loads(audit_p.read_text(encoding="utf-8"))
+            for chk in bad_audit["checks"]:
+                if chk["check_id"] == "group_leakage":
+                    chk["status"] = "FAIL"
+                    chk["message"] = "Simulated leaked group"
+            bad_audit_p = root / "bad_audit.json"
+            bad_audit_p.write_text(json.dumps(bad_audit), encoding="utf-8")
+            bundle_rej = root / "bundle_rej"
+            package_bundle(
+                bundle_rej,
+                audit_path=bad_audit_p,
+                evaluation_path=eval_p,
+                model=model_p,
+                policy_path=pol_p,
+                private_key_path=priv_p,
+                key_id="rel-key",
+                include_timestamp=False,
+            )
+            rep_rej = release_check(bundle_rej, policy=pol_p, keyring=kr_p, include_timestamp=False)
+            self.assertEqual(rep_rej.decision, "REJECTED")
+            self.assertEqual(rep_rej.exit_code, 1)
+
+    def test_headless_bundle_and_release_imports_without_streamlit_or_utils(self) -> None:
+        env = build_subprocess_env()
+        code = "\n".join(
+            [
+                "import sys",
+                "for mod in ('streamlit', 'plotly', 'utils', 'pages'):",
+                "    sys.modules[mod] = None",
+                "import caliper",
+                "from caliper.bundle import package_bundle, verify_bundle, load_model",
+                "from caliper.release import release_check",
+            ]
+        )
+        proc = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+
+    def test_no_unverified_model_load_outside_bundle_loader(self) -> None:
+        sdk_root = PROJECT_ROOT / "src" / "caliper"
+        allowed_loader = (sdk_root / "bundle" / "loader.py").resolve()
+        for py_file in sorted(sdk_root.rglob("*.py")):
+            if py_file.resolve() == allowed_loader:
+                continue
+            text = py_file.read_text(encoding="utf-8")
+            self.assertNotIn("joblib.load(", text, f"Disallowed joblib.load in {py_file}")
+            self.assertNotIn("pickle.load", text, f"Disallowed pickle.load in {py_file}")

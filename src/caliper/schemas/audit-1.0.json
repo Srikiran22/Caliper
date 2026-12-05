@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://caliper.dev/schemas/audit-1.0.json",
+  "title": "Caliper Audit Envelope v1.0",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "tool",
+    "command",
+    "decision",
+    "passed",
+    "exit_code",
+    "inputs",
+    "policy",
+    "environment",
+    "checks"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "tool": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "command": { "const": "audit" },
+    "decision": { "enum": ["APPROVED", "REJECTED", "INCONCLUSIVE"] },
+    "passed": { "type": "boolean" },
+    "exit_code": { "type": "integer", "minimum": 0, "maximum": 4 },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "train": { "$ref": "#/$defs/input_split" },
+        "test": { "$ref": "#/$defs/input_split" }
+      },
+      "additionalProperties": false
+    },
+    "policy": {
+      "type": "object",
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": { "type": ["string", "null"] },
+        "sha256": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "environment": {
+      "type": "object",
+      "required": ["python", "pandas", "scikit-learn"],
+      "properties": {
+        "python": { "type": "string" },
+        "pandas": { "type": "string" },
+        "scikit-learn": { "type": "string" }
+      },
+      "additionalProperties": true
+    },
+    "checks": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/check_result" }
+    },
+    "generated_at": { "type": ["string", "null"] },
+    "error": { "type": "string" },
+    "train_rows": { "type": "integer", "minimum": 0 },
+    "test_rows": { "type": "integer", "minimum": 0 }
+  },
+  "$defs": {
+    "input_split": {
+      "type": "object",
+      "required": ["rows", "cols", "sha256", "schema_fingerprint"],
+      "properties": {
+        "rows": { "type": "integer", "minimum": 0 },
+        "cols": { "type": "integer", "minimum": 0 },
+        "sha256": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "schema_fingerprint": { "type": "string", "minLength": 64, "maxLength": 64 }
+      },
+      "additionalProperties": false
+    },
+    "check_result": {
+      "type": "object",
+      "required": [
+        "check_id",
+        "status",
+        "message",
+        "metric",
+        "threshold",
+        "check_version",
+        "sufficient_evidence",
+        "evidence",
+        "details"
+      ],
+      "properties": {
+        "check_id": { "type": "string", "minLength": 1 },
+        "status": {
+          "enum": ["PASS", "WARN", "FAIL", "SKIPPED", "NOT_APPLICABLE", "ERROR"]
+        },
+        "message": { "type": "string" },
+        "metric": { "type": ["number", "integer", "string", "null"] },
+        "threshold": { "type": ["number", "integer", "string", "null"] },
+        "check_version": { "type": "string", "minLength": 1 },
+        "sufficient_evidence": { "type": "boolean" },
+        "evidence": { "type": "object" },
+        "details": { "type": "object" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
