@@ -110,7 +110,7 @@ jobs:
           /tmp/caliper-clean/bin/pip install /tmp/caliper-dist/*.whl
           /tmp/caliper-clean/bin/caliper --version
           /tmp/caliper-clean/bin/caliper audit --help
-          /tmp/caliper-clean/bin/python -c "import importlib.util, caliper; assert importlib.util.find_spec('workbench') is None; assert importlib.util.find_spec('streamlit') is None"
+          /tmp/caliper-clean/bin/python -I -c "import importlib.util, caliper; assert importlib.util.find_spec('workbench') is None; assert importlib.util.find_spec('streamlit') is None"
           /tmp/caliper-clean/bin/python examples/hero_demo.py
           /tmp/caliper-clean/bin/python examples/temporal_evaluation_walkthrough.py
           /tmp/caliper-clean/bin/pip install ".[security]"
