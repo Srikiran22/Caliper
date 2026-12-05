@@ -85,10 +85,12 @@ jobs:
       - name: Run test suite with coverage gate
         run: pytest --cov=utils --cov=src/caliper --cov-report=term-missing --cov-fail-under=80
 
-      - name: Smoke-test deterministic demo, hero demo & PR benchmark tier
+      - name: Smoke-test deterministic demo, hero demo, CI gate example & PR benchmark tier
         run: |
           python scripts/generate_demo_data.py --output-dir /tmp/caliper-demo --verify-drift
           python examples/hero_demo.py
+          python examples/ci_release_gate/run_release_gate.py --work-dir /tmp/caliper-ci-gate
+          test -z "$(find /tmp/caliper-ci-gate -name '*.pem')"
           python benchmarks/run.py --tier pr --output-json /tmp/caliper-bench-pr.json
 
       - name: Smoke-test clean non-editable install in fresh venv

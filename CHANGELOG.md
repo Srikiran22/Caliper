@@ -5,8 +5,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 ## [Unreleased]
 
 ### Added
-- End-to-end group-aware CI release-gate example ([`examples/ci_release_gate/`](examples/ci_release_gate/README.md)) with `workflow.yml`, `caliper.toml`, and `run_release_gate.py`.
-- Benchmark improvements in [`benchmarks/`](benchmarks/run.py): separated IID no-shift false-alarm control (`N1_iid_no_shift`) from clean grouped/chronological split variance (`N2_grouped_temporal_clean_split`), controlled drift effect-size sweep (`0.25..1.50 SD`), universal SHA-256 spec enforcement across all four dataset specs, explicit feature/metadata provenance columns, and recorded `git_commit` revision.
+- `.gitattributes` enforcing consistent LF line endings across `.csv`, `.toml`, `.py`, `.md`, `.yml`, `.yaml`, `.json`, and `.sh` files across Windows and Linux checkouts.
+- Frozen offline LF CSV benchmark fixtures under `benchmarks/data/` (`breast_cancer.csv`, `diabetes.csv`, `bank_marketing_temporal.csv`) paired with LF-normalized `examples/data/parkinsons.csv` so all benchmark SHA-256 checks are invariant across OS line endings and upstream `pandas`/`scikit-learn` versions.
+- Cross-platform canonical DataFrame/schema fingerprinting in `caliper.fingerprint` (immune to `os.linesep`, `-0.0` vs `0.0`, NaN representations, datetime precision, and pandas 2 vs 3 string dtypes).
+- End-to-end group-aware CI release-gate example ([`examples/ci_release_gate/`](examples/ci_release_gate/README.md)) executing `caliper audit -> evaluate -> drift -> package -> release check` with external secret/keyring signing, `.pem`-free artifact checks, and independent download-and-verify deployment gating, smoke-tested directly in `.github/workflows/ci.yml`.
+- Benchmark improvements in [`benchmarks/`](benchmarks/run.py): separated IID no-shift false-alarm control (`N1_iid_no_shift`) from clean grouped/chronological split variance (`N2_grouped_temporal_clean_split`), controlled drift effect-size sweep (`0.25..1.50 SD`) with per-dataset breakdown in `docs/BENCHMARKS.md`, universal SHA-256 spec enforcement, provenance columns, `caliper_source_version` vs `caliper_installed_version`, and `git_commit` freshness checks.
 - Packaging and repository metadata: `src/caliper/py.typed` (PEP 561), `[project.urls]` and `keywords` in `pyproject.toml`, `CITATION.cff`, `.github/ISSUE_TEMPLATE/audit_false_positive.yml`, `docs/README.md`, and `docs/GLOSSARY.md`.
 
 ### Changed

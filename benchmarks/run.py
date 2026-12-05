@@ -85,6 +85,7 @@ def _collect_git_revision() -> tuple[str, bool]:
 
 def _collect_environment() -> dict[str, Any]:
     git_commit, git_dirty = _collect_git_revision()
+    installed_caliper = _pkg_version("caliper")
     return {
         "python": platform.python_version(),
         "os": f"{platform.system()} {platform.release()}",
@@ -93,8 +94,9 @@ def _collect_environment() -> dict[str, Any]:
         "git_commit": git_commit,
         "git_dirty": git_dirty,
         "caliper_source_version": get_caliper_version(),
+        "caliper_installed_version": installed_caliper,
         "packages": {
-            "caliper": _pkg_version("caliper"),
+            "caliper": installed_caliper,
             "numpy": _pkg_version("numpy"),
             "pandas": _pkg_version("pandas"),
             "scipy": _pkg_version("scipy"),
@@ -358,7 +360,8 @@ def render_benchmarks_markdown(results: dict[str, Any], *, results_rel_path: str
         "",
         f"- **Tier:** `{tier}` (`{n_seeds}` seeds per dataset)",
         f"- **Source revision:** `caliper {env.get('caliper_source_version', env['packages']['caliper'])}` (`git {env.get('git_commit', 'unavailable')}`, dirty=`{env.get('git_dirty', False)}`)",
-        f"- **Runtime:** Python `{env['python']}` on `{env['os']}` (`{env['architecture']}`, `{env['cpu_count_logical']}` logical CPUs)",
+        f"- **Installed package metadata:** `caliper {env.get('caliper_installed_version', env['packages']['caliper'])}` (note: source checkout imports `src/caliper/` directly via `sys.path`)",
+        f"- **Runtime:** Python `{env['python']}` on `{env['os']}` (`{env['architecture']}`, `{env['cpu_count_logical']}` logical CPUs) (CI matrix verifies Python `3.11`, `3.12`, and `3.13`)",
         f"- **Core Libraries:** `numpy {env['packages']['numpy']}`, `pandas {env['packages']['pandas']}`, "
         f"`scikit-learn {env['packages']['scikit-learn']}`, `scipy {env['packages']['scipy']}`",
         "",
@@ -420,6 +423,26 @@ def render_benchmarks_markdown(results: dict[str, Any], *, results_rel_path: str
             f"| `+{sw['effect_sd']:.2f} SD` | `{r_lo}..{r_hi}` | `{c_lo}..{c_hi}` | "
             f"{sw['detected']} / {sw['trials']} | {sw['rate']:.4f} | `[{slo:.4f}, {shi:.4f}]` |"
         )
+    sweep_rows = results.get("drift_effect_sweep", [])
+    if sweep_rows and results.get("datasets"):
+        ds_names_sweep = [d["name"] for d in results["datasets"]]
+        lines.extend(
+            [
+                "",
+                "### Per-Dataset Drift Effect-Size Breakdown",
+                "",
+                "| Dataset | " + " | ".join(f"`+{sw['effect_sd']:.2f} SD`" for sw in sweep_rows) + " |",
+                "|---|" + "|".join("---:" for _ in sweep_rows) + "|",
+            ]
+        )
+        for ds_n in ds_names_sweep:
+            cells: list[str] = []
+            for sw in sweep_rows:
+                entry = sw.get("per_dataset", {}).get(ds_n, {})
+                cells.append(
+                    f"{entry.get('detected', 0)}/{entry.get('trials', 0)} ({entry.get('rate', 0.0):.2f})"
+                )
+            lines.append(f"| `{ds_n}` | " + " | ".join(cells) + " |")
     lines.extend(
         [
             "",

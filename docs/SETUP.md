@@ -2,7 +2,7 @@
 
 ## 1. Prerequisites
 
-Caliper targets Windows 10/11, macOS 13+, or Linux on Python 3.11 or newer (CI tests run on 3.11, 3.12, and 3.13). Docker Engine and Docker Compose v2 are optional for containerized runs.
+Caliper officially tests Python `3.11`, `3.12`, and `3.13` in CI on Linux (`ubuntu-latest`) and supports Windows 10/11 and macOS 13+. Newer Python releases (such as `3.14+` or `3.15`) run when upstream compiled dependencies provide wheels, but the supported release matrix is Python `3.11`–`3.13`. Docker Engine and Docker Compose v2 are optional for containerized runs.
 
 ## 2. Local installation
 
@@ -29,21 +29,23 @@ source .venv/bin/activate
 
 In Windows PowerShell, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` if script execution is restricted.
 
-### 2.2 Install dependencies
+### 2.2 Install dependencies & lockfile roles
 
-`pyproject.toml` is the canonical source of dependency declarations.
+`pyproject.toml` is the canonical source of dependency declarations across the project:
 
-- **Headless SDK and CLI only:** `pip install .` (or `pip install ".[security]"` to enable Ed25519 `keygen`, `package`, `verify`, and `release check`).
-- **Full contributor environment (SDK + Streamlit UI + data/report/security extras + dev tools):**
+- **`pyproject.toml` (canonical source):** Used directly by CI (`pip install -e ".[all,dev]"`) and wheel/sdist installs (`pip install .` for core headless CLI, or `pip install ".[security]"` for Ed25519 signing/verification).
+- **`requirements.txt` (Docker export):** Synchronized strictly with `pyproject.toml` core + `[all]` extras (`tests/test_deployment_config.py` enforces parity) and consumed by `Dockerfile` for cached dependency layers.
+- **`requirements-lock.txt` (pinned workstation lockfile):** Generated from `pyproject.toml` (`make lock`) for bit-reproducible workstation installs via `pip install -r requirements-lock.txt` (`make install-lock`). Not consumed by CI or Docker directly.
 
 ```bash
+# Headless SDK and CLI only (with Ed25519 support)
+pip install ".[security]"
+
+# Full contributor environment (SDK + Streamlit UI + data/report/security extras + dev tools)
 python -m pip install --upgrade pip
 pip install -e ".[all,dev]"
-```
 
-If deploying via exported `requirements.txt` (generated from `pyproject.toml`) or pinned lock versions:
-
-```bash
+# Or install the pinned workstation lockfile:
 pip install -r requirements-lock.txt
 ```
 

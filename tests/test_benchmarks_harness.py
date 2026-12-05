@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -17,6 +18,21 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 class BenchmarkHarnessTests(unittest.TestCase):
+    def test_cross_platform_lf_policy_and_frozen_offline_fixtures(self) -> None:
+        gitattrs = PROJECT_ROOT / ".gitattributes"
+        self.assertTrue(gitattrs.is_file(), ".gitattributes must exist to enforce LF across OSes")
+        attrs_text = gitattrs.read_text(encoding="utf-8")
+        for rule in ("*.csv text eol=lf", "*.toml text eol=lf", "*.py text eol=lf", "*.md text eol=lf"):
+            self.assertIn(rule, attrs_text)
+
+        for spec_path in sorted((PROJECT_ROOT / "benchmarks" / "datasets").glob("*.toml")):
+            self.assertNotIn(b"\r\n", spec_path.read_bytes(), f"{spec_path.name} must use LF line endings")
+            spec = tomllib.loads(spec_path.read_text(encoding="utf-8"))
+            self.assertIn("local_path", spec, f"{spec_path.name} must point to a frozen local_path CSV")
+            csv_path = PROJECT_ROOT / str(spec["local_path"])
+            self.assertTrue(csv_path.is_file(), f"Frozen benchmark fixture missing: {csv_path}")
+            self.assertNotIn(b"\r\n", csv_path.read_bytes(), f"Benchmark CSV {csv_path} must use LF line endings")
+
     def test_wilson_ci_bounds_and_dataset_checksums(self) -> None:
         rate, lo, hi = wilson_ci(20, 20)
         self.assertAlmostEqual(rate, 1.0, places=4)
@@ -74,6 +90,7 @@ class BenchmarkHarnessTests(unittest.TestCase):
         md = render_benchmarks_markdown(results)
         self.assertIn("What Caliper Misses & Known Limitations", md)
         self.assertIn("Controlled Drift Effect-Size Sweep", md)
+        self.assertIn("Per-Dataset Drift Effect-Size Breakdown", md)
         self.assertIn("N1_iid_no_shift", md)
         self.assertIn("N2_grouped_temporal_clean_split", md)
         self.assertIn("F7_near_duplicate_noise", md)
@@ -84,6 +101,18 @@ class BenchmarkHarnessTests(unittest.TestCase):
         latest = json.loads(latest_path.read_text(encoding="utf-8"))
         self.assertEqual(latest["tier"], "full")
         self.assertGreaterEqual(len(latest["datasets"]), 4)
+        pyproject = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        self.assertEqual(latest["environment"]["caliper_source_version"], pyproject["project"]["version"])
+        self.assertIn("caliper_installed_version", latest["environment"])
+        self.assertFalse(latest["environment"].get("git_dirty", True), "latest.json must come from a clean git state")
+        self.assertNotEqual(latest["environment"].get("git_commit", "unavailable"), "unavailable")
+        for ds_entry in latest["datasets"]:
+            live_ds = load_benchmark_dataset(ds_entry["name"])
+            self.assertEqual(
+                ds_entry["sha256"],
+                live_ds.sha256_actual,
+                f"Stale dataset checksum in latest.json for {ds_entry['name']}",
+            )
 
         env = build_subprocess_env()
         with tempfile.TemporaryDirectory() as tmp:
