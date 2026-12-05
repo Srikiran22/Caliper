@@ -304,6 +304,7 @@ def evaluate_classification(
         "train_size": len(X_train),
         "test_size": len(X_test),
         "test_size_fraction": test_size,
+        "random_state": random_state,
         "test_rows": len(X_test),
         "train_rows": len(X_train),
         "stratified_split": stratified_succeeded,
@@ -408,6 +409,7 @@ def evaluate_regression(
         "train_size": len(X_train),
         "test_size": len(X_test),
         "test_size_fraction": test_size,
+        "random_state": random_state,
         "test_rows": len(X_test),
         "train_rows": len(X_train),
     }

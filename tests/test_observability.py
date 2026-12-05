@@ -89,6 +89,27 @@ class StructuredObservabilityTests(unittest.TestCase):
         self.assertIn("verify_check", line)
         self.assertIn('"status":"ok"', line)
 
+    def test_json_event_preserves_scalar_lists_and_sanitizes_non_finite_floats(self) -> None:
+        stream, logger = self._capture_json_logs(level="INFO", log_format="json")
+        with logsys.run_context("cli_verify", run_id="list-1"):
+            logsys.log_event(
+                logger,
+                "WARNING",
+                "inference_category_drift",
+                drifted_columns=["city", "segment"],
+                bad_nan=float("nan"),
+                bad_inf=float("inf"),
+            )
+        raw_line = stream.getvalue().strip()
+
+        def _reject_nan_constant(token: str) -> None:
+            raise ValueError(f"Invalid JSON constant: {token}")
+
+        record = json.loads(raw_line, parse_constant=_reject_nan_constant)
+        self.assertEqual(record["fields"]["drifted_columns"], ["city", "segment"])
+        self.assertIsNone(record["fields"]["bad_nan"])
+        self.assertIsNone(record["fields"]["bad_inf"])
+
 
 if __name__ == "__main__":
     unittest.main()

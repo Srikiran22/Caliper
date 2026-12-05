@@ -983,5 +983,42 @@ class QuickPasteStreamingBoundaryTests(unittest.TestCase):
             self.assertIn("exceeds the maximum allowed memory budget", str(ctx.exception).lower())
 
 
+class MarkupAndParquetHardeningTests(unittest.TestCase):
+    def test_nested_html_table_preserves_outer_table(self):
+        html = """
+        <table>
+          <tr><th>Name</th><th>Nested</th></tr>
+          <tr><td>Alice</td><td><table><tr><th>K</th></tr><tr><td>V</td></tr></table></td></tr>
+          <tr><td>Bob</td><td>Plain</td></tr>
+        </table>
+        """
+        df = read_tabular(html.encode("utf-8"), filename="nested.html")
+        self.assertEqual(list(df.columns), ["Name", "Nested"])
+        self.assertEqual(len(df), 2)
+        self.assertEqual(df.iloc[0]["Name"], "Alice")
+
+    def test_xml_cdata_containing_doctype_text_is_not_rejected(self):
+        xml = (
+            b"<records>"
+            b"<record><id>1</id><note><![CDATA[example <!DOCTYPE html> snippet]]></note></record>"
+            b"</records>"
+        )
+        df = read_tabular(xml, filename="cdata.xml")
+        self.assertEqual(len(df), 1)
+        self.assertIn("<!DOCTYPE html>", df.iloc[0]["note"])
+
+    def test_parquet_reader_aborts_early_on_batch_memory_limit(self):
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        tbl = pa.table({"a": list(range(5000)), "b": ["x" * 20] * 5000})
+        buf = io.BytesIO()
+        pq.write_table(tbl, buf, row_group_size=1000)
+        buf.seek(0)
+        with patch("utils.limits.ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES", 1024):
+            with self.assertRaisesRegex(ValueError, "memory"):
+                read_tabular(buf, filename="big.parquet")
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -61,6 +61,30 @@ class CoreUtilityTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Datasets"):
             resolve_dataset_path("../app.py")
 
+    def test_sqlite_path_with_hash_and_question_mark_reads_tables(self):
+        import sqlite3
+
+        from utils.paths import list_sqlite_tables, read_sqlite_query
+
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "data#1.db"
+            conn = sqlite3.connect(db_path)
+            conn.execute("CREATE TABLE items (id INTEGER, name TEXT)")
+            conn.execute("INSERT INTO items VALUES (1, 'alpha'), (2, 'beta')")
+            conn.commit()
+            conn.close()
+
+            self.assertEqual(list_sqlite_tables(db_path), ["items"])
+            df = read_sqlite_query(db_path, "SELECT * FROM items")
+            self.assertEqual(len(df), 2)
+
+    def test_merge_frames_handles_duplicate_columns(self):
+        df_a = pd.DataFrame([[1, 2]], columns=["x", "x"])
+        df_b = pd.DataFrame({"x": [3]})
+        merged = merge_frames([("a.csv", df_a), ("b.csv", df_b)])
+        self.assertEqual(len(merged), 2)
+        self.assertIn("source_file", merged.columns)
+
 
 
 class ModelPersistenceTests(unittest.TestCase):
@@ -598,6 +622,13 @@ class PrivacyScreeningTests(unittest.TestCase):
             df = pd.DataFrame({"v": [token]})
             reason = detect_sensitive_columns(df)["v"]
             self.assertIn("credential", reason)
+
+    def test_millisecond_epochs_and_sequential_ids_not_flagged_as_phones(self):
+        df = pd.DataFrame({
+            "event_ms": [1700000000000, 1700000001000, 1700000002000, 1700000003000],
+            "order_seq": [1000000001, 1000000002, 1000000003, 1000000004],
+        })
+        self.assertEqual(detect_sensitive_columns(df), {})
 
 
 class DatasetIdentityTests(unittest.TestCase):
@@ -1271,6 +1302,10 @@ class CSVFormulaHardeningTests(unittest.TestCase):
             ("@", "'@"),
             ("-1e5", "-1e5"),
             ("+1.2e-3", "+1.2e-3"),
+            ("+inf", "'+inf"),
+            ("-inf", "'-inf"),
+            ("-nan", "'-nan"),
+            ("+nan", "'+nan"),
         ]
         for inp, expected in cases:
             self.assertEqual(_sanitize_formula_val(inp), expected, f"Failed for {inp}")

@@ -39,9 +39,10 @@ def calculate_vif(df: pd.DataFrame, numeric_cols: list[str]) -> pd.DataFrame:
     if len(vif_candidates) < 2:
         return pd.DataFrame(columns=columns_out)
 
-    clean_data = df[vif_candidates].dropna()
+    finite_df = df[vif_candidates].replace([np.inf, -np.inf], np.nan)
+    clean_data = finite_df.dropna()
     if len(clean_data) < len(vif_candidates) + 1:
-        clean_data = df[vif_candidates].fillna(df[vif_candidates].mean()).fillna(0.0)
+        clean_data = finite_df.fillna(finite_df.mean()).fillna(0.0)
 
     X_mat = clean_data.values
     vif_records: list[dict[str, Any]] = []
@@ -92,7 +93,7 @@ def detect_tukey_outliers(
     if column not in df.columns:
         raise KeyError(f"Column '{column}' not found in DataFrame.")
 
-    series = df[column].dropna()
+    series = pd.to_numeric(df[column], errors="coerce").replace([np.inf, -np.inf], np.nan).dropna()
     if len(series) < 4:
         return {
             "feature": column,
@@ -126,9 +127,9 @@ def detect_tukey_outliers(
     iqr_outliers = series[iqr_mask]
     outlier_pct = (len(iqr_outliers) / len(series)) * 100.0
 
-    std_val = float(series.std())
+    std_val = float(series.std(ddof=0))
     if std_val > 0:
-        z_scores = np.abs(stats.zscore(series))
+        z_scores = np.abs(stats.zscore(series, ddof=0))
         z_outliers = int((z_scores >= 3.0).sum())
     else:
         z_outliers = 0
@@ -283,3 +284,15 @@ def calculate_anova(
     ).reset_index()
 
     return float(f_stat), float(p_val), p_formatted, grp_summary
+
+
+def assess_normality(series: pd.Series) -> str:
+    """Run D'Agostino-Pearson normality test and format a human-readable status label."""
+    clean = series.dropna()
+    if len(clean) < 8:
+        return "N/A (N < 8)"
+    try:
+        _, p_val = stats.normaltest(clean)
+        return "Gaussian (p ≥ 0.05)" if p_val >= 0.05 else f"Non-Gaussian (p={p_val:.3e})"
+    except Exception:
+        return "Undetermined"

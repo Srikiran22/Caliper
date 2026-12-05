@@ -65,9 +65,16 @@ def _scan_numeric_phone_values(series):
             return None
         if (numeric_vals.astype("int64") == numeric_vals).all():
             int_vals = numeric_vals.astype("int64")
-            # Filter out 10-digit Unix epoch timestamps (seconds between 2001 and 2038)
+            # Filter out 10-digit Unix epoch seconds and 13-digit Unix epoch milliseconds (2001..2038)
             if ((int_vals >= 1_000_000_000) & (int_vals <= 2_150_000_000)).all():
                 return None
+            if ((int_vals >= 1_000_000_000_000) & (int_vals <= 2_150_000_000_000)).all():
+                return None
+            # Filter out strictly monotonic arithmetic sequences (e.g. sequential order/row IDs)
+            if len(int_vals) >= 3 and int_vals.is_monotonic_increasing:
+                diffs = int_vals.diff().dropna()
+                if len(diffs) > 0 and diffs.nunique() == 1 and diffs.iloc[0] > 0:
+                    return None
             str_vals = int_vals.abs().astype(str)
             if ((str_vals.str.len() >= 10) & (str_vals.str.len() <= 15)).mean() >= 0.8:
                 return "phone-number-like numeric values"

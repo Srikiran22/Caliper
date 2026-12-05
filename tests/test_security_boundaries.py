@@ -259,6 +259,21 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         self.assertEqual(len(set(keys)), 1, "All workers must observe the identical key")
         self.assertEqual(len(keys[0]), 32, "Key must be 32 bytes")
 
+    def test_signing_key_concurrency_stress_50_iterations(self):
+        """50 consecutive concurrent initializations converge without partial-read errors."""
+        for iteration in range(50):
+            key_dir = self.test_path / f"stress_{iteration}"
+            key_dir.mkdir()
+
+            def worker(_, target_dir=key_dir):
+                return _get_or_create_model_signing_key(directory=target_dir)
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+                keys = list(executor.map(worker, range(8)))
+
+            self.assertEqual(len(set(keys)), 1, f"Iteration {iteration}: diverging keys")
+            self.assertEqual(len(keys[0]), 32, f"Iteration {iteration}: invalid key length")
+
     # -------------------------------------------------------------------------
     # Finding C: Batch PDF report privacy & AI propagation
     # -------------------------------------------------------------------------
