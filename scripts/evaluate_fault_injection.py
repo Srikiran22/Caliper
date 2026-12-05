@@ -24,6 +24,22 @@ def _add_clean_temporal_index(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def _inject_temporal_fault(
+    ts_train: pd.DataFrame,
+    ts_test: pd.DataFrame,
+    *,
+    rng: np.random.RandomState,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Move distinct future rows from ts_test into ts_train without creating duplicates."""
+    move_count = min(2, max(1, len(ts_test) - 1))
+    move_positions = set(rng.choice(len(ts_test), size=move_count, replace=False).tolist())
+    keep_mask = [i not in move_positions for i in range(len(ts_test))]
+    moved_rows = ts_test.iloc[sorted(move_positions)].copy()
+    remaining_test = ts_test.loc[keep_mask].copy().reset_index(drop=True)
+    leaked_train = pd.concat([ts_train, moved_rows], ignore_index=True)
+    return leaked_train, remaining_test
+
+
 def run_fault_injection_benchmark(
     n_trials: int = 20,
     data_path: Path = DEFAULT_DATA_PATH,
@@ -94,18 +110,17 @@ def run_fault_injection_benchmark(
         if grp_res["group_leakage"].status == CheckStatus.FAIL:
             grp_detected += 1
 
-        # 4. Fault C: Future rows injected into chronological training split
+        # 4. Fault C: Future rows moved into chronological training split (no duplicate overlap)
         ts_df = _add_clean_temporal_index(base_df)
         split_at = int(len(ts_df) * 0.75)
         ts_train = ts_df.iloc[:split_at].copy().reset_index(drop=True)
         ts_test = ts_df.iloc[split_at:].copy().reset_index(drop=True)
-        leaked_future = ts_test.iloc[rng.choice(len(ts_test), size=min(2, len(ts_test)), replace=False)]
-        ts_train_leaked = pd.concat([ts_train, leaked_future], ignore_index=True)
+        ts_train_leaked, ts_test_clean = _inject_temporal_fault(ts_train, ts_test, rng=rng)
         time_res = {
             r.check_id: r
             for r in run_audit(
                 ts_train_leaked,
-                ts_test,
+                ts_test_clean,
                 target_col="status",
                 time_col="recorded_at",
                 feature_cols=feature_cols,

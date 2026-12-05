@@ -1,0 +1,1122 @@
+{
+  "schema_version": "1.0",
+  "tier": "full",
+  "seeds_per_dataset": 20,
+  "environment": {
+    "python": "3.15.2",
+    "os": "Windows 11",
+    "architecture": "AMD64",
+    "cpu_count_logical": 12,
+    "packages": {
+      "caliper": "2.2.0",
+      "numpy": "2.5.4",
+      "pandas": "3.1.1",
+      "scipy": "1.18.1",
+      "scikit-learn": "1.9.1"
+    }
+  },
+  "datasets": [
+    {
+      "name": "bank_marketing_temporal",
+      "title": "Bank Marketing Temporal Cohort Simulation",
+      "problem_type": "Classification",
+      "rows": 600,
+      "cols": 10,
+      "source_url": "https://archive.ics.uci.edu/dataset/222/bank+marketing",
+      "licence": "CC BY 4.0 (schema inspired; generated deterministically offline seed=2026)",
+      "retrieval_note": "Deterministic 600-row temporal/account campaign panel generated offline.",
+      "sha256": "c0b11fa74a017484a862c1333aaed816d71a249207f1137487e91587c4a71270",
+      "elapsed_seconds": 9.2242,
+      "peak_traced_mb": 0.49,
+      "faults": {
+        "F1_exact_duplicate_overlap": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F2_type_normalized_duplicate": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F3_group_leakage": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F4_temporal_lookahead": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F5_label_window_overlap": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F6_target_proxy_feature": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F7_near_duplicate_noise": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "F8_renamed_group_ids": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "F9_group_case_whitespace": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "F10_covariate_drift_shift": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "N1_negative_control_clean_split": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ],
+          "drift_flagged": 8,
+          "drift_fpr": 0.4,
+          "drift_ci_95": [
+            0.2188,
+            0.6134
+          ]
+        }
+      }
+    },
+    {
+      "name": "breast_cancer",
+      "title": "UCI Wisconsin Diagnostic Breast Cancer",
+      "problem_type": "Classification",
+      "rows": 569,
+      "cols": 34,
+      "source_url": "https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic",
+      "licence": "CC BY 4.0",
+      "retrieval_note": "Loaded deterministically via scikit-learn built-in dataset with cohort/time columns.",
+      "sha256": "356be0dfd4d1613dfa4f74678ebe0182327a5096a30c02e808ce564ff4b87082",
+      "elapsed_seconds": 45.8717,
+      "peak_traced_mb": 3.04,
+      "faults": {
+        "F1_exact_duplicate_overlap": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F2_type_normalized_duplicate": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F3_group_leakage": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F4_temporal_lookahead": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F5_label_window_overlap": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F6_target_proxy_feature": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F7_near_duplicate_noise": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "F8_renamed_group_ids": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "F9_group_case_whitespace": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "F10_covariate_drift_shift": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "N1_negative_control_clean_split": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ],
+          "drift_flagged": 0,
+          "drift_fpr": 0.0,
+          "drift_ci_95": [
+            0.0,
+            0.1611
+          ]
+        }
+      }
+    },
+    {
+      "name": "diabetes",
+      "title": "Diabetes Disease Progression Regression",
+      "problem_type": "Regression",
+      "rows": 442,
+      "cols": 14,
+      "source_url": "https://www4.stat.ncsu.edu/~boos/var.select/diabetes.html",
+      "licence": "BSD-3-Clause (scikit-learn distribution)",
+      "retrieval_note": "Loaded deterministically via scikit-learn built-in dataset with cohort/time columns.",
+      "sha256": "2c063d5eb65d0793c1eda4c075af19ee9ee4feb40c0ff4652cec5ab13c7700d5",
+      "elapsed_seconds": 10.9838,
+      "peak_traced_mb": 0.97,
+      "faults": {
+        "F1_exact_duplicate_overlap": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F2_type_normalized_duplicate": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F3_group_leakage": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F4_temporal_lookahead": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F5_label_window_overlap": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F6_target_proxy_feature": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F7_near_duplicate_noise": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "F8_renamed_group_ids": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "F9_group_case_whitespace": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "F10_covariate_drift_shift": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "N1_negative_control_clean_split": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ],
+          "drift_flagged": 1,
+          "drift_fpr": 0.05,
+          "drift_ci_95": [
+            0.0089,
+            0.2361
+          ]
+        }
+      }
+    },
+    {
+      "name": "parkinsons",
+      "title": "UCI Oxford Parkinsons Voice Recordings",
+      "problem_type": "Classification",
+      "rows": 195,
+      "cols": 26,
+      "source_url": "https://archive.ics.uci.edu/dataset/174/parkinsons",
+      "licence": "CC BY 4.0",
+      "retrieval_note": "Committed offline at examples/data/parkinsons.csv (195 rows, 32 subjects).",
+      "sha256": "b60718a25f91efb86314386b9329d6a585b7e2a669d9a740e70bef85a4cd8d84",
+      "elapsed_seconds": 30.3188,
+      "peak_traced_mb": 1.07,
+      "faults": {
+        "F1_exact_duplicate_overlap": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F2_type_normalized_duplicate": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F3_group_leakage": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F4_temporal_lookahead": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F5_label_window_overlap": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F6_target_proxy_feature": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "F7_near_duplicate_noise": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "F8_renamed_group_ids": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "F9_group_case_whitespace": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "F10_covariate_drift_shift": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "N1_negative_control_clean_split": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ],
+          "drift_flagged": 20,
+          "drift_fpr": 1.0,
+          "drift_ci_95": [
+            0.8389,
+            1.0
+          ]
+        }
+      }
+    }
+  ],
+  "faults": [
+    {
+      "fault_id": "F1_exact_duplicate_overlap",
+      "title": "Exact duplicate feature rows",
+      "expected_outcome": "should_detect",
+      "target_check": "exact_duplicate_overlap",
+      "description": "Copies training rows (excluding id/target) into the test split.",
+      "triggered": 80,
+      "trials": 80,
+      "rate": 1.0,
+      "ci_95": [
+        0.9542,
+        1.0
+      ],
+      "per_dataset": {
+        "bank_marketing_temporal": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "breast_cancer": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "diabetes": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "parkinsons": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "fault_id": "F2_type_normalized_duplicate",
+      "title": "Duplicates across numeric dtype cast + new IDs",
+      "expected_outcome": "should_detect",
+      "target_check": "exact_duplicate_overlap",
+      "description": "Copies training rows with int->float64 cast and fresh id_col values into test.",
+      "triggered": 80,
+      "trials": 80,
+      "rate": 1.0,
+      "ci_95": [
+        0.9542,
+        1.0
+      ],
+      "per_dataset": {
+        "bank_marketing_temporal": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "breast_cancer": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "diabetes": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "parkinsons": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "fault_id": "F3_group_leakage",
+      "title": "Shared group/entity across random split",
+      "expected_outcome": "should_detect",
+      "target_check": "group_leakage",
+      "description": "Splits at row level instead of group level, leaking entities into both train and test.",
+      "triggered": 80,
+      "trials": 80,
+      "rate": 1.0,
+      "ci_95": [
+        0.9542,
+        1.0
+      ],
+      "per_dataset": {
+        "bank_marketing_temporal": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "breast_cancer": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "diabetes": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "parkinsons": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "fault_id": "F4_temporal_lookahead",
+      "title": "Future-dated non-duplicate rows in training",
+      "expected_outcome": "should_detect",
+      "target_check": "temporal_leakage",
+      "description": "Moves distinct future rows into the training split without duplicating features.",
+      "triggered": 80,
+      "trials": 80,
+      "rate": 1.0,
+      "ci_95": [
+        0.9542,
+        1.0
+      ],
+      "per_dataset": {
+        "bank_marketing_temporal": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "breast_cancer": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "diabetes": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "parkinsons": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "fault_id": "F5_label_window_overlap",
+      "title": "Label observation window extends past test start",
+      "expected_outcome": "should_detect",
+      "target_check": "temporal_leakage",
+      "description": "Sets training label_end_col timestamps after test window start.",
+      "triggered": 80,
+      "trials": 80,
+      "rate": 1.0,
+      "ci_95": [
+        0.9542,
+        1.0
+      ],
+      "per_dataset": {
+        "bank_marketing_temporal": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "breast_cancer": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "diabetes": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "parkinsons": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "fault_id": "F6_target_proxy_feature",
+      "title": "Derived post-outcome target-proxy column",
+      "expected_outcome": "should_detect",
+      "target_check": "target_proxy",
+      "description": "Injects a derived column strongly correlated with the target (WARN/FAIL).",
+      "triggered": 80,
+      "trials": 80,
+      "rate": 1.0,
+      "ci_95": [
+        0.9542,
+        1.0
+      ],
+      "per_dataset": {
+        "bank_marketing_temporal": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "breast_cancer": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "diabetes": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "parkinsons": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "fault_id": "F7_near_duplicate_noise",
+      "title": "Near-duplicate rows perturbed by small noise",
+      "expected_outcome": "out_of_scope",
+      "target_check": "exact_duplicate_overlap",
+      "description": "Adds sigma=1e-3 Gaussian noise to copied rows; Caliper hashes exact canonical values only.",
+      "triggered": 0,
+      "trials": 80,
+      "rate": 0.0,
+      "ci_95": [
+        0.0,
+        0.0458
+      ],
+      "per_dataset": {
+        "bank_marketing_temporal": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "breast_cancer": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "diabetes": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "parkinsons": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        }
+      }
+    },
+    {
+      "fault_id": "F8_renamed_group_ids",
+      "title": "Shared groups renamed via opaque bijective map",
+      "expected_outcome": "out_of_scope",
+      "target_check": "group_leakage",
+      "description": "Remaps shared test group IDs with an opaque prefix; impossible to match without a key mapping.",
+      "triggered": 0,
+      "trials": 80,
+      "rate": 0.0,
+      "ci_95": [
+        0.0,
+        0.0458
+      ],
+      "per_dataset": {
+        "bank_marketing_temporal": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "breast_cancer": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "diabetes": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "parkinsons": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        }
+      }
+    },
+    {
+      "fault_id": "F9_group_case_whitespace",
+      "title": "Shared group IDs altered by case/whitespace",
+      "expected_outcome": "out_of_scope",
+      "target_check": "group_leakage",
+      "description": "Transforms shared test group strings with whitespace/casing variants; string canonicalization is strict.",
+      "triggered": 0,
+      "trials": 80,
+      "rate": 0.0,
+      "ci_95": [
+        0.0,
+        0.0458
+      ],
+      "per_dataset": {
+        "bank_marketing_temporal": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "breast_cancer": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "diabetes": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "parkinsons": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ]
+        }
+      }
+    },
+    {
+      "fault_id": "F10_covariate_drift_shift",
+      "title": "Numeric (+1.5 SD) covariate shift",
+      "expected_outcome": "should_detect",
+      "target_check": "feature_drift",
+      "description": "Shifts primary numeric feature distribution by +1.5 reference std in current split.",
+      "triggered": 80,
+      "trials": 80,
+      "rate": 1.0,
+      "ci_95": [
+        0.9542,
+        1.0
+      ],
+      "per_dataset": {
+        "bank_marketing_temporal": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "breast_cancer": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "diabetes": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        },
+        "parkinsons": {
+          "triggered": 20,
+          "trials": 20,
+          "rate": 1.0,
+          "ci_95": [
+            0.8389,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "fault_id": "N1_negative_control_clean_split",
+      "title": "Clean disjoint grouped & chronological split",
+      "expected_outcome": "negative_control",
+      "target_check": "audit_gate",
+      "description": "Disjoint entity groups and strictly separated chronological windows; measures false alarms.",
+      "triggered": 0,
+      "trials": 80,
+      "rate": 0.0,
+      "ci_95": [
+        0.0,
+        0.0458
+      ],
+      "per_dataset": {
+        "bank_marketing_temporal": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ],
+          "drift_flagged": 8,
+          "drift_fpr": 0.4,
+          "drift_ci_95": [
+            0.2188,
+            0.6134
+          ]
+        },
+        "breast_cancer": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ],
+          "drift_flagged": 0,
+          "drift_fpr": 0.0,
+          "drift_ci_95": [
+            0.0,
+            0.1611
+          ]
+        },
+        "diabetes": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ],
+          "drift_flagged": 1,
+          "drift_fpr": 0.05,
+          "drift_ci_95": [
+            0.0089,
+            0.2361
+          ]
+        },
+        "parkinsons": {
+          "triggered": 0,
+          "trials": 20,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.1611
+          ],
+          "drift_flagged": 20,
+          "drift_fpr": 1.0,
+          "drift_ci_95": [
+            0.8389,
+            1.0
+          ]
+        }
+      },
+      "drift_fpr": 0.3625,
+      "drift_ci_95": [
+        0.2657,
+        0.4719
+      ]
+    }
+  ],
+  "optimism_gap_parkinsons": {
+    "metric": "roc_auc",
+    "naive_mean": 0.953321,
+    "safe_mean": 0.783302,
+    "gap_mean": 0.170019,
+    "ci_95": [
+      0.068131,
+      0.271907
+    ],
+    "repeats_completed": 9,
+    "repeats_requested": 10
+  },
+  "audit_throughput_probe": {
+    "train_rows": 10000,
+    "test_rows": 2500,
+    "elapsed_seconds": 0.2972,
+    "rows_per_second": 42058
+  },
+  "generated_at": "2026-12-05T05:16:09Z"
+}
