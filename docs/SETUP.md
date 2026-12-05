@@ -2,7 +2,7 @@
 
 ## 1. Prerequisites
 
-Caliper officially tests Python `3.11`, `3.12`, and `3.13` in CI on Linux (`ubuntu-latest`) and supports Windows 10/11 and macOS 13+. Newer Python releases (such as `3.14+` or `3.15`) run when upstream compiled dependencies provide wheels, but the supported release matrix is Python `3.11`–`3.13`. Docker Engine and Docker Compose v2 are optional for containerized runs.
+Caliper runs CI verification on Python `3.11`, `3.12`, and `3.13` on Linux (`ubuntu-latest`). Local Windows 10/11 execution is exercised during development (POSIX/Windows path validation, reserved device-name checks, LF fixture normalization, and CLI runs); Windows and macOS support remain best-effort until dedicated non-Linux runners are added to GitHub Actions. Newer Python releases (such as `3.14+` or `3.15`) run locally when upstream wheels exist, while the CI-verified target matrix is Python `3.11`–`3.13`. Docker Engine and Docker Compose v2 are optional for containerized runs.
 
 ## 2. Local installation
 
@@ -33,9 +33,9 @@ In Windows PowerShell, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy 
 
 `pyproject.toml` is the canonical source of dependency declarations across the project:
 
-- **`pyproject.toml` (canonical source):** Used directly by CI (`pip install -e ".[all,dev]"`) and wheel/sdist installs (`pip install .` for core headless CLI, or `pip install ".[security]"` for Ed25519 signing/verification).
+- **`pyproject.toml` (canonical source):** Used directly by CI (`pip install -e ".[all,dev]"`) and wheel/sdist installs (`pip install .` for core headless CLI, or `pip install ".[security]"` for Ed25519 signing/verification). Metadata currently targets `3.0.0` (with unreleased repository updates tracked under `[Unreleased]` in `CHANGELOG.md`).
 - **`requirements.txt` (Docker export):** Synchronized strictly with `pyproject.toml` core + `[all]` extras (`tests/test_deployment_config.py` enforces parity) and consumed by `Dockerfile` for cached dependency layers.
-- **`requirements-lock.txt` (pinned workstation lockfile):** Generated from `pyproject.toml` (`make lock`) for bit-reproducible workstation installs via `pip install -r requirements-lock.txt` (`make install-lock`). Not consumed by CI or Docker directly.
+- **`requirements-lock.txt` (pinned workstation lockfile):** Generated directly from `pyproject.toml` using one canonical command (`make lock`: `uv pip compile --python-version 3.11 --extra all pyproject.toml -o requirements-lock.txt`) for reproducible workstation installs via `pip install -r requirements-lock.txt` (`make install-lock`). Not consumed by CI or Docker directly.
 
 ```bash
 # Headless SDK and CLI only (with Ed25519 support)
@@ -49,7 +49,7 @@ pip install -e ".[all,dev]"
 pip install -r requirements-lock.txt
 ```
 
-> **Distribution boundary:** Installing `caliper` (including `caliper[ui]`) installs the `src/caliper` SDK and CLI package. The optional Streamlit workbench (`app.py`, `pages/`, `utils/`) lives at the repository root and runs from a source checkout (or when `CALIPER_APP_PATH` points to `app.py`).
+> **Distribution boundary:** Installing `caliper` (including `pip install "caliper[ui]"`) installs only the headless `src/caliper/` SDK and CLI (plus Streamlit/Plotly/statsmodels runtime packages when `[ui]` is requested). The optional Streamlit workbench (`app.py`, `pages/`, `utils/`) lives at the repository root and runs from a source checkout (or when `CALIPER_APP_PATH` points to `app.py`). Run `caliper-ui --help` to inspect the launcher contract.
 
 ## 3. Running Caliper
 

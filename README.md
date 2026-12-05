@@ -53,7 +53,7 @@ caliper audit --train train.csv --test test.csv --group-col subject_id --target-
 |---|---|
 | `caliper audit` | Audit train/test splits for exact/type-cast duplicates, conflicting labels, group/fold leakage, temporal embargoes/windows, forbidden columns, target proxies, and schema novelty |
 | `caliper evaluate` | Run leak-free CV, cross-fitted `sigmoid`/`isotonic` calibration, OOF-frozen thresholding, dummy baselines, and bounded worst-slice CIs |
-| `caliper compare-splits` | Measure optimism gap (`naive - safe` + 95% Student-$t$ CI) across paired seeds/windows |
+| `caliper compare-splits` | Measure optimism gap (`naive - safe`) across paired seeds or equal-pool chronological windows (`student_t` CI for group splits; Bartlett-adjusted `overlap_hac_t` CI approximation for overlapping time windows — noisy with very few windows) |
 | `caliper drift` | Measure KS + BH-FDR, IQR-normalized Wasserstein-1, categorical TVD, unseen categories, and reusable JSON profiles (`WARN` by default) |
 | `caliper keygen` | Generate an Ed25519 keypair outside any bundle and update a pinned keyring |
 | `caliper package` | Assemble `model.joblib`, `model_card.json`, evidence JSONs, canonical RFC 8785 `manifest.json`, and Ed25519 `manifest.sig` |
@@ -62,7 +62,7 @@ caliper audit --train train.csv --test test.csv --group-col subject_id --target-
 
 Exit codes: `0` (pass / approved), `1` (gate failed or inconclusive by default), `2` (invalid input / policy / missing optional extra), `3` (unexpected runtime error), `4` (bundle verification or signature error).
 
-See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for measured multi-dataset recall (`1.0000` on overlap, group, temporal, label-window, target-proxy, and drift faults; `0.0000` clean-split hard FPR) alongside explicitly documented misses (`F7` near-duplicate noise, `F8` opaque group renames, `F9` whitespace/case variants).
+See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for measured multi-dataset fault recall (`1.0000` across overlap, group, temporal, label-window, target-proxy, and `1.0 SD` drift faults) and clean-split audit hard FPR (`0/80 = 0.0000` on both IID `N1` and grouped/temporal `N2` controls), reported strictly separately from drift warning rates (`5/80 = 0.0625` statistical false alarms on IID `N1`; `29/80 = 0.3625` cohort/window variance warnings on clean grouped/temporal `N2` splits) and documented misses (`F7` near-duplicate noise, `F8` opaque group renames, `F9` whitespace/case variants).
 
 ---
 
@@ -117,7 +117,7 @@ pip install .                  # core headless CLI (numpy, pandas, scipy, scikit
 pip install ".[security]"      # adds cryptography for Ed25519 keygen, package, verify, release check
 ```
 
-> **Distribution boundary:** Installing `caliper` (even with `caliper[ui]`) ships the headless `src/caliper` SDK and CLI, not the root Streamlit workbench (`app.py`, `pages/`, `utils/`). To run the optional UI, run from a Caliper source checkout or set `CALIPER_APP_PATH`.
+> **Distribution boundary:** Installing `caliper` (even `pip install "caliper[ui]"`) ships only the headless `src/caliper/` SDK and CLI; `[ui]` installs runtime UI packages only (`streamlit`, `plotly`, `statsmodels`) and does **not** bundle `app.py`, `pages/`, or `utils/` into the wheel. To run `caliper-ui` or `streamlit run app.py`, run from a Caliper source checkout or set `CALIPER_APP_PATH=/path/to/app.py` (run `caliper-ui --help` for launcher details).
 
 ### Full end-to-end CI release gate (source checkout)
 
@@ -193,7 +193,9 @@ Start with the [Documentation Index](docs/README.md):
 - [Security Model Summary](docs/SECURITY_MODEL.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Statistical and ML methodology](docs/METHODOLOGY.md)
-- [Utility API reference](docs/API.md)
+- [Python SDK API Reference](docs/reference/python-api.md) (`src/caliper/` public API)
+- [CLI Reference](docs/reference/cli.md) (`caliper` & `caliper-ui`)
+- [Internal Workbench API (`utils/`)](docs/workbench/internal-api.md) (source-checkout UI services & compatibility shims; see [API migration index](docs/API.md))
 - [Benchmarks](docs/BENCHMARKS.md)
 - [Architecture decision records](docs/decisions/README.md) (`ADR-001` through `ADR-009`)
 - [Security policy](SECURITY.md)
