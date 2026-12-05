@@ -82,7 +82,27 @@ def check_temporal_leakage(
     allow_boundary_ties: bool = False,
     max_null_rate: float = _DEFAULT_MAX_NULL_RATE,
 ) -> CheckResult:
-    """Detect lookahead, duration-embargo, prediction-time, and label-window temporal leakage."""
+    """Detect lookahead, boundary ties, duration embargo violations, and delayed label-window overlap.
+
+    Verifies that training observations (and optional ``prediction_time_col`` /
+    ``label_end_col`` windows) finish strictly before the earliest test observation (plus any
+    configured ``min_time_gap`` embargo). Emits ``SKIPPED`` when ``time_col`` is ``None``
+    or entirely null, and rejects boolean or non-finite timestamps.
+
+    Args:
+        train_df: Training partition DataFrame.
+        test_df: Test partition DataFrame.
+        time_col: Event/observation timestamp or monotonic order column.
+        prediction_time_col: Optional prediction timestamp column checked against observation/label windows.
+        label_end_col: Optional training label-window completion timestamp checked against test start.
+        min_time_gap: Required embargo gap (e.g. ``"7d"``, ``"24h"``, or numeric units).
+        max_future_leak_rows: Maximum tolerated offending training rows before failing.
+        allow_boundary_ties: Allow training timestamps equal to earliest test timestamp when no gap is set.
+        max_null_rate: Null-fraction ceiling triggering low-evidence warnings.
+
+    Returns:
+        :class:`~caliper.results.CheckResult` with ``check_id="temporal_leakage"``.
+    """
     max_future_leak_rows = _validate_non_negative_int(max_future_leak_rows, "max_future_leak_rows")
     max_null_rate = _validate_unit_float(max_null_rate, "max_null_rate")
     parsed_gap = parse_min_time_gap(min_time_gap)

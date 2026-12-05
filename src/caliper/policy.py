@@ -150,7 +150,25 @@ def _validate_int_min(value: Any, name: str, *, min_value: int = 0) -> int:
 
 @dataclass(frozen=True)
 class AuditPolicy:
-    """Thresholds and feature contracts enforced by `caliper audit`."""
+    """Thresholds and feature contracts enforced by ``caliper audit`` and :func:`caliper.audit`.
+
+    Attributes:
+        max_duplicate_overlap_rate: Maximum fraction of test rows in ``[0.0, 1.0]`` permitted to
+            match canonical training feature hashes.
+        max_conflicting_label_rows: Maximum identical feature rows allowed to carry differing targets
+            (``None`` emits ``WARN`` instead of failing).
+        max_shared_groups: Maximum entity identifiers allowed in both train and test (or across folds).
+        max_future_leak_rows: Maximum training rows allowed at or past the earliest test timestamp.
+        min_time_gap: Required embargo gap between training end and test start (e.g. ``"7d"``,
+            ``"24h"``, or numeric units).
+        promote_warnings: Check IDs (e.g. ``("target_proxy",)``) promoted from ``WARN`` to ``FAIL``.
+        max_null_rate: Null rate in ``[0.0, 1.0]`` above which group/time checks report insufficient evidence.
+        allow_boundary_ties: Whether training timestamps equal to test start are permitted when ``min_time_gap`` is unset.
+        forbidden_columns: Column names prohibited from feature matrices across audit, evaluation, and drift.
+
+    Raises:
+        ValueError: If any field violates numeric bounds or ``min_time_gap`` fails parsing.
+    """
 
     max_duplicate_overlap_rate: float = 0.0
     max_conflicting_label_rows: int | None = None
@@ -200,7 +218,34 @@ class AuditPolicy:
 
 @dataclass(frozen=True)
 class EvaluationPolicy:
-    """Thresholds and settings enforced by `caliper evaluate` and `caliper compare-splits`."""
+    """Thresholds and cross-fitting settings enforced by ``caliper evaluate`` and ``caliper compare-splits``.
+
+    Attributes:
+        metric: Primary evaluation metric (classification or regression). Defaults to ``f1_macro`` or ``rmse``.
+        min_holdout_f1: Optional minimum weighted F1 on the untouched holdout split.
+        min_holdout_metric: Optional generic lower bound enforced on ``metric``.
+        max_holdout_rmse: Optional upper bound for regression holdout RMSE.
+        max_holdout_mae: Optional upper bound for regression holdout MAE.
+        min_holdout_r2: Optional lower bound for regression holdout R^2.
+        max_ece: Maximum tolerated Expected Calibration Error (ECE) on binary probabilities.
+        calibration_method: Cross-fitted probability calibration mode (``"sigmoid"``, ``"isotonic"``, or ``"none"``).
+        calibration_binning: Binning scheme for primary ECE (``"uniform"`` or equal-mass ``"quantile"``).
+        calibration_bins: Number of bins used to compute calibration error curves.
+        min_calibration_positives: Minimum training positives per fold required before skipping calibration.
+        max_worst_slice_gap: Maximum tolerated holdout performance deficit before triggering when CI excludes 0.
+        min_slice_rows: Minimum row support for a cohort slice to be evaluated.
+        min_slice_fraction: Minimum fraction of holdout rows required per slice.
+        max_slices: Upper cap on candidate depth <= 2 slices evaluated.
+        slice_cols: Priority columns included during slice discovery.
+        slice_metric: Explicit classification slice metric (e.g. ``"balanced_accuracy"``, ``"recall"``).
+        slice_bootstrap_samples: Number of bootstrap resamples for worst-slice confidence intervals.
+        min_lift_over_baseline: Minimum required holdout improvement over ``DummyClassifier`` / ``DummyRegressor``.
+        threshold_metric: Out-of-fold objective maximized when freezing binary probability thresholds.
+        positive_class: Explicit positive class label for binary classification.
+
+    Raises:
+        ValueError: If metric names, binning/calibration modes, or numeric bounds are invalid.
+    """
 
     metric: str | None = None
     min_holdout_f1: float | None = None
@@ -346,7 +391,22 @@ class EvaluationPolicy:
 
 @dataclass(frozen=True)
 class DriftPolicy:
-    """Thresholds and evidence rules enforced by `caliper drift`."""
+    """Thresholds and statistical evidence rules enforced by ``caliper drift`` and :func:`caliper.run_drift`.
+
+    Attributes:
+        max_unseen_category_rate: Maximum fraction of current non-null values absent from reference categories.
+        max_tvd: Maximum Total Variation Distance threshold in ``[0.0, 1.0]`` for categorical drift.
+        max_wasserstein_iqr: Maximum reference-IQR-normalized Wasserstein-1 distance threshold.
+        max_missingness_shift: Maximum absolute change in null fraction before flagging missingness drift.
+        fdr_alpha: Benjamini-Hochberg false discovery rate level in ``(0.0, 1.0]`` for KS tests.
+        min_samples_for_significance: Minimum non-null observations per split (``>= 10``) required for KS/TVD testing.
+        fail_on_drift: Promote statistical/categorical drift warnings to ``FAIL`` globally.
+        critical_features: Feature names whose drift or schema mismatch triggers ``FAIL`` directly.
+        max_sample_rows: Deterministic row cap (``>= 50``) per split during drift analysis.
+
+    Raises:
+        ValueError: If thresholds or sample bounds fall outside valid ranges.
+    """
 
     max_unseen_category_rate: float = 0.02
     max_tvd: float = 0.20
@@ -412,7 +472,17 @@ class DriftPolicy:
 
 @dataclass(frozen=True)
 class ReleasePolicy:
-    """Release-gate rules enforced by `caliper release check`."""
+    """Release-gate rules enforced by ``caliper release check`` and :func:`caliper.release_check`.
+
+    Attributes:
+        required_checks: Check IDs that must pass (neither missing, ``SKIPPED``, nor ``ERROR``) to approve.
+        require_signature: Require a valid Ed25519 ``manifest.sig`` verified against a pinned keyring.
+        fail_on_warning: Treat any non-passing ``WARN`` check inside bundle evidence as ``REJECTED``.
+        inconclusive_exit_code: Process exit code emitted for ``INCONCLUSIVE`` decisions (``0``, ``1``, or ``4``).
+
+    Raises:
+        ValueError: If boolean flags or ``inconclusive_exit_code`` are invalid.
+    """
 
     required_checks: tuple[str, ...] = (
         "group_leakage",

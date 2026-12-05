@@ -1,24 +1,21 @@
 # Caliper Examples
 
-## Repeated-Entity Group Leakage Demo (`hero_demo.py`)
+All examples run completely offline with deterministic results and no hidden dataset downloads.
 
-Run in one command (offline, < 3 seconds):
+| Level | Example | Dependencies | What It Demonstrates |
+|---|---|---|---|
+| **Beginner** | [`hero_demo.py`](hero_demo.py) | Minimal core (`pip install .`) | Catches repeated-patient leakage in `examples/data/parkinsons.csv`: naive split inflates ROC-AUC (`0.982`) and fails `caliper audit` (exit `1`), while `GroupShuffleSplit` shows realistic performance (`0.804`) and passes (exit `0`). |
+| **Intermediate** | [`temporal_evaluation_walkthrough.py`](temporal_evaluation_walkthrough.py) | Minimal core (`pip install .`) | Synthetic 360-day transaction stream demonstrating delayed label settlement failure under `min_time_gap="7d"`, embargo remediation, chronological `caliper.evaluate`, calibration/slices, and equal-pool `overlap_hac_t` optimism CIs (`caliper.compare_splits`). |
+| **Intermediate / Advanced** | [`drift_and_bundle_workflow.py`](drift_and_bundle_workflow.py) | `pip install ".[security]"` | Builds a compact `DriftProfile`, compares `WARN` vs `critical_features` `FAIL`, packages and signs an Ed25519 release bundle externally, approves via `release_check`, loads via single-read `caliper.load_model()`, and catches 1-byte tampering via `BundleVerificationError`. |
+| **Advanced (CI/CD)** | [`ci_release_gate/`](ci_release_gate/README.md) | `pip install ".[security]"` | Complete CLI workflow (`caliper audit -> evaluate -> drift -> package -> release check`) plus a two-job GitHub Actions template ([`workflow.yml`](ci_release_gate/workflow.yml)) separating signing secrets from deployment verification. |
+
+## Quick execution check
 
 ```bash
 python examples/hero_demo.py
-```
-
-Uses the public UCI Oxford Parkinson's Disease Detection dataset (`examples/data/parkinsons.csv`, 195 acoustic recordings across 32 repeated subjects, Little et al. 2007):
-
-1. A naive row-level `train_test_split` mixes recordings from the same patient into both splits, inflating `RandomForestClassifier` scores while failing `caliper audit --group-col subject_id` (exit code `1`).
-2. Replacing the split with `GroupShuffleSplit` keeps subjects disjoint, exposes true unseen-patient performance, and passes `caliper audit` (exit code `0`).
-
-## End-to-End CI Release Gate ([`ci_release_gate/`](ci_release_gate/README.md))
-
-Run the full group-aware pipeline from split auditing through signed release verification:
-
-```bash
+python examples/temporal_evaluation_walkthrough.py
+python examples/drift_and_bundle_workflow.py
 python examples/ci_release_gate/run_release_gate.py
 ```
 
-Executes `caliper audit -> caliper evaluate -> caliper drift -> caliper keygen -> caliper package -> caliper release check` and outputs `APPROVED` (`exit 0`). Copy [`ci_release_gate/workflow.yml`](ci_release_gate/workflow.yml) into `.github/workflows/` for CI integration.
+Every example exits `0` on success and surfaces explicit non-zero failure paths when safety contracts are violated.

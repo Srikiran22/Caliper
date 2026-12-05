@@ -31,6 +31,7 @@ class ReleaseDecisionReport:
     generated_at: str | None = None
 
     def to_dict(self, *, include_timestamp: bool = True) -> dict[str, Any]:
+        """Serialize release-gate decision and checks into a canonical schema envelope."""
         payload: dict[str, Any] = {
             "schema_version": "1.0",
             "tool": tool_metadata(),
@@ -126,7 +127,27 @@ def release_check(
     now: datetime.datetime | None = None,
     include_timestamp: bool = True,
 ) -> ReleaseDecisionReport:
-    """Verify a release bundle and evaluate its evidence against `[release]` policy."""
+    """Verify a release bundle and enforce ``[release]`` policy to emit an auditable verdict.
+
+    First executes :func:`caliper.bundle.verify_bundle` strictly before trusting any
+    evidence file inside ``bundle_dir``. Rejects duplicate ``check_id`` entries, reserved
+    bundle-check spoofing inside evidence JSONs, failed checks, or warnings when
+    ``policy.fail_on_warning=True``. Missing or ``SKIPPED`` required checks emit
+    ``INCONCLUSIVE`` (failing closed under default ``inconclusive_exit_code=1``).
+
+    Args:
+        bundle_dir: Signed (or policy-permitted unsigned) release bundle directory.
+        policy: :class:`~caliper.policy.ReleasePolicy` or ``caliper.toml`` path (defaults to
+            ``bundle_dir / "policy.toml"`` if present).
+        keyring: Pinned ``trusted-keys.json`` path used for signature verification.
+        output_path: Optional destination JSON file where decision evidence is recorded.
+        now: Optional UTC timestamp override for key expiration checks.
+        include_timestamp: Include UTC ``generated_at`` timestamp.
+
+    Returns:
+        Frozen :class:`ReleaseDecisionReport` with ``decision`` in
+        ``{"APPROVED", "REJECTED", "INCONCLUSIVE"}`` and exact ``exit_code``.
+    """
     b_dir = Path(bundle_dir)
     policy_path: Path | None = None
     if isinstance(policy, ReleasePolicy):

@@ -130,7 +130,32 @@ def _paired_ci(
 
 @dataclass(frozen=True)
 class CompareSplitsReport:
-    """Typed optimism-gap report returned by ``caliper.compare_splits(...)``."""
+    """Typed paired optimism-gap verdict returned by :func:`caliper.compare_splits`.
+
+    Attributes:
+        results: Tuple containing the ``optimism_gap`` :class:`~caliper.results.CheckResult`.
+        problem_type: Resolved task (``"Classification"`` or ``"Regression"``).
+        model: Canonical estimator name compared across split modes.
+        safe_strategy: Safe validation scheme paired against naive random splitting (``"group"`` or ``"time"``).
+        metric: Metric compared across paired repeats.
+        metric_source: Origin of ``metric`` (``"policy"``, ``"cli"``, or ``"default"``).
+        n_repeats_requested: Number of paired repeats requested.
+        n_repeats_completed: Number of paired repeats yielding finite two-class/regression scores.
+        naive_mean: Mean score under naive row-level random splits on identical candidate pools.
+        safe_mean: Mean score under deployment-matched group or chronological splits.
+        optimism_gap_mean: Mean paired difference (``naive - safe`` for maximization metrics).
+        optimism_gap_std: Sample standard deviation of paired repeat differences.
+        ci_low: Lower bound of the 95% confidence interval on the optimism gap.
+        ci_high: Upper bound of the 95% confidence interval on the optimism gap.
+        summary: Human-readable interpretation of the measured gap and interval.
+        repeats: Per-repeat raw score details.
+        ci_method: Interval estimator (``"student_t"`` for grouped, ``"overlap_hac_t"`` for rolling time windows).
+        window_overlap_fraction: Mean overlap across rolling chronological evaluation windows.
+        effective_sample_size: HAC-adjusted effective repeat count for overlapping temporal windows.
+        decision: Aggregate verdict (``"APPROVED"``, ``"REJECTED"``, or ``"INCONCLUSIVE"``).
+        passed: ``True`` iff at least 2 paired repeats completed cleanly without failing.
+        exit_code: Standardized CLI exit code (``0``, ``1``, or ``3``).
+    """
 
     results: tuple[CheckResult, ...]
     problem_type: str
@@ -533,7 +558,37 @@ def compare_splits(
     policy: EvaluationPolicy | Path | str | None = None,
     include_timestamp: bool = True,
 ) -> CompareSplitsReport:
-    """Measure performance optimism gap between naive random splitting and group/time splitting."""
+    """Measure paired evaluation optimism between naive random splits and group or time splits.
+
+    For ``strategy="time"``, naive splits sample from the identical ``[0, end_pos)`` chronological
+    prefix pool per window to prevent training-size confounding, and compute a Bartlett
+    overlap-adjusted HAC Student-t confidence interval (``overlap_hac_t``). Fewer than 2
+    completed repeats fail closed as ``INCONCLUSIVE`` (exit code ``1``).
+
+    Args:
+        data: Full dataset ``DataFrame`` or file path.
+        target_col: Name of the target column.
+        group_col: Entity column used when comparing against grouped splits.
+        time_col: Timestamp column used when comparing against chronological splits.
+        id_col: Row identifier excluded from modeling features.
+        feature_cols: Explicit modeling feature columns.
+        exclude_cols: Columns dropped from modeling features.
+        strategy: ``"auto"``, ``"group"``, or ``"time"``.
+        model: Built-in estimator name, scikit-learn estimator, or callable factory.
+        problem_type: ``"auto"``, ``"classification"``, or ``"regression"``.
+        metric: Optional explicit comparison metric name.
+        test_size: Test fraction per repeat in ``[0.05, 0.50]``.
+        n_repeats: Requested number of paired repeats (``>= 2``).
+        seed: Deterministic base random seed.
+        policy: :class:`~caliper.policy.EvaluationPolicy` instance or TOML policy path.
+        include_timestamp: Include UTC ``generated_at`` timestamp.
+
+    Returns:
+        Frozen :class:`CompareSplitsReport` summarizing paired optimism gap and 95% CI.
+
+    Raises:
+        ValueError: If ``n_repeats < 2``, ``test_size`` is out of bounds, or required columns are missing.
+    """
     if isinstance(n_repeats, bool) or not isinstance(n_repeats, int) or n_repeats < 2:
         raise ValueError(f"n_repeats must be an integer >= 2; got {n_repeats!r}")
     if not (0.05 <= test_size <= 0.50):

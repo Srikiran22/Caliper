@@ -441,7 +441,28 @@ def evaluate_slices(
     groups: pd.Series | np.ndarray[Any, Any] | Sequence[Any] | None = None,
     seed: int = 42,
 ) -> tuple[CheckResult, dict[str, Any]]:
-    """Run bounded worst-slice evaluation (depth <= 2) with row or group-clustered bootstrap CIs."""
+    """Run bounded depth <= 2 worst-slice auditing with row or group-clustered bootstrap CIs.
+
+    Evaluates single-feature and pairwise cohort slices meeting ``min_slice_rows`` and
+    ``min_slice_fraction`` (capped at ``policy.max_slices``). Fails only when both the
+    observed slice gap exceeds ``policy.max_worst_slice_gap`` and its bootstrap 95% CI
+    excludes zero. Resamples entire clusters when ``groups`` contains >= 2 distinct groups.
+
+    Args:
+        X_eval: Holdout feature DataFrame.
+        y_true: Holdout true labels or targets.
+        y_pred: Holdout point predictions aligned to ``X_eval``.
+        problem_type: ``"Classification"`` or ``"Regression"``.
+        policy: :class:`~caliper.policy.EvaluationPolicy` containing slice bounds and bootstrap samples.
+        positive_class: Positive label used for binary precision/recall/F1 slice metrics.
+        slice_cols: Additional cohort columns prioritized alongside ``policy.slice_cols``.
+        slice_metric: Explicit classification slice metric overriding ``policy.slice_metric``.
+        groups: Holdout entity IDs triggering cluster/group bootstrap (``bootstrap_unit="group"``).
+        seed: Deterministic bootstrap RNG seed.
+
+    Returns:
+        Tuple ``(check_result, summary_dict)`` for the ``worst_slice`` audit gate.
+    """
     n_total = len(X_eval)
     min_required = max(policy.min_slice_rows, math.ceil(policy.min_slice_fraction * max(n_total, 1)))
     combined_slice_cols = list(dict.fromkeys([*policy.slice_cols, *slice_cols]))

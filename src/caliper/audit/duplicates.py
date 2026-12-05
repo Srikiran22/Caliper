@@ -233,7 +233,27 @@ def check_exact_duplicate_overlap(
     max_overlap_rate: float = 0.0,
     normalize_strings: bool = False,
 ) -> CheckResult:
-    """Detect exact duplicate feature rows shared between train and test splits."""
+    """Detect canonical BLAKE2b duplicate feature rows shared between train and test splits.
+
+    Normalizes numeric equivalents (``int``/``float``), ``-0.0``, booleans, timestamps, and
+    null tokens before hashing so type-cast duplicates are caught without retaining raw rows.
+    Does not detect noisy near-duplicates within continuous tolerances.
+
+    Args:
+        train_df: Training partition DataFrame.
+        test_df: Test partition DataFrame.
+        feature_cols: Explicit feature columns hashed; defaults to shared non-target/non-ID columns.
+        target_col: Optional target column excluded from feature hashing.
+        id_col: Optional row ID column excluded from hashing and sampled in diagnostics.
+        max_overlap_rate: Allowed overlapping fraction in ``[0.0, 1.0]``.
+        normalize_strings: Strip whitespace and lowercase strings prior to hashing.
+
+    Returns:
+        :class:`~caliper.results.CheckResult` with ``check_id="exact_duplicate_overlap"``.
+
+    Raises:
+        ValueError: If ``max_overlap_rate`` is out of bounds or no comparable columns exist.
+    """
     max_overlap_rate = _validate_unit_float(max_overlap_rate, "max_overlap_rate")
     common_cols = _validate_split_frames(train_df, test_df, target_col=target_col)
     compare_cols = _resolve_compare_columns(

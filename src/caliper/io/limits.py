@@ -14,7 +14,22 @@ MAX_COMBINED_ROWS = 1_000_000
 
 
 class ResourcePolicy:
-    """Centralized resource boundaries and memory multipliers for Caliper."""
+    """Centralized upload, ingestion, memory, and model artifact bounds for Caliper.
+
+    Attributes:
+        MAX_UPLOAD_BYTES: Per-file byte ceiling (200 MB).
+        MAX_INGESTION_ROWS: Per-dataset row ceiling (1,000,000 rows).
+        MAX_INGESTION_COLUMNS: Column width ceiling (200 columns).
+        MAX_INGESTION_CELLS: Total cell budget (20,000,000 cells).
+        MAX_UPLOAD_FILES: Batch upload file count ceiling (20 files).
+        MAX_AGGREGATE_UPLOAD_BYTES: Batch aggregate byte ceiling (250 MB).
+        MAX_COMBINED_ROWS: Merged dataset row ceiling (1,000,000 rows).
+        MAX_VISUALIZATION_ROWS: Interactive plotting downsample cap (25,000 rows).
+        MAX_ANALYSIS_ROWS: Statistical analysis deterministic sample cap (50,000 rows).
+        MAX_MODEL_FILE_SIZE: Maximum serialized model file size (100 MB).
+        MAX_DATAFRAME_MEMORY_BYTES: Deep DataFrame memory ceiling (400 MB).
+        MAX_HIGH_CARDINALITY_STRING_CELLS: Object/string heap safety cap (5,000,000 cells).
+    """
 
     MAX_UPLOAD_BYTES = MAX_UPLOAD_BYTES
     MAX_INGESTION_ROWS = MAX_INGESTION_ROWS
@@ -50,7 +65,12 @@ SUPPORTED_DATASET_EXTENSIONS = TABULAR_EXTENSIONS | TEXT_EXTENSIONS | DOCUMENT_E
 
 
 class UnstructuredInputError(ValueError):
-    """Raised when an uploaded or local file has no native tabular structure."""
+    """Raised when an uploaded or local file lacks tabular structure.
+
+    Attributes:
+        raw_text: Bounded extracted text preview suitable for diagnostic display.
+        filename: Sanitized source filename associated with the failed parse.
+    """
 
     def __init__(self, message: str, raw_text: str = "", filename: str = "") -> None:
         super().__init__(message)
@@ -59,4 +79,8 @@ class UnstructuredInputError(ValueError):
 
 
 class MissingOptionalDependencyError(ValueError):
-    """Raised when reading a format whose optional extra is not installed."""
+    """Raised when reading a format whose optional dependency extra is not installed.
+
+    Note:
+        Parquet and Excel readers require ``pip install "caliper[data]"``.
+    """

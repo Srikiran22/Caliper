@@ -46,7 +46,37 @@ def package_bundle(
     include_timestamp: bool = True,
     signed_at: str | None = None,
 ) -> Path:
-    """Assemble and sign a verifiable Caliper release bundle directory."""
+    """Assemble and sign a verifiable Caliper release bundle directory.
+
+    Copies ``audit.json``, ``evaluation.json``, optional ``drift.json`` and ``policy.toml``,
+    and ``model.joblib`` into ``output_dir``, generates ``model_card.json``, writes an
+    RFC 8785 canonical ``manifest.json`` with SHA-256 hashes and exact byte sizes, and
+    signs the canonical manifest bytes with an external Ed25519 private key (``manifest.sig``).
+
+    Args:
+        output_dir: Target empty or non-existent release bundle directory.
+        audit_path: Path to a valid ``caliper audit`` JSON envelope.
+        evaluation_path: Path to a valid ``caliper evaluate`` JSON envelope.
+        model: Path to a trained ``.joblib`` file (<= 100 MB) or an in-memory estimator to serialize.
+        drift_path: Optional path to a ``caliper drift`` JSON envelope.
+        policy_path: Optional ``caliper.toml`` snapshot bundled into the release.
+        feature_schema_path: Optional JSON feature schema included for provenance.
+        private_key_path: External Ed25519 PEM file path (falls back to signing env vars).
+        key_id: Trusted key identifier matching the pinned keyring (required unless unsigned).
+        allow_unsigned: Permit creating a hash-only bundle without ``manifest.sig``.
+        intended_use: Optional intended deployment statement written into ``model_card.json``.
+        unsupported_use: Optional unsupported-use statement written into ``model_card.json``.
+        include_timestamp: Include UTC timestamp fields in manifest and model card.
+        signed_at: Optional explicit ISO-8601 UTC timestamp for deterministic test builds.
+
+    Returns:
+        Resolved ``Path`` to the created release bundle directory.
+
+    Raises:
+        FileNotFoundError: If required evidence or model paths do not exist.
+        ValueError: If ``output_dir`` is non-empty, signing key configuration is invalid or
+            co-located inside ``output_dir``, or artifact sizes exceed limits.
+    """
     out_dir = Path(output_dir)
     audit_doc, audit_src = _load_required_json(audit_path, expected_command="audit", label="audit")
     eval_doc, eval_src = _load_required_json(evaluation_path, expected_command="evaluate", label="evaluation")

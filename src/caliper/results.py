@@ -20,7 +20,24 @@ class CheckStatus(StrEnum):
 
 @dataclass(frozen=True)
 class CheckResult:
-    """Structured result returned by every Caliper audit and release gate check."""
+    """Structured outcome emitted by every Caliper audit, evaluation, drift, and release check.
+
+    Attributes:
+        check_id: Stable identifier for the rule (for example ``"group_leakage"``).
+        status: Severity outcome (``PASS``, ``WARN``, ``FAIL``, ``SKIPPED``,
+            ``NOT_APPLICABLE``, or ``ERROR``).
+        message: Human-readable diagnosis explaining why the status was emitted.
+        metric: Primary observed scalar metric, if applicable.
+        threshold: Policy limit compared against ``metric``, if applicable.
+        check_version: Semantic contract version of this check output.
+        sufficient_evidence: Whether minimum sample/column requirements were met.
+        evidence: Structured sample counts, bounds, and supporting diagnostics.
+        details: Actionable remediation fields (``affected_rows``, ``recommended_action``, etc.).
+
+    Raises:
+        ValueError: If ``check_id`` or ``check_version`` is empty, ``sufficient_evidence``
+            is not a ``bool``, or ``status`` is not a valid :class:`CheckStatus`.
+    """
 
     check_id: str
     status: CheckStatus
