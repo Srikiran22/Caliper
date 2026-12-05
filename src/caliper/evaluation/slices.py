@@ -227,6 +227,207 @@ def _generate_bounded_slices(
     return selected[:max_slices], skipped_small
 
 
+def _score_subset_with_fast_path(
+    y_true_arr: np.ndarray,
+    y_pred_arr: np.ndarray,
+    *,
+    indices: np.ndarray | None,
+    problem_type: str,
+    metric_name: str,
+    positive_class: Any | None,
+    row_correct: np.ndarray,
+) -> float:
+    if problem_type == "Classification":
+        if metric_name == "accuracy":
+            vals = row_correct if indices is None else row_correct[indices]
+            return float(vals.mean())
+        yt = y_true_arr if indices is None else y_true_arr[indices]
+        yp = y_pred_arr if indices is None else y_pred_arr[indices]
+        return _score_classification_subset(
+            yt,
+            yp,
+            metric=metric_name,
+            positive_class=positive_class,
+        )
+    vals = row_correct if indices is None else row_correct[indices]
+    return float(vals.mean())
+
+
+def _score_slice_candidate(
+    sl: _CandidateSlice,
+    *,
+    n_total: int,
+    problem_type: str,
+    metric_name: str,
+    overall_score: float,
+    y_true_arr: np.ndarray,
+    y_pred_arr: np.ndarray,
+    positive_class: Any | None,
+    row_correct: np.ndarray,
+    pos_mask: np.ndarray | None,
+    residuals: np.ndarray | None,
+    boot_draws: list[np.ndarray],
+    boot_overall: list[float],
+) -> dict[str, Any]:
+    support = int(sl.mask.sum())
+    if problem_type == "Classification":
+        slice_score = _score_classification_subset(
+            y_true_arr[sl.mask],
+            y_pred_arr[sl.mask],
+            metric=metric_name,
+            positive_class=positive_class,
+        )
+        gap = overall_score - slice_score
+    else:
+        slice_score = float(row_correct[sl.mask].mean())
+        gap = (slice_score - overall_score) / max(overall_score, 1e-9)
+
+    boot_gaps: list[float] = []
+    for b_idx, b_overall in zip(boot_draws, boot_overall):
+        sub_rows = b_idx[sl.mask[b_idx]]
+        if len(sub_rows) < 3:
+            continue
+        b_slice = _score_subset_with_fast_path(
+            y_true_arr,
+            y_pred_arr,
+            indices=sub_rows,
+            problem_type=problem_type,
+            metric_name=metric_name,
+            positive_class=positive_class,
+            row_correct=row_correct,
+        )
+        boot_gaps.append(
+            (b_overall - b_slice)
+            if problem_type == "Classification"
+            else (b_slice - b_overall) / max(b_overall, 1e-9)
+        )
+
+    if len(boot_gaps) >= 5:
+        ci_low = float(np.percentile(boot_gaps, 2.5))
+        ci_high = float(np.percentile(boot_gaps, 97.5))
+    else:
+        ci_low = float(gap)
+        ci_high = float(gap)
+
+    entry: dict[str, Any] = {
+        "slice": sl.name,
+        "depth": sl.depth,
+        "pre_specified": sl.pre_specified,
+        "support": support,
+        "support_fraction": round(support / n_total, 6),
+        "slice_score": round(slice_score, 6),
+        "overall_score": round(overall_score, 6),
+        "gap": round(float(gap), 6),
+        "ci_low": round(ci_low, 6),
+        "ci_high": round(ci_high, 6),
+        "ci_excludes_zero": bool(ci_low > 0.0),
+    }
+    if pos_mask is not None:
+        entry["prevalence"] = round(float(pos_mask[sl.mask].mean()), 6)
+    if residuals is not None:
+        sl_res = residuals[sl.mask]
+        entry["mean_residual"] = round(float(sl_res.mean()), 6)
+        entry["slice_rmse"] = round(float(np.sqrt(np.mean(sl_res ** 2))), 6)
+    return entry
+
+
+def _build_worst_slice_output(
+    *,
+    evaluated: list[dict[str, Any]],
+    metric_name: str,
+    overall_score: float,
+    min_required: int,
+    skipped_small: int,
+    n_total: int,
+    bootstrap_unit: str,
+    n_bootstrap_groups: int | None,
+    notes: list[str],
+    policy: EvaluationPolicy,
+    seed: int,
+) -> tuple[CheckResult, dict[str, Any]]:
+    evaluated.sort(key=lambda item: (-float(item["gap"]), -int(item["support"]), str(item["slice"])))
+    worst = evaluated[0]
+    failing = [
+        item for item in evaluated if item["gap"] > policy.max_worst_slice_gap and item["ci_excludes_zero"]
+    ]
+
+    if failing:
+        reported_worst = failing[0]
+        status = CheckStatus.FAIL
+        msg = (
+            f"Worst slice {reported_worst['slice']} (n={reported_worst['support']}, {metric_name}={reported_worst['slice_score']:.4f}) "
+            f"shows gap={reported_worst['gap']:.4f} "
+            f"(95% {bootstrap_unit}-bootstrap CI [{reported_worst['ci_low']:.4f}, {reported_worst['ci_high']:.4f}]) > "
+            f"max_worst_slice_gap={policy.max_worst_slice_gap:.4f}."
+        )
+    elif worst["gap"] > policy.max_worst_slice_gap and not worst["ci_excludes_zero"]:
+        reported_worst = worst
+        status = CheckStatus.PASS
+        msg = (
+            f"Worst slice {worst['slice']} (n={worst['support']}, {metric_name}={worst['slice_score']:.4f}) "
+            f"has point gap={worst['gap']:.4f}, but 95% {bootstrap_unit}-bootstrap CI [{worst['ci_low']:.4f}, {worst['ci_high']:.4f}] includes 0 "
+            f"(evaluated {len(evaluated)} slices)."
+        )
+    else:
+        reported_worst = worst
+        status = CheckStatus.PASS
+        msg = (
+            f"Worst slice {worst['slice']} (n={worst['support']}, {metric_name}={worst['slice_score']:.4f}) "
+            f"gap={worst['gap']:.4f} "
+            f"(95% {bootstrap_unit}-bootstrap CI [{worst['ci_low']:.4f}, {worst['ci_high']:.4f}]) <= "
+            f"max_worst_slice_gap={policy.max_worst_slice_gap:.4f}."
+        )
+
+    evidence_payload: dict[str, Any] = {
+        "metric": metric_name,
+        "n_holdout_rows": n_total,
+        "slices_evaluated": len(evaluated),
+        "skipped_small_slices": skipped_small,
+        "effective_min_slice_rows": min_required,
+        "bootstrap_samples": policy.slice_bootstrap_samples,
+        "bootstrap_unit": bootstrap_unit,
+        "seed": seed,
+    }
+    if n_bootstrap_groups is not None:
+        evidence_payload["n_holdout_groups"] = n_bootstrap_groups
+
+    details_payload: dict[str, Any] = {
+        "worst_slice": reported_worst,
+        "failing_slices_count": len(failing),
+        "bootstrap_unit": bootstrap_unit,
+    }
+    if notes:
+        details_payload["notes"] = notes
+
+    result = CheckResult(
+        check_id="worst_slice",
+        status=status,
+        message=msg,
+        metric=float(reported_worst["gap"]),
+        threshold=policy.max_worst_slice_gap,
+        check_version="1",
+        sufficient_evidence=True,
+        evidence=evidence_payload,
+        details=details_payload,
+    )
+    summary: dict[str, Any] = {
+        "status": status.value,
+        "metric": metric_name,
+        "overall_score": round(overall_score, 6),
+        "effective_min_slice_rows": min_required,
+        "skipped_small_slices": skipped_small,
+        "slices_evaluated": len(evaluated),
+        "bootstrap_unit": bootstrap_unit,
+        "worst_slice": reported_worst,
+        "slices": evaluated,
+    }
+    if n_bootstrap_groups is not None:
+        summary["n_holdout_groups"] = n_bootstrap_groups
+    if notes:
+        summary["notes"] = notes
+    return result, summary
+
+
 def evaluate_slices(
     X_eval: pd.DataFrame,
     y_true: np.ndarray,
@@ -290,11 +491,10 @@ def evaluate_slices(
         residuals = None
     else:
         residuals = y_true_arr.astype(float) - y_pred_arr.astype(float)
-        abs_errors = np.abs(residuals)
-        overall_score = float(abs_errors.mean())
+        row_correct = np.abs(residuals)
+        overall_score = float(row_correct.mean())
         metric_name = "normalized_mae_gap"
         pos_mask = None
-        row_correct = abs_errors
 
     if not candidates:
         res = CheckResult(
@@ -332,167 +532,47 @@ def evaluate_slices(
         groups,
         rng,
     )
-    if problem_type == "Classification":
-        if metric_name == "accuracy":
-            boot_overall = [float(row_correct[idx].mean()) for idx in boot_draws]
-        else:
-            boot_overall = [
-                _score_classification_subset(
-                    y_true_arr[idx],
-                    y_pred_arr[idx],
-                    metric=metric_name,
-                    positive_class=positive_class,
-                )
-                for idx in boot_draws
-            ]
-    else:
-        boot_overall = [float(abs_errors[idx].mean()) for idx in boot_draws]
-
-    evaluated: list[dict[str, Any]] = []
-    for sl in candidates:
-        support = int(sl.mask.sum())
-        if problem_type == "Classification":
-            slice_score = _score_classification_subset(
-                y_true_arr[sl.mask],
-                y_pred_arr[sl.mask],
-                metric=metric_name,
-                positive_class=positive_class,
-            )
-            gap = overall_score - slice_score
-        else:
-            slice_score = float(abs_errors[sl.mask].mean())
-            denom = max(overall_score, 1e-9)
-            gap = (slice_score - overall_score) / denom
-
-        boot_gaps: list[float] = []
-        for b_idx, b_overall in zip(boot_draws, boot_overall):
-            sub_mask = sl.mask[b_idx]
-            sub_rows = b_idx[sub_mask]
-            if len(sub_rows) < 3:
-                continue
-            if problem_type == "Classification":
-                if metric_name == "accuracy":
-                    b_slice = float(row_correct[sub_rows].mean())
-                else:
-                    b_slice = _score_classification_subset(
-                        y_true_arr[sub_rows],
-                        y_pred_arr[sub_rows],
-                        metric=metric_name,
-                        positive_class=positive_class,
-                    )
-                boot_gaps.append(b_overall - b_slice)
-            else:
-                b_slice = float(abs_errors[sub_rows].mean())
-                boot_gaps.append((b_slice - b_overall) / max(b_overall, 1e-9))
-
-        if len(boot_gaps) >= 5:
-            ci_low = float(np.percentile(boot_gaps, 2.5))
-            ci_high = float(np.percentile(boot_gaps, 97.5))
-        else:
-            ci_low = float(gap)
-            ci_high = float(gap)
-
-        ci_excludes_zero = bool(ci_low > 0.0)
-        entry: dict[str, Any] = {
-            "slice": sl.name,
-            "depth": sl.depth,
-            "pre_specified": sl.pre_specified,
-            "support": support,
-            "support_fraction": round(support / n_total, 6),
-            "slice_score": round(slice_score, 6),
-            "overall_score": round(overall_score, 6),
-            "gap": round(float(gap), 6),
-            "ci_low": round(ci_low, 6),
-            "ci_high": round(ci_high, 6),
-            "ci_excludes_zero": ci_excludes_zero,
-        }
-        if pos_mask is not None:
-            entry["prevalence"] = round(float(pos_mask[sl.mask].mean()), 6)
-        if residuals is not None:
-            sl_res = residuals[sl.mask]
-            entry["mean_residual"] = round(float(sl_res.mean()), 6)
-            entry["slice_rmse"] = round(float(np.sqrt(np.mean(sl_res ** 2))), 6)
-        evaluated.append(entry)
-
-    evaluated.sort(key=lambda item: (-float(item["gap"]), -int(item["support"]), str(item["slice"])))
-    worst = evaluated[0]
-    failing = [
-        item for item in evaluated if item["gap"] > policy.max_worst_slice_gap and item["ci_excludes_zero"]
+    boot_overall = [
+        _score_subset_with_fast_path(
+            y_true_arr,
+            y_pred_arr,
+            indices=idx,
+            problem_type=problem_type,
+            metric_name=metric_name,
+            positive_class=positive_class,
+            row_correct=row_correct,
+        )
+        for idx in boot_draws
+    ]
+    evaluated = [
+        _score_slice_candidate(
+            sl,
+            n_total=n_total,
+            problem_type=problem_type,
+            metric_name=metric_name,
+            overall_score=overall_score,
+            y_true_arr=y_true_arr,
+            y_pred_arr=y_pred_arr,
+            positive_class=positive_class,
+            row_correct=row_correct,
+            pos_mask=pos_mask,
+            residuals=residuals,
+            boot_draws=boot_draws,
+            boot_overall=boot_overall,
+        )
+        for sl in candidates
     ]
 
-    if failing:
-        worst_fail = failing[0]
-        status = CheckStatus.FAIL
-        msg = (
-            f"Worst slice {worst_fail['slice']} (n={worst_fail['support']}, {metric_name}={worst_fail['slice_score']:.4f}) "
-            f"shows gap={worst_fail['gap']:.4f} "
-            f"(95% {bootstrap_unit}-bootstrap CI [{worst_fail['ci_low']:.4f}, {worst_fail['ci_high']:.4f}]) > "
-            f"max_worst_slice_gap={policy.max_worst_slice_gap:.4f}."
-        )
-        reported_worst = worst_fail
-    elif worst["gap"] > policy.max_worst_slice_gap and not worst["ci_excludes_zero"]:
-        status = CheckStatus.PASS
-        msg = (
-            f"Worst slice {worst['slice']} (n={worst['support']}, {metric_name}={worst['slice_score']:.4f}) "
-            f"has point gap={worst['gap']:.4f}, but 95% {bootstrap_unit}-bootstrap CI [{worst['ci_low']:.4f}, {worst['ci_high']:.4f}] includes 0 "
-            f"(evaluated {len(evaluated)} slices)."
-        )
-        reported_worst = worst
-    else:
-        status = CheckStatus.PASS
-        msg = (
-            f"Worst slice {worst['slice']} (n={worst['support']}, {metric_name}={worst['slice_score']:.4f}) "
-            f"gap={worst['gap']:.4f} "
-            f"(95% {bootstrap_unit}-bootstrap CI [{worst['ci_low']:.4f}, {worst['ci_high']:.4f}]) <= "
-            f"max_worst_slice_gap={policy.max_worst_slice_gap:.4f}."
-        )
-        reported_worst = worst
-
-    evidence_payload: dict[str, Any] = {
-        "metric": metric_name,
-        "n_holdout_rows": n_total,
-        "slices_evaluated": len(evaluated),
-        "skipped_small_slices": skipped_small,
-        "effective_min_slice_rows": min_required,
-        "bootstrap_samples": policy.slice_bootstrap_samples,
-        "bootstrap_unit": bootstrap_unit,
-        "seed": seed,
-    }
-    if n_bootstrap_groups is not None:
-        evidence_payload["n_holdout_groups"] = n_bootstrap_groups
-
-    details_payload: dict[str, Any] = {
-        "worst_slice": reported_worst,
-        "failing_slices_count": len(failing),
-        "bootstrap_unit": bootstrap_unit,
-    }
-    if notes:
-        details_payload["notes"] = notes
-
-    result = CheckResult(
-        check_id="worst_slice",
-        status=status,
-        message=msg,
-        metric=float(reported_worst["gap"]),
-        threshold=policy.max_worst_slice_gap,
-        check_version="1",
-        sufficient_evidence=True,
-        evidence=evidence_payload,
-        details=details_payload,
+    return _build_worst_slice_output(
+        evaluated=evaluated,
+        metric_name=metric_name,
+        overall_score=overall_score,
+        min_required=min_required,
+        skipped_small=skipped_small,
+        n_total=n_total,
+        bootstrap_unit=bootstrap_unit,
+        n_bootstrap_groups=n_bootstrap_groups,
+        notes=notes,
+        policy=policy,
+        seed=seed,
     )
-    summary: dict[str, Any] = {
-        "status": status.value,
-        "metric": metric_name,
-        "overall_score": round(overall_score, 6),
-        "effective_min_slice_rows": min_required,
-        "skipped_small_slices": skipped_small,
-        "slices_evaluated": len(evaluated),
-        "bootstrap_unit": bootstrap_unit,
-        "worst_slice": reported_worst,
-        "slices": evaluated,
-    }
-    if n_bootstrap_groups is not None:
-        summary["n_holdout_groups"] = n_bootstrap_groups
-    if notes:
-        summary["notes"] = notes
-    return result, summary

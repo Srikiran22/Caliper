@@ -201,52 +201,62 @@ class CompareSplitsReport:
         return payload
 
 
-def compare_splits(
-    data: pd.DataFrame | Path | str,
-    *,
-    target_col: str,
-    group_col: str | None = None,
-    time_col: str | None = None,
-    id_col: str | None = None,
-    feature_cols: Sequence[str] | None = None,
-    exclude_cols: Sequence[str] | None = None,
-    strategy: str = "auto",
-    model: str | BaseEstimator | Callable[[int], BaseEstimator] | Callable[[], BaseEstimator] = "random_forest",
-    problem_type: str = "auto",
-    metric: str | None = None,
-    test_size: float = 0.25,
-    n_repeats: int = 10,
-    seed: int = 42,
-    policy: EvaluationPolicy | Path | str | None = None,
-    include_timestamp: bool = True,
-) -> CompareSplitsReport:
-    """Measure performance optimism gap between naive random splitting and group/time splitting."""
-    if isinstance(n_repeats, bool) or not isinstance(n_repeats, int) or n_repeats < 2:
-        raise ValueError(f"n_repeats must be an integer >= 2; got {n_repeats!r}")
-    if not (0.05 <= test_size <= 0.50):
-        raise ValueError(f"test_size must be in [0.05, 0.50]; got {test_size!r}")
-
+def _resolve_compare_splits_strategy(
+    strategy: str,
+    group_col: str | None,
+    time_col: str | None,
+) -> str:
     norm_strategy = strategy.strip().lower()
     if norm_strategy == "auto":
         if group_col:
-            norm_strategy = "group"
-        elif time_col:
-            norm_strategy = "time"
-        else:
-            raise ValueError("compare-splits requires either group_col or time_col.")
-    elif norm_strategy not in {"group", "time"}:
+            return "group"
+        if time_col:
+            return "time"
+        raise ValueError("compare-splits requires either group_col or time_col.")
+    if norm_strategy not in {"group", "time"}:
         raise ValueError(f"compare-splits strategy must be 'auto', 'group', or 'time'; got {strategy!r}")
+    return norm_strategy
 
-    policy_path: Path | None = None
-    forbidden_from_policy: tuple[str, ...] = ()
+
+def _load_compare_policy(
+    policy: EvaluationPolicy | Path | str | None,
+) -> tuple[EvaluationPolicy, Path | None, tuple[str, ...]]:
     if isinstance(policy, EvaluationPolicy):
-        eval_policy = policy
-    else:
-        policy_path = Path(policy) if isinstance(policy, (str, Path)) else None
-        eval_policy = load_evaluation_policy(policy_path)
-        if policy_path is not None:
-            forbidden_from_policy = load_policy(policy_path).forbidden_columns
+        return policy, None, ()
+    policy_path = Path(policy) if isinstance(policy, (str, Path)) else None
+    eval_policy = load_evaluation_policy(policy_path)
+    forbidden = load_policy(policy_path).forbidden_columns if policy_path is not None else ()
+    return eval_policy, policy_path, forbidden
 
+
+def _prepare_compare_dataset(
+    data: pd.DataFrame | Path | str,
+    *,
+    target_col: str,
+    group_col: str | None,
+    time_col: str | None,
+    id_col: str | None,
+    feature_cols: Sequence[str] | None,
+    exclude_cols: Sequence[str] | None,
+    forbidden_from_policy: tuple[str, ...],
+    norm_strategy: str,
+    problem_type: str,
+    metric: str | None,
+    eval_policy: EvaluationPolicy,
+    model: str | BaseEstimator | Callable[[int], BaseEstimator] | Callable[[], BaseEstimator],
+    seed: int,
+) -> tuple[
+    pd.DataFrame,
+    Path | None,
+    pd.DataFrame,
+    pd.Series,
+    str,
+    str,
+    str,
+    Any | None,
+    Any,
+    str,
+]:
     raw_df, data_path = _load_frame(data)
     if target_col not in raw_df.columns:
         raise ValueError(f"Target column {target_col!r} not found in dataset.")
@@ -295,8 +305,7 @@ def compare_splits(
     metric_source = "explicit" if metric is not None else ("policy" if eval_policy.metric is not None else "default")
     if chosen_metric is None:
         if resolved_problem == "Classification":
-            n_classes = int(y.nunique())
-            chosen_metric = "roc_auc" if n_classes == 2 else "f1_macro"
+            chosen_metric = "roc_auc" if int(y.nunique()) == 2 else "f1_macro"
         else:
             chosen_metric = "r2"
     if chosen_metric not in _ALLOWED_COMPARE_METRICS:
@@ -320,6 +329,35 @@ def compare_splits(
     if chosen_metric == "roc_auc" and not hasattr(estimator_factory(), "predict_proba"):
         chosen_metric = "f1_macro"
 
+    return (
+        clean_df,
+        data_path,
+        X,
+        y,
+        resolved_problem,
+        chosen_metric,
+        metric_source,
+        positive_class,
+        estimator_factory,
+        model_label,
+    )
+
+
+def _run_paired_split_repeats(
+    clean_df: pd.DataFrame,
+    X: pd.DataFrame,
+    y: pd.Series,
+    *,
+    norm_strategy: str,
+    group_col: str | None,
+    resolved_problem: str,
+    chosen_metric: str,
+    positive_class: Any | None,
+    estimator_factory: Any,
+    test_size: float,
+    n_repeats: int,
+    seed: int,
+) -> tuple[list[dict[str, Any]], list[float], list[float], list[float], float]:
     repeats_log: list[dict[str, Any]] = []
     gaps: list[float] = []
     naive_scores: list[float] = []
@@ -408,12 +446,144 @@ def compare_splits(
 
     window_overlap_fraction = 0.0
     if norm_strategy == "time" and len(completed_time_windows) >= 2:
-        overlaps: list[float] = []
-        for (ps, pe), (cs, ce) in zip(completed_time_windows[:-1], completed_time_windows[1:]):
-            inter = max(0, min(pe, ce) - max(ps, cs))
-            denom = max(min(pe - ps, ce - cs), 1)
-            overlaps.append(inter / denom)
+        overlaps = [
+            max(0, min(pe, ce) - max(ps, cs)) / max(min(pe - ps, ce - cs), 1)
+            for (ps, pe), (cs, ce) in zip(completed_time_windows[:-1], completed_time_windows[1:])
+        ]
         window_overlap_fraction = float(np.mean(overlaps)) if overlaps else 0.0
+
+    return repeats_log, gaps, naive_scores, safe_scores, window_overlap_fraction
+
+
+def _build_inconclusive_compare_report(
+    *,
+    clean_df: pd.DataFrame,
+    data_path: Path | None,
+    policy_path: Path | None,
+    resolved_problem: str,
+    model_label: str,
+    norm_strategy: str,
+    chosen_metric: str,
+    metric_source: str,
+    n_repeats: int,
+    gaps: list[float],
+    naive_scores: list[float],
+    safe_scores: list[float],
+    repeats_log: list[dict[str, Any]],
+    window_overlap_fraction: float,
+    gen_ts: str | None,
+) -> CompareSplitsReport:
+    from caliper.policy import load_release_policy
+
+    inconclusive_exit = load_release_policy(policy_path).inconclusive_exit_code if policy_path is not None else 1
+    reason = f"Only {len(gaps)} valid paired repeat(s) completed out of {n_repeats}."
+    chk = CheckResult(
+        check_id="optimism_gap",
+        status=CheckStatus.SKIPPED,
+        message=f"compare-splits skipped: {reason}",
+        check_version="1",
+        sufficient_evidence=False,
+        evidence={"completed_repeats": len(gaps), "requested_repeats": n_repeats},
+    )
+    return CompareSplitsReport(
+        results=(chk,),
+        problem_type=resolved_problem,
+        model=model_label,
+        safe_strategy=norm_strategy,
+        metric=chosen_metric,
+        metric_source=metric_source,
+        n_repeats_requested=n_repeats,
+        n_repeats_completed=len(gaps),
+        naive_mean=round(float(np.mean(naive_scores)), 6) if naive_scores else None,
+        safe_mean=round(float(np.mean(safe_scores)), 6) if safe_scores else None,
+        optimism_gap_mean=None,
+        optimism_gap_std=None,
+        ci_low=None,
+        ci_high=None,
+        summary=f"Insufficient paired repeats ({len(gaps)}/{n_repeats}) to estimate optimism gap.",
+        repeats=repeats_log,
+        ci_method="overlap_hac_t" if window_overlap_fraction > 0.0 else "student_t",
+        window_overlap_fraction=window_overlap_fraction,
+        effective_sample_size=float(len(gaps)),
+        inputs={"data": input_metadata(clean_df, path=data_path)},
+        policy_info=policy_metadata(policy_path),
+        decision="INCONCLUSIVE",
+        passed=False,
+        exit_code=inconclusive_exit,
+        generated_at=gen_ts,
+    )
+
+
+def compare_splits(
+    data: pd.DataFrame | Path | str,
+    *,
+    target_col: str,
+    group_col: str | None = None,
+    time_col: str | None = None,
+    id_col: str | None = None,
+    feature_cols: Sequence[str] | None = None,
+    exclude_cols: Sequence[str] | None = None,
+    strategy: str = "auto",
+    model: str | BaseEstimator | Callable[[int], BaseEstimator] | Callable[[], BaseEstimator] = "random_forest",
+    problem_type: str = "auto",
+    metric: str | None = None,
+    test_size: float = 0.25,
+    n_repeats: int = 10,
+    seed: int = 42,
+    policy: EvaluationPolicy | Path | str | None = None,
+    include_timestamp: bool = True,
+) -> CompareSplitsReport:
+    """Measure performance optimism gap between naive random splitting and group/time splitting."""
+    if isinstance(n_repeats, bool) or not isinstance(n_repeats, int) or n_repeats < 2:
+        raise ValueError(f"n_repeats must be an integer >= 2; got {n_repeats!r}")
+    if not (0.05 <= test_size <= 0.50):
+        raise ValueError(f"test_size must be in [0.05, 0.50]; got {test_size!r}")
+
+    norm_strategy = _resolve_compare_splits_strategy(strategy, group_col, time_col)
+    eval_policy, policy_path, forbidden_from_policy = _load_compare_policy(policy)
+
+    (
+        clean_df,
+        data_path,
+        X,
+        y,
+        resolved_problem,
+        chosen_metric,
+        metric_source,
+        positive_class,
+        estimator_factory,
+        model_label,
+    ) = _prepare_compare_dataset(
+        data,
+        target_col=target_col,
+        group_col=group_col,
+        time_col=time_col,
+        id_col=id_col,
+        feature_cols=feature_cols,
+        exclude_cols=exclude_cols,
+        forbidden_from_policy=forbidden_from_policy,
+        norm_strategy=norm_strategy,
+        problem_type=problem_type,
+        metric=metric,
+        eval_policy=eval_policy,
+        model=model,
+        seed=seed,
+    )
+
+    repeats_log, gaps, naive_scores, safe_scores, window_overlap_fraction = _run_paired_split_repeats(
+        clean_df,
+        X,
+        y,
+        norm_strategy=norm_strategy,
+        group_col=group_col,
+        resolved_problem=resolved_problem,
+        chosen_metric=chosen_metric,
+        positive_class=positive_class,
+        estimator_factory=estimator_factory,
+        test_size=test_size,
+        n_repeats=n_repeats,
+        seed=seed,
+    )
 
     gen_ts = (
         datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -422,44 +592,22 @@ def compare_splits(
     )
 
     if len(gaps) < 2:
-        from caliper.policy import load_release_policy
-
-        inconclusive_exit = load_release_policy(policy_path).inconclusive_exit_code if policy_path is not None else 1
-        reason = f"Only {len(gaps)} valid paired repeat(s) completed out of {n_repeats}."
-        chk = CheckResult(
-            check_id="optimism_gap",
-            status=CheckStatus.SKIPPED,
-            message=f"compare-splits skipped: {reason}",
-            check_version="1",
-            sufficient_evidence=False,
-            evidence={"completed_repeats": len(gaps), "requested_repeats": n_repeats},
-        )
-        return CompareSplitsReport(
-            results=(chk,),
-            problem_type=resolved_problem,
-            model=model_label,
-            safe_strategy=norm_strategy,
-            metric=chosen_metric,
+        return _build_inconclusive_compare_report(
+            clean_df=clean_df,
+            data_path=data_path,
+            policy_path=policy_path,
+            resolved_problem=resolved_problem,
+            model_label=model_label,
+            norm_strategy=norm_strategy,
+            chosen_metric=chosen_metric,
             metric_source=metric_source,
-            n_repeats_requested=n_repeats,
-            n_repeats_completed=len(gaps),
-            naive_mean=round(float(np.mean(naive_scores)), 6) if naive_scores else None,
-            safe_mean=round(float(np.mean(safe_scores)), 6) if safe_scores else None,
-            optimism_gap_mean=None,
-            optimism_gap_std=None,
-            ci_low=None,
-            ci_high=None,
-            summary=f"Insufficient paired repeats ({len(gaps)}/{n_repeats}) to estimate optimism gap.",
-            repeats=repeats_log,
-            ci_method="overlap_hac_t" if window_overlap_fraction > 0.0 else "student_t",
+            n_repeats=n_repeats,
+            gaps=gaps,
+            naive_scores=naive_scores,
+            safe_scores=safe_scores,
+            repeats_log=repeats_log,
             window_overlap_fraction=window_overlap_fraction,
-            effective_sample_size=float(len(gaps)),
-            inputs={"data": input_metadata(clean_df, path=data_path)},
-            policy_info=policy_metadata(policy_path),
-            decision="INCONCLUSIVE",
-            passed=False,
-            exit_code=inconclusive_exit,
-            generated_at=gen_ts,
+            gen_ts=gen_ts,
         )
 
     gap_arr = np.asarray(gaps, dtype=float)

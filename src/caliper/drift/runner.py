@@ -225,260 +225,216 @@ class DriftReport:
         return payload
 
 
-def run_drift(
-    *,
-    reference: pd.DataFrame | Path | str | None = None,
-    current: pd.DataFrame | Path | str,
-    profile: DriftProfile | Path | str | None = None,
-    feature_cols: Sequence[str] | None = None,
-    target_col: str | None = None,
-    id_col: str | None = None,
-    exclude_cols: Sequence[str] | None = None,
-    save_profile_path: Path | str | None = None,
-    multivariate: bool = False,
-    policy: DriftPolicy | Path | str | None = None,
-    seed: int = 42,
-    include_timestamp: bool = True,
-) -> DriftReport:
-    """Compare current data against a reference split or saved reference profile."""
-    if reference is None and profile is None:
-        raise ValueError("Either reference data (--reference) or a saved reference profile (--profile) must be provided.")
-
-    policy_path: Path | None = None
-    forbidden_from_policy: tuple[str, ...] = ()
+def _resolve_drift_policy(
+    policy: DriftPolicy | Path | str | None,
+) -> tuple[DriftPolicy, Path | None, tuple[str, ...]]:
     if isinstance(policy, DriftPolicy):
-        drift_policy = policy
+        return policy, None, ()
+    policy_path = Path(policy) if isinstance(policy, (str, Path)) else None
+    drift_policy = load_drift_policy(policy_path)
+    forbidden = load_policy(policy_path).forbidden_columns if policy_path is not None else ()
+    return drift_policy, policy_path, forbidden
+
+
+def _validate_unique_columns(df: pd.DataFrame, label: str) -> None:
+    if df.columns.has_duplicates:
+        dupes = [str(c) for c in df.columns[df.columns.duplicated()].unique()]
+        raise ValueError(f"{label} dataset contains duplicate column names: {', '.join(dupes)}")
+
+
+def _align_drift_columns(
+    ref_candidates: Sequence[str],
+    cur_raw: pd.DataFrame,
+    excluded: set[str],
+    feature_cols: Sequence[str] | None,
+) -> tuple[list[str], list[str], list[str], list[str], list[str]]:
+    ref_pool = [str(c) for c in ref_candidates]
+    if feature_cols is not None:
+        requested = [str(c) for c in feature_cols]
+        ref_set = set(ref_pool)
+        ref_cols = [c for c in requested if c in ref_set]
+        cur_cols = [c for c in requested if c in cur_raw.columns]
     else:
-        policy_path = Path(policy) if isinstance(policy, (str, Path)) else None
-        drift_policy = load_drift_policy(policy_path)
-        if policy_path is not None:
-            forbidden_from_policy = load_policy(policy_path).forbidden_columns
-
-    cur_raw, cur_path = _load_frame(current)
-    if cur_raw.columns.has_duplicates:
-        dupes = [str(c) for c in cur_raw.columns[cur_raw.columns.duplicated()].unique()]
-        raise ValueError(f"Current dataset contains duplicate column names: {', '.join(dupes)}")
-
-    ref_raw: pd.DataFrame | None = None
-    ref_path: Path | None = None
-    loaded_profile: DriftProfile | None = None
-    if profile is not None:
-        loaded_profile = profile if isinstance(profile, DriftProfile) else load_reference_profile(profile)
-    if reference is not None:
-        ref_raw, ref_path = _load_frame(reference)
-        if ref_raw.columns.has_duplicates:
-            dupes = [str(c) for c in ref_raw.columns[ref_raw.columns.duplicated()].unique()]
-            raise ValueError(f"Reference dataset contains duplicate column names: {', '.join(dupes)}")
-
-    excluded = set(forbidden_from_policy) | set(exclude_cols or ())
-    if id_col:
-        excluded.add(id_col)
-    if target_col:
-        excluded.add(target_col)
-
-    labels_available = bool(target_col and target_col in cur_raw.columns and cur_raw[target_col].notna().any())
-    impact_note = (
-        f"Ground-truth label column '{target_col}' is present in current data; check evaluation metrics alongside drift."
-        if labels_available
-        else "Performance impact is unknown without ground-truth labels on current data; drift measures distribution shift, not model error."
-    )
-
-    if ref_raw is not None:
-        ref_cols = [str(c) for c in ref_raw.columns if str(c) not in excluded]
+        ref_cols = [c for c in ref_pool if c not in excluded]
         cur_cols = [str(c) for c in cur_raw.columns if str(c) not in excluded]
-        if feature_cols is not None:
-            requested = [str(c) for c in feature_cols]
-            ref_cols = [c for c in requested if c in ref_raw.columns]
-            cur_cols = [c for c in requested if c in cur_raw.columns]
-        common_cols = sorted(set(ref_cols) & set(cur_cols))
-        missing_in_current = sorted(set(ref_cols) - set(cur_cols))
-        extra_in_current = sorted(set(cur_cols) - set(ref_cols))
-        ref_sampled, ref_was_sampled = sample_frame_bounded(
-            ref_raw, max_rows=drift_policy.max_sample_rows, seed=seed
+    common_cols = sorted(set(ref_cols) & set(cur_cols))
+    missing_in_current = sorted(set(ref_cols) - set(cur_cols))
+    extra_in_current = sorted(set(cur_cols) - set(ref_cols))
+    return ref_cols, cur_cols, common_cols, missing_in_current, extra_in_current
+
+
+def _evaluate_numeric_feature_drift(
+    col: str,
+    prof_col: dict[str, Any],
+    cur_s: pd.Series,
+    ref_sampled: pd.DataFrame | None,
+    *,
+    n_ref_col: int,
+    too_small: bool,
+    drift_policy: DriftPolicy,
+    reasons: list[str],
+) -> tuple[dict[str, Any], tuple[float, float] | None]:
+    cur_vals = finite_numeric_array(cur_s)
+    if ref_sampled is not None:
+        ref_vals = finite_numeric_array(ref_sampled[col])
+        w_info = compute_wasserstein_iqr(ref_vals, cur_vals)
+        ks_pair = compute_ks_two_sample(ref_vals, cur_vals) if not too_small else None
+    else:
+        q_grid = np.asarray(prof_col.get("quantile_grid", []), dtype=float)
+        ref_iqr = prof_col.get("iqr")
+        w_info = compute_wasserstein_iqr(
+            q_grid,
+            cur_vals,
+            ref_iqr=float(ref_iqr) if ref_iqr is not None else None,
         )
-        cur_sampled, cur_was_sampled = sample_frame_bounded(
-            cur_raw, max_rows=drift_policy.max_sample_rows, seed=seed
+        ks_pair = (
+            compute_ks_against_profile(q_grid, n_ref_col, cur_vals)
+            if not too_small
+            else None
         )
-        ref_total_rows = int(len(ref_raw))
-        ref_sample_rows = int(len(ref_sampled))
-        active_profile = loaded_profile or build_reference_profile(
+
+    w_norm = w_info["wasserstein_normalized"]
+    if w_norm is not None and float(w_norm) >= drift_policy.max_wasserstein_iqr:
+        reasons.append(f"wasserstein_iqr={w_norm:.3f} >= {drift_policy.max_wasserstein_iqr:.3f}")
+
+    iqr_cur = numeric_iqr(cur_vals)
+    fields = {
+        "mean_reference": prof_col.get("mean"),
+        "mean_current": round(float(np.mean(cur_vals)), 6) if len(cur_vals) > 0 else None,
+        "iqr_reference": w_info["reference_iqr"],
+        "iqr_current": round(float(iqr_cur), 6) if iqr_cur is not None else None,
+        "wasserstein_distance": w_info["wasserstein_distance"],
+        "wasserstein_normalized": w_norm,
+        "wasserstein_norm_status": w_info["wasserstein_norm_status"],
+        "ks_stat": round(ks_pair[0], 6) if ks_pair is not None else None,
+        "ks_pvalue": round(ks_pair[1], 6) if ks_pair is not None else None,
+        "ks_qvalue": None,
+    }
+    return fields, ks_pair
+
+
+def _evaluate_feature_record(
+    col: str,
+    prof_col: dict[str, Any],
+    cur_s: pd.Series,
+    ref_sampled: pd.DataFrame | None,
+    *,
+    critical_set: set[str],
+    drift_policy: DriftPolicy,
+) -> tuple[dict[str, Any], tuple[float, float] | None, float | None, bool, bool]:
+    ref_dtype = str(prof_col["dtype"])
+    cur_dtype = str(cur_s.dtype)
+    dtype_match = ref_dtype == cur_dtype
+
+    ref_miss = float(prof_col["missing_rate"])
+    cur_miss = float(cur_s.isna().mean())
+    miss_shift = round(cur_miss - ref_miss, 6)
+
+    reasons: list[str] = []
+    if not dtype_match:
+        reasons.append(f"dtype shifted {ref_dtype} -> {cur_dtype}")
+    if abs(miss_shift) >= drift_policy.max_missingness_shift:
+        reasons.append(f"missingness shift {miss_shift:+.3f}")
+
+    is_num = prof_col["kind"] == "numeric" and is_numeric_series(cur_s)
+    n_ref_col = int(prof_col.get("non_null_count", 0))
+    n_cur_col = int(cur_s.notna().sum())
+    too_small = min(n_ref_col, n_cur_col) < drift_policy.min_samples_for_significance
+
+    rec: dict[str, Any] = {
+        "feature": col,
+        "kind": "numeric" if is_num else "categorical",
+        "critical": col in critical_set,
+        "dtype_reference": ref_dtype,
+        "dtype_current": cur_dtype,
+        "dtype_match": dtype_match,
+        "ref_non_null": n_ref_col,
+        "current_non_null": n_cur_col,
+        "sufficient_for_significance": not too_small,
+        "missing_rate_reference": round(ref_miss, 6),
+        "missing_rate_current": round(cur_miss, 6),
+        "missingness_shift": miss_shift,
+    }
+
+    ks_pair: tuple[float, float] | None = None
+    unseen_rate: float | None = None
+    if is_num:
+        num_fields, ks_pair = _evaluate_numeric_feature_drift(
+            col,
+            prof_col,
+            cur_s,
             ref_sampled,
-            feature_cols=ref_cols,
-            max_sample_rows=drift_policy.max_sample_rows,
-            seed=seed,
-            include_timestamp=include_timestamp,
+            n_ref_col=n_ref_col,
+            too_small=too_small,
+            drift_policy=drift_policy,
+            reasons=reasons,
         )
-    else:
-        assert loaded_profile is not None
-        ref_cols = [c for c in loaded_profile.columns if c not in excluded]
-        cur_cols = [str(c) for c in cur_raw.columns if str(c) not in excluded]
-        if feature_cols is not None:
-            requested = [str(c) for c in feature_cols]
-            ref_cols = [c for c in requested if c in loaded_profile.columns]
-            cur_cols = [c for c in requested if c in cur_raw.columns]
-        common_cols = sorted(set(ref_cols) & set(cur_cols))
-        missing_in_current = sorted(set(ref_cols) - set(cur_cols))
-        extra_in_current = sorted(set(cur_cols) - set(ref_cols))
-        ref_sampled = None
-        ref_was_sampled = loaded_profile.sample_rows < loaded_profile.dataset_rows
-        cur_sampled, cur_was_sampled = sample_frame_bounded(
-            cur_raw, max_rows=drift_policy.max_sample_rows, seed=seed
-        )
-        ref_total_rows = int(loaded_profile.dataset_rows)
-        ref_sample_rows = int(loaded_profile.sample_rows)
-        active_profile = loaded_profile
-
-    saved_profile_str: str | None = None
-    if save_profile_path is not None:
-        saved_path = save_reference_profile(
-            active_profile,
-            save_profile_path,
-            include_timestamp=include_timestamp,
-        )
-        saved_profile_str = str(saved_path)
-
-    feature_records: list[dict[str, Any]] = []
-    ks_queue: list[tuple[int, float, float]] = []
-    categorical_unseen_rates: list[tuple[str, float]] = []
-    dtype_shifts: list[str] = []
-    small_sample_features: list[str] = []
-    critical_set = set(drift_policy.critical_features)
-
-    for col in common_cols:
-        prof_col = active_profile.columns[col]
-        cur_s = cur_sampled[col]
-        ref_dtype = str(prof_col["dtype"])
-        cur_dtype = str(cur_s.dtype)
-        dtype_match = ref_dtype == cur_dtype
-        if not dtype_match:
-            dtype_shifts.append(col)
-
-        ref_miss = float(prof_col["missing_rate"])
-        cur_miss = float(cur_s.isna().mean())
-        miss_shift = round(cur_miss - ref_miss, 6)
-
-        reasons: list[str] = []
-        if not dtype_match:
-            reasons.append(f"dtype shifted {ref_dtype} -> {cur_dtype}")
-        if abs(miss_shift) >= drift_policy.max_missingness_shift:
-            reasons.append(f"missingness shift {miss_shift:+.3f}")
-
-        is_num = prof_col["kind"] == "numeric" and is_numeric_series(cur_s)
-        n_ref_col = int(prof_col.get("non_null_count", 0))
-        n_cur_col = int(cur_s.notna().sum())
-        too_small = min(n_ref_col, n_cur_col) < drift_policy.min_samples_for_significance
-        if too_small:
-            small_sample_features.append(col)
-
-        rec: dict[str, Any] = {
-            "feature": col,
-            "kind": "numeric" if is_num else "categorical",
-            "critical": col in critical_set,
-            "dtype_reference": ref_dtype,
-            "dtype_current": cur_dtype,
-            "dtype_match": dtype_match,
-            "ref_non_null": n_ref_col,
-            "current_non_null": n_cur_col,
-            "sufficient_for_significance": not too_small,
-            "missing_rate_reference": round(ref_miss, 6),
-            "missing_rate_current": round(cur_miss, 6),
-            "missingness_shift": miss_shift,
-        }
-
-        if is_num:
-            cur_vals = finite_numeric_array(cur_s)
-            if ref_sampled is not None:
-                ref_vals = finite_numeric_array(ref_sampled[col])
-                w_info = compute_wasserstein_iqr(ref_vals, cur_vals)
-                ks_pair = compute_ks_two_sample(ref_vals, cur_vals) if not too_small else None
-            else:
-                q_grid = np.asarray(prof_col.get("quantile_grid", []), dtype=float)
-                ref_iqr = prof_col.get("iqr")
-                w_info = compute_wasserstein_iqr(
-                    q_grid,
-                    cur_vals,
-                    ref_iqr=float(ref_iqr) if ref_iqr is not None else None,
-                )
-                ks_pair = (
-                    compute_ks_against_profile(q_grid, n_ref_col, cur_vals)
-                    if not too_small
-                    else None
-                )
-
-            ks_stat_val = round(ks_pair[0], 6) if ks_pair is not None else None
-            ks_pval_val = round(ks_pair[1], 6) if ks_pair is not None else None
-            if ks_pair is not None:
-                ks_queue.append((len(feature_records), ks_pair[0], ks_pair[1]))
-
-            w_norm = w_info["wasserstein_normalized"]
-            if w_norm is not None and float(w_norm) >= drift_policy.max_wasserstein_iqr:
-                reasons.append(f"wasserstein_iqr={w_norm:.3f} >= {drift_policy.max_wasserstein_iqr:.3f}")
-
-            rec.update(
-                {
-                    "mean_reference": prof_col.get("mean"),
-                    "mean_current": round(float(np.mean(cur_vals)), 6) if len(cur_vals) > 0 else None,
-                    "iqr_reference": w_info["reference_iqr"],
-                    "iqr_current": round(float(iqr_cur), 6)
-                    if (iqr_cur := numeric_iqr(cur_vals)) is not None
-                    else None,
-                    "wasserstein_distance": w_info["wasserstein_distance"],
-                    "wasserstein_normalized": w_norm,
-                    "wasserstein_norm_status": w_info["wasserstein_norm_status"],
-                    "ks_stat": ks_stat_val,
-                    "ks_pvalue": ks_pval_val,
-                    "ks_qvalue": None,
-                }
+        rec.update(num_fields)
+    elif prof_col["kind"] == "categorical":
+        cat_info = (
+            compute_tvd_and_novelty(ref_sampled[col], cur_s)
+            if ref_sampled is not None
+            else compute_tvd_and_novelty(
+                prof_col.get("category_frequencies", {}),
+                cur_s,
+                ref_probs_already=True,
             )
-        elif prof_col["kind"] == "categorical":
-            if ref_sampled is not None:
-                cat_info = compute_tvd_and_novelty(ref_sampled[col], cur_s)
-            else:
-                cat_info = compute_tvd_and_novelty(
-                    prof_col.get("category_frequencies", {}),
-                    cur_s,
-                    ref_probs_already=True,
-                )
-            tvd = cat_info["tvd"]
-            unseen_rate = float(cat_info["unseen_category_rate"])
-            categorical_unseen_rates.append((col, unseen_rate))
-            if tvd is not None and float(tvd) >= drift_policy.max_tvd and not too_small:
-                reasons.append(f"tvd={tvd:.3f} >= {drift_policy.max_tvd:.3f}")
-            if unseen_rate > drift_policy.max_unseen_category_rate:
-                reasons.append(
-                    f"unseen_category_rate={unseen_rate:.4f} > {drift_policy.max_unseen_category_rate:.4f}"
-                )
-            rec.update(cat_info)
-        else:
-            rec["kind"] = "type_mismatch"
+        )
+        tvd = cat_info["tvd"]
+        unseen_rate = float(cat_info["unseen_category_rate"])
+        if tvd is not None and float(tvd) >= drift_policy.max_tvd and not too_small:
+            reasons.append(f"tvd={tvd:.3f} >= {drift_policy.max_tvd:.3f}")
+        if unseen_rate > drift_policy.max_unseen_category_rate:
+            reasons.append(
+                f"unseen_category_rate={unseen_rate:.4f} > {drift_policy.max_unseen_category_rate:.4f}"
+            )
+        rec.update(cat_info)
+    else:
+        rec["kind"] = "type_mismatch"
 
-        rec["reasons"] = reasons
-        rec["drifted"] = bool(reasons)
-        feature_records.append(rec)
+    rec["reasons"] = reasons
+    rec["drifted"] = bool(reasons)
+    return rec, ks_pair, unseen_rate, not dtype_match, too_small
 
-    if ks_queue:
-        adj_qvals = benjamini_hochberg_correction([item[2] for item in ks_queue])
-        for (idx_rec, ks_stat, _), q_val in zip(ks_queue, adj_qvals):
-            feature_records[idx_rec]["ks_qvalue"] = round(q_val, 6)
-            if q_val < drift_policy.fdr_alpha:
-                feature_records[idx_rec]["reasons"].append(
-                    f"ks_qvalue={q_val:.4f} < {drift_policy.fdr_alpha:.3f} (ks_stat={ks_stat:.3f})"
-                )
-                feature_records[idx_rec]["drifted"] = True
 
-    drifted_features = [r["feature"] for r in feature_records if r["drifted"]]
-    critical_drifted = sorted(
-        (set(drifted_features) | set(missing_in_current)) & critical_set
-    )
+def _apply_bh_fdr(
+    feature_records: list[dict[str, Any]],
+    ks_queue: list[tuple[int, float, float]],
+    fdr_alpha: float,
+) -> None:
+    if not ks_queue:
+        return
+    adj_qvals = benjamini_hochberg_correction([item[2] for item in ks_queue])
+    for (idx_rec, ks_stat, _), q_val in zip(ks_queue, adj_qvals):
+        feature_records[idx_rec]["ks_qvalue"] = round(q_val, 6)
+        if q_val < fdr_alpha:
+            feature_records[idx_rec]["reasons"].append(
+                f"ks_qvalue={q_val:.4f} < {fdr_alpha:.3f} (ks_stat={ks_stat:.3f})"
+            )
+            feature_records[idx_rec]["drifted"] = True
 
-    sample_note = (
-        f"Sub-threshold sample size (< {drift_policy.min_samples_for_significance} non-null rows) skipped significance testing for: "
-        f"{', '.join(small_sample_features[:10])}"
-        if small_sample_features
-        else None
-    )
 
-    # Check 1: feature_drift
+def _build_drift_checks(
+    *,
+    common_cols: list[str],
+    ref_cols: list[str],
+    missing_in_current: list[str],
+    extra_in_current: list[str],
+    dtype_shifts: list[str],
+    drifted_features: list[str],
+    critical_drifted: list[str],
+    small_sample_features: list[str],
+    categorical_unseen_rates: list[tuple[str, float]],
+    critical_set: set[str],
+    sample_note: str | None,
+    ref_total_rows: int,
+    cur_total_rows: int,
+    drift_policy: DriftPolicy,
+    multivariate: bool,
+    ref_sampled: pd.DataFrame | None,
+    cur_sampled: pd.DataFrame,
+    seed: int,
+) -> tuple[CheckResult, CheckResult, CheckResult, CheckResult]:
     if not common_cols:
         feat_check = CheckResult(
             check_id="feature_drift",
@@ -486,11 +442,10 @@ def run_drift(
             message="Feature drift skipped: zero common non-excluded columns between reference and current data.",
             check_version="1",
             sufficient_evidence=False,
-            evidence={"ref_rows": ref_total_rows, "current_rows": int(len(cur_raw))},
+            evidence={"ref_rows": ref_total_rows, "current_rows": cur_total_rows},
         )
     elif drifted_features:
         should_fail = drift_policy.fail_on_drift or bool(critical_drifted)
-        status = CheckStatus.FAIL if should_fail else CheckStatus.WARN
         crit_note = f"; critical feature(s) affected: {', '.join(critical_drifted)}" if critical_drifted else ""
         msg = (
             f"Detected distribution shift in {len(drifted_features)}/{len(common_cols)} feature(s): "
@@ -500,7 +455,7 @@ def run_drift(
             msg += f" Note: {sample_note}."
         feat_check = CheckResult(
             check_id="feature_drift",
-            status=status,
+            status=CheckStatus.FAIL if should_fail else CheckStatus.WARN,
             message=msg,
             metric=len(drifted_features),
             threshold=0 if should_fail else None,
@@ -508,7 +463,7 @@ def run_drift(
             sufficient_evidence=len(small_sample_features) < len(common_cols),
             evidence={
                 "ref_rows": ref_total_rows,
-                "current_rows": int(len(cur_raw)),
+                "current_rows": cur_total_rows,
                 "features_tested": len(common_cols),
                 "fdr_alpha": drift_policy.fdr_alpha,
                 "fail_on_drift": drift_policy.fail_on_drift,
@@ -531,13 +486,12 @@ def run_drift(
             sufficient_evidence=status == CheckStatus.PASS,
             evidence={
                 "ref_rows": ref_total_rows,
-                "current_rows": int(len(cur_raw)),
+                "current_rows": cur_total_rows,
                 "features_tested": len(common_cols),
                 "small_sample_features": small_sample_features,
             },
         )
 
-    # Check 2: unseen_categories
     if not categorical_unseen_rates:
         unseen_check = CheckResult(
             check_id="unseen_categories",
@@ -575,7 +529,6 @@ def run_drift(
                 sufficient_evidence=True,
             )
 
-    # Check 3: schema_alignment
     if missing_in_current or dtype_shifts:
         crit_schema = sorted((set(missing_in_current) | set(dtype_shifts)) & critical_set)
         should_fail_schema = drift_policy.fail_on_drift or bool(crit_schema)
@@ -606,20 +559,18 @@ def run_drift(
             details={"extra_in_current": extra_in_current},
         )
 
-    # Check 4: optional multivariate domain classifier (4.7)
-    if multivariate:
-        if ref_sampled is not None:
-            multi_check = _run_domain_classifier_drift(
-                ref_sampled, cur_sampled, common_cols, policy=drift_policy, seed=seed
-            )
-        else:
-            multi_check = CheckResult(
-                check_id="multivariate_drift",
-                status=CheckStatus.SKIPPED,
-                message="Multivariate domain-classifier drift requires raw reference data (--reference).",
-                check_version="1",
-                sufficient_evidence=False,
-            )
+    if multivariate and ref_sampled is not None:
+        multi_check = _run_domain_classifier_drift(
+            ref_sampled, cur_sampled, common_cols, policy=drift_policy, seed=seed
+        )
+    elif multivariate:
+        multi_check = CheckResult(
+            check_id="multivariate_drift",
+            status=CheckStatus.SKIPPED,
+            message="Multivariate domain-classifier drift requires raw reference data (--reference).",
+            check_version="1",
+            sufficient_evidence=False,
+        )
     else:
         multi_check = CheckResult(
             check_id="multivariate_drift",
@@ -628,14 +579,150 @@ def run_drift(
             check_version="1",
         )
 
-    checks = (feat_check, unseen_check, schema_check, multi_check)
-    exit_code = compute_exit_code(checks)
-    decision = compute_decision(checks, exit_code=exit_code)
-    gen_ts = (
-        datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        if include_timestamp
+    return feat_check, unseen_check, schema_check, multi_check
+
+
+def run_drift(
+    *,
+    reference: pd.DataFrame | Path | str | None = None,
+    current: pd.DataFrame | Path | str,
+    profile: DriftProfile | Path | str | None = None,
+    feature_cols: Sequence[str] | None = None,
+    target_col: str | None = None,
+    id_col: str | None = None,
+    exclude_cols: Sequence[str] | None = None,
+    save_profile_path: Path | str | None = None,
+    multivariate: bool = False,
+    policy: DriftPolicy | Path | str | None = None,
+    seed: int = 42,
+    include_timestamp: bool = True,
+) -> DriftReport:
+    """Compare current data against a reference split or saved reference profile."""
+    if reference is None and profile is None:
+        raise ValueError("Either reference data (--reference) or a saved reference profile (--profile) must be provided.")
+
+    drift_policy, policy_path, forbidden_from_policy = _resolve_drift_policy(policy)
+
+    cur_raw, cur_path = _load_frame(current)
+    _validate_unique_columns(cur_raw, "Current")
+
+    loaded_profile = (
+        (profile if isinstance(profile, DriftProfile) else load_reference_profile(profile))
+        if profile is not None
         else None
     )
+    ref_raw: pd.DataFrame | None = None
+    ref_path: Path | None = None
+    if reference is not None:
+        ref_raw, ref_path = _load_frame(reference)
+        _validate_unique_columns(ref_raw, "Reference")
+
+    excluded = set(forbidden_from_policy) | set(exclude_cols or ())
+    if id_col:
+        excluded.add(id_col)
+    if target_col:
+        excluded.add(target_col)
+
+    labels_available = bool(target_col and target_col in cur_raw.columns and cur_raw[target_col].notna().any())
+    impact_note = (
+        f"Ground-truth label column '{target_col}' is present in current data; check evaluation metrics alongside drift."
+        if labels_available
+        else "Performance impact is unknown without ground-truth labels on current data; drift measures distribution shift, not model error."
+    )
+
+    cur_sampled, cur_was_sampled = sample_frame_bounded(
+        cur_raw, max_rows=drift_policy.max_sample_rows, seed=seed
+    )
+    if ref_raw is not None:
+        ref_cols, _, common_cols, missing_in_current, extra_in_current = _align_drift_columns(
+            list(ref_raw.columns), cur_raw, excluded, feature_cols
+        )
+        ref_sampled, ref_was_sampled = sample_frame_bounded(
+            ref_raw, max_rows=drift_policy.max_sample_rows, seed=seed
+        )
+        ref_total_rows, ref_sample_rows = int(len(ref_raw)), int(len(ref_sampled))
+        active_profile = loaded_profile or build_reference_profile(
+            ref_sampled,
+            feature_cols=ref_cols,
+            max_sample_rows=drift_policy.max_sample_rows,
+            seed=seed,
+            include_timestamp=include_timestamp,
+        )
+    else:
+        assert loaded_profile is not None
+        ref_cols, _, common_cols, missing_in_current, extra_in_current = _align_drift_columns(
+            list(loaded_profile.columns), cur_raw, excluded, feature_cols
+        )
+        ref_sampled = None
+        ref_was_sampled = loaded_profile.sample_rows < loaded_profile.dataset_rows
+        ref_total_rows, ref_sample_rows = int(loaded_profile.dataset_rows), int(loaded_profile.sample_rows)
+        active_profile = loaded_profile
+
+    saved_profile_str = (
+        str(save_reference_profile(active_profile, save_profile_path, include_timestamp=include_timestamp))
+        if save_profile_path is not None
+        else None
+    )
+
+    feature_records: list[dict[str, Any]] = []
+    ks_queue: list[tuple[int, float, float]] = []
+    categorical_unseen_rates: list[tuple[str, float]] = []
+    dtype_shifts: list[str] = []
+    small_sample_features: list[str] = []
+    critical_set = set(drift_policy.critical_features)
+
+    for col in common_cols:
+        rec, ks_pair, unseen_rate, has_dtype_shift, too_small = _evaluate_feature_record(
+            col,
+            active_profile.columns[col],
+            cur_sampled[col],
+            ref_sampled,
+            critical_set=critical_set,
+            drift_policy=drift_policy,
+        )
+        if has_dtype_shift:
+            dtype_shifts.append(col)
+        if too_small:
+            small_sample_features.append(col)
+        if ks_pair is not None:
+            ks_queue.append((len(feature_records), ks_pair[0], ks_pair[1]))
+        if unseen_rate is not None:
+            categorical_unseen_rates.append((col, unseen_rate))
+        feature_records.append(rec)
+
+    _apply_bh_fdr(feature_records, ks_queue, drift_policy.fdr_alpha)
+    drifted_features = [r["feature"] for r in feature_records if r["drifted"]]
+    critical_drifted = sorted((set(drifted_features) | set(missing_in_current)) & critical_set)
+    sample_note = (
+        f"Sub-threshold sample size (< {drift_policy.min_samples_for_significance} non-null rows) skipped significance testing for: "
+        f"{', '.join(small_sample_features[:10])}"
+        if small_sample_features
+        else None
+    )
+
+    checks = _build_drift_checks(
+        common_cols=common_cols,
+        ref_cols=ref_cols,
+        missing_in_current=missing_in_current,
+        extra_in_current=extra_in_current,
+        dtype_shifts=dtype_shifts,
+        drifted_features=drifted_features,
+        critical_drifted=critical_drifted,
+        small_sample_features=small_sample_features,
+        categorical_unseen_rates=categorical_unseen_rates,
+        critical_set=critical_set,
+        sample_note=sample_note,
+        ref_total_rows=ref_total_rows,
+        cur_total_rows=int(len(cur_raw)),
+        drift_policy=drift_policy,
+        multivariate=multivariate,
+        ref_sampled=ref_sampled,
+        cur_sampled=cur_sampled,
+        seed=seed,
+    )
+    exit_code = compute_exit_code(checks)
+    decision = compute_decision(checks, exit_code=exit_code)
+    gen_ts = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if include_timestamp else None
 
     inputs_meta: dict[str, Any] = {"current": input_metadata(cur_raw, path=cur_path)}
     if ref_raw is not None:
