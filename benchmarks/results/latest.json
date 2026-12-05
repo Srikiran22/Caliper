@@ -7,8 +7,8 @@
     "os": "Windows 11",
     "architecture": "AMD64",
     "cpu_count_logical": 12,
-    "git_commit": "47a6edf",
-    "git_dirty": true,
+    "git_commit": "a87428a",
+    "git_dirty": false,
     "caliper_source_version": "3.0.0",
     "caliper_installed_version": "3.0.0",
     "packages": {
@@ -32,7 +32,7 @@
       "feature_source": "frozen_synthetic_panel",
       "metadata_source": "synthetic_account_and_timestamps",
       "sha256": "3fd4a5d208ea6e49a6232022d5051b135ce806173253a1ba8d4c371a86650d98",
-      "elapsed_seconds": 15.7167,
+      "elapsed_seconds": 16.1544,
       "peak_traced_mb": 0.44,
       "faults": {
         "F1_exact_duplicate_overlap": {
@@ -169,7 +169,7 @@
       "feature_source": "frozen_real_uci_breast_cancer_features",
       "metadata_source": "generated_clinic_group_and_timestamps",
       "sha256": "5413f0169ef6a7745448203744de6e690a40bd6b48a336392aa44d06dd4415f7",
-      "elapsed_seconds": 57.4225,
+      "elapsed_seconds": 53.9905,
       "peak_traced_mb": 1.39,
       "faults": {
         "F1_exact_duplicate_overlap": {
@@ -306,7 +306,7 @@
       "feature_source": "frozen_real_diabetes_features",
       "metadata_source": "generated_cohort_and_timestamps",
       "sha256": "540e4b03027ca7a9341f6bb82c9c3c58e6de03dff17e9a0d57c6bf18d81559b8",
-      "elapsed_seconds": 13.0081,
+      "elapsed_seconds": 12.9139,
       "peak_traced_mb": 0.43,
       "faults": {
         "F1_exact_duplicate_overlap": {
@@ -443,7 +443,7 @@
       "feature_source": "real_uci_recordings",
       "metadata_source": "real_subject_id_with_generated_timestamps",
       "sha256": "00d791aa615e21f0acdede48319eb314ce3dce549ae20a708127a05cb2bbdbae",
-      "elapsed_seconds": 34.9532,
+      "elapsed_seconds": 21.8716,
       "peak_traced_mb": 0.38,
       "faults": {
         "F1_exact_duplicate_overlap": {
@@ -1532,8 +1532,8 @@
   "audit_throughput_probe": {
     "train_rows": 10000,
     "test_rows": 2500,
-    "elapsed_seconds": 0.3178,
-    "rows_per_second": 39328
+    "elapsed_seconds": 0.1521,
+    "rows_per_second": 82210
   },
-  "generated_at": "2026-12-05T10:43:01Z"
+  "generated_at": "2026-12-05T10:45:30Z"
 }
