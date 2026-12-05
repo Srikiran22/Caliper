@@ -90,8 +90,8 @@ class TestRepositoryDocumentation(unittest.TestCase):
         pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
         version = pyproject["project"]["version"]
         changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertEqual(version, "3.0.0")
         self.assertIn(f"## [{version}]", changelog)
-        self.assertNotIn("## [3.0.0]", changelog)
 
 
 if __name__ == "__main__":

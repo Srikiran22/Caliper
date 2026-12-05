@@ -1,6 +1,7 @@
 import streamlit as st
 
 from utils.dataset_ui import (
+    dataframe_fingerprint,
     render_sidebar,
     save_and_activate_dataset,
     select_working_dataset,
@@ -166,6 +167,7 @@ with tab_select:
             prob_type = detect_problem_type(df, target_col)
             st.caption(f"Target problem type auto-detected: **{prob_type}**")
 
+            mi_cache_key = (selected_file, target_col, dataframe_fingerprint(df))
             if st.button("Calculate Mutual Information Scores", type="primary", key="btn_calc_mi"):
                 with st.spinner("Computing mutual information dependency scores..."):
                     mi_df = compute_mutual_information(
@@ -174,10 +176,11 @@ with tab_select:
                         feature_cols=predictor_candidates,
                         problem_type=prob_type,
                     )
-                    st.session_state["fe_mi_scores"] = mi_df
+                    st.session_state["fe_mi_scores"] = {"key": mi_cache_key, "df": mi_df}
 
-            if "fe_mi_scores" in st.session_state:
-                mi_df = st.session_state["fe_mi_scores"]
+            mi_state = st.session_state.get("fe_mi_scores")
+            if isinstance(mi_state, dict) and mi_state.get("key") == mi_cache_key:
+                mi_df = mi_state["df"]
                 st.dataframe(
                     mi_df.style.background_gradient(cmap="Blues", subset=["Mutual Information"]).format({"Mutual Information": "{:.4f}"}),
                     width="stretch",

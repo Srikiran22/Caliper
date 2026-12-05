@@ -1,0 +1,30 @@
+# Caliper Checks Catalog & Failure Modes
+
+Every Caliper check returns a canonical `CheckResult` with status in `{PASS, WARN, FAIL, SKIPPED, NOT_APPLICABLE, ERROR}`, `sufficient_evidence`, and structured `evidence` metadata.
+
+## Audit Checks (`caliper audit`)
+
+| Check ID | What It Checks | Sufficiency / Limits | When This Can Mislead / False Positives |
+|---|---|---|---|
+| `exact_duplicate_overlap` | Chunked 16-byte `BLAKE2b` canonical feature hash overlap across train & test (excludes `target_col`, `id_col`). | Exact matches after bool/int/float canonicalization; does **not** detect noisy near-duplicates (`F7`). | Repeated valid records in naturally discretized domains (e.g., identical coarse survey answers); adjust `max_duplicate_overlap_rate` if domain repeats are expected. |
+| `conflicting_labels` | Identical canonical feature rows carrying conflicting target values. | `WARN` by default; `FAIL` only when `max_conflicting_label_rows` is explicitly exceeded. | Legitimate stochastic/noisy measurements where identical covariates map to multiple observed outcomes. |
+| `group_leakage` | Entity intersection across train/test and across `--folds`. | `SKIPPED` if `--group-col` absent or zero non-null values; `WARN` if nulls exceed `max_null_rate`. | Does not detect silent bijective key renames (`F8`) or whitespace/case-mangled entity IDs (`F9`). |
+| `temporal_leakage` | Chronological overlap, boundary ties (`allow_boundary_ties`), `min_time_gap`, prediction/label windows. | `SKIPPED` if `--time-col` absent or all null; rejects boolean or non-finite times. | Static snapshots using arbitrary insertion order timestamps that do not represent true event causality. |
+| `feature_contract` | Presence of forbidden/excluded post-outcome columns. | `NOT_APPLICABLE` when no forbidden columns are declared. | Only enforces columns explicitly listed in `caliper.toml` or `--exclude-cols`. |
+| `target_proxy` | Univariate AUC / $R^2$ / MI & missingness-indicator association on train data only. | `SKIPPED` if no target, $< 20$ rows, or $< 2$ target classes/values. `WARN` by default. | Legitimately highly predictive leading features (e.g., clinical vital signs directly measuring the outcome). |
+| `schema_novelty` | Missing/extra columns, dtype changes, missingness shifts $\ge 10\%$, unseen non-ID categories. | Excludes `group_col`, `id_col`, `time_col`, `folds_col` from unseen-category warnings. | Legitimate emergence of valid new product tiers or clinics during rollout. |
+
+## Evaluation Checks (`caliper evaluate` & `caliper compare-splits`)
+
+| Check ID | What It Checks | Sufficiency / Limits | When This Can Mislead |
+|---|---|---|---|
+| `holdout_performance` | Frozen holdout metric vs policy bounds (`min_holdout_f1`, `max_holdout_rmse`, etc.). | Explicit policy metric only; never silently switches with imbalance. | Small holdouts produce wide variance; pair with `compare-splits`. |
+| `baseline_lift` | Candidate holdout score minus `DummyClassifier`/`DummyRegressor`. | Fails when model fails to beat dummy baseline. | Severe class imbalance on `accuracy` alone (configure `f1_macro` or `roc_auc`). |
+| `calibration` | Cross-fitted `sigmoid`/`isotonic` Brier, log loss, ECE/MCE & reliability bins. | `NOT_APPLICABLE` for regression, multiclass, or no-`predict_proba`; `SKIPPED` if positives per fold < `min_calibration_positives`. | Small test splits can yield sparse upper/lower bins. |
+| `worst_slice` | Bounded depth $\le 2$ subgroup/residual performance gaps with seeded bootstrap 95% CIs. | `SKIPPED` if no slice meets `min_slice_rows`/`min_slice_fraction`; fails only when CI excludes `0`. | High-cardinality features beyond top candidate budget require explicit `--slice-cols`. |
+| `optimism_gap` | Paired random split vs group/chronological split performance gap + 95% Student-$t$ CI. | Requires >= 2 valid two-class paired repeats (`SKIPPED` otherwise). | Grouped datasets with very few distinct groups yield wider intervals. |
+
+## Drift & Release Bundle Checks (`caliper drift`, `caliper verify`, `caliper release check`)
+
+- **`feature_drift`, `unseen_categories`, `schema_alignment`, `multivariate_drift`:** `WARN` by default unless `fail_on_drift = true` or a column in `critical_features` drifts. Without ground-truth labels, drift reports explicitly warn that model accuracy impact is unknown. Zero reference IQR reports `wasserstein_normalized` as `undefined`.
+- **`bundle_bounds`, `artifact_signature`, `manifest_hashes`:** Run strictly before `joblib.load()`. Rejects unsigned/tampered/untrusted/revoked/expired bundles with exit code `4`.

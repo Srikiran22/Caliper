@@ -46,7 +46,8 @@ class TestDeploymentConfig(unittest.TestCase):
         self.assertIn("mypy utils", content)
         self.assertIn("pytest", content)
         self.assertIn("--cov=utils", content)
-        self.assertIn("--cov-fail-under=75", content)
+        self.assertIn("--cov=src/caliper", content)
+        self.assertIn("--cov-fail-under=80", content)
         self.assertIn("3.11", content)
         self.assertIn("contents: read", content)
         self.assertIn("persist-credentials: false", content)
@@ -64,6 +65,30 @@ class TestDeploymentConfig(unittest.TestCase):
     def test_start_script_moved_to_scripts(self):
         self.assertFalse((self.root / "start.bat").exists(), "root start.bat should be moved to scripts/start.bat")
         self.assertTrue((self.root / "scripts" / "start.bat").is_file(), "scripts/start.bat should exist")
+
+    def test_pyproject_ships_lean_caliper_package_without_ui_or_top_level_utils(self):
+        import tomllib
+
+        data = tomllib.loads((self.root / "pyproject.toml").read_text(encoding="utf-8"))
+        core_deps = [d.lower() for d in data["project"]["dependencies"]]
+        for forbidden in ("streamlit", "plotly", "reportlab", "matplotlib", "statsmodels", "pyarrow", "openpyxl", "xlrd"):
+            self.assertFalse(
+                any(dep.startswith(forbidden) for dep in core_deps),
+                f"Core dependencies must not include {forbidden}: {core_deps}",
+            )
+        extras = data["project"]["optional-dependencies"]
+        for extra_name in ("data", "ui", "report", "security", "dev", "all"):
+            self.assertIn(extra_name, extras)
+        self.assertIn("jsonschema", " ".join(extras["dev"]).lower())
+
+        pkg_find = data["tool"]["setuptools"]["packages"]["find"]
+        self.assertEqual(pkg_find["where"], ["src"])
+        self.assertEqual(pkg_find["include"], ["caliper*"])
+        self.assertNotIn("py-modules", data["tool"]["setuptools"])
+        self.assertIn("schemas/*.json", data["tool"]["setuptools"]["package-data"]["caliper"])
+
+        dockerfile = (self.root / "Dockerfile").read_text(encoding="utf-8")
+        self.assertIn("/app/src", dockerfile)
 
 
 if __name__ == "__main__":

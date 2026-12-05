@@ -1,10 +1,9 @@
 import numpy as np
 import pandas as pd
 import streamlit as st
-from scipy import stats
 
-from utils.dataset_ui import render_sidebar, select_working_dataset
-from utils.eda_logic import calculate_anova, calculate_vif, compute_outlier_summary
+from utils.dataset_ui import dataframe_fingerprint, render_sidebar, select_working_dataset
+from utils.eda_logic import assess_normality, calculate_anova, calculate_vif, compute_outlier_summary
 from utils.logsys import get_logger
 from utils.sampling import sample_for_analysis
 from utils.theme import metric_card, page_header, section_card_header
@@ -73,14 +72,7 @@ with tab_univariate:
                 skew_val = series.skew()
                 kurt_val = series.kurtosis()
 
-                # Normality test
-                norm_status = "N/A (N < 8)"
-                if len(series) >= 8:
-                    try:
-                        _, p_val = stats.normaltest(series)
-                        norm_status = "Gaussian (p ≥ 0.05)" if p_val >= 0.05 else f"Non-Gaussian (p={p_val:.3e})"
-                    except Exception:
-                        norm_status = "Undetermined"
+                norm_status = assess_normality(series)
 
                 stats_list.append({
                     "Feature": col,
@@ -167,13 +159,15 @@ with tab_vif, st.container(border=True):
         if len(vif_candidates) < 2:
             st.info("Not enough non-constant numeric features to compute VIF.")
         else:
+            vif_cache_key = (selected_file, dataframe_fingerprint(analysis_df))
             if st.button("Compute Variance Inflation Factors", type="primary", key="btn_run_vif"):
                 with st.spinner("Calculating VIF across feature matrix..."):
                     vif_df = calculate_vif(analysis_df, vif_candidates)
-                    st.session_state["vif_results"] = vif_df
+                    st.session_state["vif_results"] = {"key": vif_cache_key, "df": vif_df}
 
-            if "vif_results" in st.session_state:
-                st.dataframe(st.session_state["vif_results"], width="stretch", hide_index=True)
+            vif_state = st.session_state.get("vif_results")
+            if isinstance(vif_state, dict) and vif_state.get("key") == vif_cache_key:
+                st.dataframe(vif_state["df"], width="stretch", hide_index=True)
 
 
 # -----------------------------------------------------------------------------

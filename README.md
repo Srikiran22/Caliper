@@ -41,20 +41,28 @@ A row-level split makes the classifier look like `0.982` ROC-AUC by leaking 26 s
 
 ---
 
-## CLI release gate (`caliper audit`)
+## CLI release gate (`caliper`)
 
-Run headless release-gate checks on any bounded tabular split (CSV, TSV, Parquet, Excel, JSON/JSONL) configured by [`caliper.toml`](caliper.toml):
+Run headless validation, split comparison, evaluation, drift checks, and signed release gating configured by [`caliper.toml`](caliper.toml):
 
 ```bash
 caliper audit --train train.csv --test test.csv --group-col subject_id --target-col status --json
 ```
 
-Exit codes:
-- `0`: All active checks pass (`PASS` / `SKIPPED`).
-- `1`: One or more gates failed (`exact_duplicate_overlap`, `group_leakage`, or `temporal_leakage`).
-- `2`: Invalid input (missing files, empty splits, missing declared columns, policy parse errors, or limit breaches).
+| Command | Purpose |
+|---|---|
+| `caliper audit` | Audit train/test splits for exact/type-cast duplicates, conflicting labels, group/fold leakage, temporal embargoes/windows, forbidden columns, target proxies, and schema novelty |
+| `caliper evaluate` | Run leak-free CV, cross-fitted `sigmoid`/`isotonic` calibration, OOF-frozen thresholding, dummy baselines, and bounded worst-slice CIs |
+| `caliper compare-splits` | Measure optimism gap (`naive - safe` + 95% Student-$t$ CI) across paired seeds/windows |
+| `caliper drift` | Measure KS + BH-FDR, IQR-normalized Wasserstein-1, categorical TVD, unseen categories, and reusable JSON profiles (`WARN` by default) |
+| `caliper keygen` | Generate an Ed25519 keypair outside any bundle and update a pinned keyring |
+| `caliper package` | Assemble `model.joblib`, `model_card.json`, evidence JSONs, canonical RFC 8785 `manifest.json`, and Ed25519 `manifest.sig` |
+| `caliper verify` | Enforce bounds, Ed25519 signature, and SHA-256 digests strictly before deserialization |
+| `caliper release check` | Re-verify bundle and emit `APPROVED` / `REJECTED` / `INCONCLUSIVE` (`release_decision.json`) |
 
-See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for measured ingestion ceilings, drift detection power, and fault-injection recall (`1.0000` across overlap, group, and temporal faults with `0.0000` false alarms on clean splits).
+Exit codes: `0` (pass / approved), `1` (gate failed or inconclusive by default), `2` (invalid input / policy / missing optional extra), `3` (unexpected runtime error), `4` (bundle verification or signature error).
+
+See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for measured multi-dataset recall (`1.0000` on overlap, group, temporal, label-window, target-proxy, and drift faults; `0.0000` clean-split hard FPR) alongside explicitly documented misses (`F7` near-duplicate noise, `F8` opaque group renames, `F9` whitespace/case variants).
 
 ---
 
@@ -131,7 +139,7 @@ Expected output: container builds cleanly as non-root `appuser`, binds `127.0.0.
 | Data Management | `pages/upload.py`, `pages/cleaning.py`, `pages/feature_engineering.py` | Bounded multi-format upload and merge, read-only SQLite extraction, imputation, transforms, Mutual Information ranking |
 | Exploratory Analysis | `pages/eda.py`, `pages/visualization.py`, `pages/compare.py` | VIF, Tukey IQR and Z-score outliers, ANOVA, downsampled Plotly charts, KS with BH-FDR and TVD drift |
 | Machine Learning | `pages/ml.py`, `pages/predict.py` | Fold-isolated training across 4 classifiers and 4 regressors, OOF/expanding-window threshold tuning, HMAC-verified scoring, standalone CLI export |
-| Reports | `pages/report.py` | ReportLab PDF export with PII column redaction and JSON templates |
+| Audit & Reports | `pages/audit.py`, `pages/release.py`, `pages/report.py` | Thin SDK audit and `compare-splits` view, offline Ed25519 bundle verifier / `release check` verdict view, ReportLab PDF export with PII redaction |
 
 ---
 
@@ -150,6 +158,11 @@ Expected output: container builds cleanly as non-root `appuser`, binds `127.0.0.
 
 ## Documentation
 
+- [5-Minute Quickstart](docs/QUICKSTART.md)
+- [Policy Reference (`caliper.toml`)](docs/POLICY.md)
+- [Checks & Failure Modes](docs/CHECKS.md)
+- [CI/CD Integration Guide](docs/CI.md)
+- [Security Model Summary](docs/SECURITY_MODEL.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Statistical and ML methodology](docs/METHODOLOGY.md)
 - [Utility API reference](docs/API.md)

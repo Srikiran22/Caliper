@@ -5,7 +5,6 @@ import streamlit as st
 
 from utils.dataset_ui import (
     dataframe_fingerprint,
-    dataset_fingerprint,
     render_sidebar,
     results_match_active,
     select_working_dataset,
@@ -17,7 +16,6 @@ from utils.ml import (
     save_trained_model,
     train_and_evaluate_model,
 )
-from utils.paths import resolve_dataset_path
 from utils.theme import (
     page_header,
     sanitize_error_message,
@@ -137,14 +135,8 @@ if train_clicked:
                 time_series_cv=use_time_series_cv,
             )
             results["dataset_name"] = selected_file
-            is_file_backed = False
-            try:
-                is_file_backed = resolve_dataset_path(selected_file).is_file()
-            except Exception:
-                is_file_backed = False
-            results["dataset_fingerprint"] = (
-                dataset_fingerprint(selected_file) if is_file_backed else dataframe_fingerprint(df)
-            )
+            results["dataset_fingerprint"] = dataframe_fingerprint(df)
+            results["source_type"] = "session"
             results["target_col"] = target_column
             results["feature_cols"] = list(selected_features)
             st.session_state["ml_results"] = results

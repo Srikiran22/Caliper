@@ -4,8 +4,8 @@
 
 | Version | Status |
 | ------- | ------ |
-| `2.2.x` | Supported |
-| `< 2.2.0` | Unsupported |
+| `3.0.x` | Supported |
+| `< 3.0.0` | Unsupported |
 
 ## 2. Reporting a vulnerability
 
@@ -17,7 +17,9 @@ Caliper runs as a single-user app on `127.0.0.1:8501` or in Docker as non-root `
 
 Datasets (`CSV`, `TSV`, `Parquet`, `Excel`, `XML`, `HTML`, `JSON`, `JSONL`, `SQLite`) and `.joblib` model files are treated as untrusted until checked.
 
-HMAC-SHA256 verification relies on OS file permissions protecting `Models/.model_signing_key` (`0o600`). That check proves local integrity under the local key rather than cross-host trust.
+- **Local UI workflow (`Models/`):** HMAC-SHA256 verification relies on OS file permissions protecting `Models/.model_signing_key` (`0o600`). This path is a **local integrity convenience only** and proves integrity solely under the host key, not cross-host trust.
+- **Release bundles (`src/caliper/bundle/`):** `caliper package`, `caliper verify`, `caliper release check`, and `caliper.load_model()` use RFC 8785 canonical JSON manifests verified by **Ed25519 signatures** against an explicit public keyring (`trusted-keys.json` with `key_id`, optional validity window, and revocation flags). Resource caps, path containment, Ed25519 signature checks, and SHA-256 file hashes run **before** any `joblib.load()` deserialization.
+- **What signatures do and do not prove:** A valid signature proves byte integrity and authenticity under the signing key at packaging time. It does **not** prove dataset cleanliness, predictive accuracy, calibration quality, or that arbitrary unverified pickle payloads are safe to deserialize.
 
 ```mermaid
 flowchart TD
