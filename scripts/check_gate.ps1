@@ -1,0 +1,21 @@
+$ErrorActionPreference = "Stop"
+
+$Python = if ($env:PYTHON) { $env:PYTHON } else { ".\.venv\Scripts\python.exe" }
+
+& $Python -m ruff check .
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+& $Python -m mypy utils pages app.py scripts src/caliper
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+& $Python scripts/verify_pipeline.py --check-only
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+& $Python -m pytest -q --cov=utils --cov=src/caliper --cov-fail-under=80
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+& $Python examples/hero_demo.py
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+& $Python -m caliper audit --help
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
