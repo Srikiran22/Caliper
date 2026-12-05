@@ -11,7 +11,7 @@ python benchmarks/run.py --tier full --update-docs
 ## 1. Execution Environment
 
 - **Tier:** `full` (`20` seeds per dataset)
-- **Source revision:** `caliper 3.0.0` (`git 1aa455f`, dirty=`False`)
+- **Source revision:** `caliper 3.0.0` (`git 0653a5a`, dirty=`False`)
 - **Installed package metadata:** `caliper 3.0.0` (note: source checkout imports `src/caliper/` directly via `sys.path`)
 - **Runtime:** Python `3.15.2` on `Windows 11` (`AMD64`, `12` logical CPUs) (CI matrix verifies Python `3.11`, `3.12`, and `3.13`)
 - **Core Libraries:** `numpy 2.5.4`, `pandas 3.1.1`, `scikit-learn 1.9.1`, `scipy 1.18.1`
@@ -22,10 +22,10 @@ Real public feature matrices and generated group/timestamp metadata columns are 
 
 | Dataset | Problem | Rows x Cols | Feature Source | Group & Time Metadata | Checksum (`sha256` prefix) | Runtime (s) | Peak Traced RAM (MB) |
 |---|---|---:|---|---|---|---:|---:|
-| Bank Marketing Temporal Cohort Simulation ([spec](../benchmarks/datasets/bank_marketing_temporal.toml)) | Classification | 600 x 10 | `frozen_synthetic_panel` | `synthetic_account_and_timestamps` | `3fd4a5d208ea...` | 17.4470 | 0.44 |
-| UCI Wisconsin Diagnostic Breast Cancer ([spec](../benchmarks/datasets/breast_cancer.toml)) | Classification | 569 x 34 | `frozen_real_uci_breast_cancer_features` | `generated_clinic_group_and_timestamps` | `5413f0169ef6...` | 50.9327 | 1.39 |
-| Diabetes Disease Progression Regression ([spec](../benchmarks/datasets/diabetes.toml)) | Regression | 442 x 14 | `frozen_real_diabetes_features` | `generated_cohort_and_timestamps` | `540e4b03027c...` | 10.9978 | 0.43 |
-| UCI Oxford Parkinsons Voice Recordings ([spec](../benchmarks/datasets/parkinsons.toml)) | Classification | 195 x 26 | `real_uci_recordings` | `real_subject_id_with_generated_timestamps` | `00d791aa615e...` | 36.9682 | 0.38 |
+| Bank Marketing Temporal Cohort Simulation ([spec](../benchmarks/datasets/bank_marketing_temporal.toml)) | Classification | 600 x 10 | `frozen_synthetic_panel` | `synthetic_account_and_timestamps` | `3fd4a5d208ea...` | 14.5036 | 0.44 |
+| UCI Wisconsin Diagnostic Breast Cancer ([spec](../benchmarks/datasets/breast_cancer.toml)) | Classification | 569 x 34 | `frozen_real_uci_breast_cancer_features` | `generated_clinic_group_and_timestamps` | `5413f0169ef6...` | 50.4197 | 1.39 |
+| Diabetes Disease Progression Regression ([spec](../benchmarks/datasets/diabetes.toml)) | Regression | 442 x 14 | `frozen_real_diabetes_features` | `generated_cohort_and_timestamps` | `540e4b03027c...` | 12.3169 | 0.43 |
+| UCI Oxford Parkinsons Voice Recordings ([spec](../benchmarks/datasets/parkinsons.toml)) | Classification | 195 x 26 | `real_uci_recordings` | `real_subject_id_with_generated_timestamps` | `00d791aa615e...` | 33.9431 | 0.38 |
 
 ## 3. Controlled Fault-Injection Recall & Negative Controls (95% Wilson CIs)
 
@@ -79,7 +79,7 @@ Measured on [`examples/data/parkinsons.csv`](../examples/data/parkinsons.csv) (`
 
 ## 6. Audit Micro-Throughput Probe
 
-- Audited `10,000` train + `2,500` test rows across duplicate, group, and temporal checks in `0.2785 s` (`44,886 rows/s`). Run `python scripts/benchmark.py --suite audit` for 500k-row stress measurements.
+- Audited `10,000` train + `2,500` test rows across duplicate, group, and temporal checks in `0.2933 s` (`42,624 rows/s`). Run `python scripts/benchmark.py --suite audit` for 500k-row stress measurements.
 
 ## 7. What Caliper Misses & Known Limitations
 

@@ -7,7 +7,7 @@
     "os": "Windows 11",
     "architecture": "AMD64",
     "cpu_count_logical": 12,
-    "git_commit": "1aa455f",
+    "git_commit": "0653a5a",
     "git_dirty": false,
     "caliper_source_version": "3.0.0",
     "caliper_installed_version": "3.0.0",
@@ -32,7 +32,7 @@
       "feature_source": "frozen_synthetic_panel",
       "metadata_source": "synthetic_account_and_timestamps",
       "sha256": "3fd4a5d208ea6e49a6232022d5051b135ce806173253a1ba8d4c371a86650d98",
-      "elapsed_seconds": 17.447,
+      "elapsed_seconds": 14.5036,
       "peak_traced_mb": 0.44,
       "faults": {
         "F1_exact_duplicate_overlap": {
@@ -169,7 +169,7 @@
       "feature_source": "frozen_real_uci_breast_cancer_features",
       "metadata_source": "generated_clinic_group_and_timestamps",
       "sha256": "5413f0169ef6a7745448203744de6e690a40bd6b48a336392aa44d06dd4415f7",
-      "elapsed_seconds": 50.9327,
+      "elapsed_seconds": 50.4197,
       "peak_traced_mb": 1.39,
       "faults": {
         "F1_exact_duplicate_overlap": {
@@ -306,7 +306,7 @@
       "feature_source": "frozen_real_diabetes_features",
       "metadata_source": "generated_cohort_and_timestamps",
       "sha256": "540e4b03027ca7a9341f6bb82c9c3c58e6de03dff17e9a0d57c6bf18d81559b8",
-      "elapsed_seconds": 10.9978,
+      "elapsed_seconds": 12.3169,
       "peak_traced_mb": 0.43,
       "faults": {
         "F1_exact_duplicate_overlap": {
@@ -443,7 +443,7 @@
       "feature_source": "real_uci_recordings",
       "metadata_source": "real_subject_id_with_generated_timestamps",
       "sha256": "00d791aa615e21f0acdede48319eb314ce3dce549ae20a708127a05cb2bbdbae",
-      "elapsed_seconds": 36.9682,
+      "elapsed_seconds": 33.9431,
       "peak_traced_mb": 0.38,
       "faults": {
         "F1_exact_duplicate_overlap": {
@@ -1532,8 +1532,8 @@
   "audit_throughput_probe": {
     "train_rows": 10000,
     "test_rows": 2500,
-    "elapsed_seconds": 0.2785,
-    "rows_per_second": 44886
+    "elapsed_seconds": 0.2933,
+    "rows_per_second": 42624
   },
-  "generated_at": "2026-12-05T12:32:17Z"
+  "generated_at": "2026-12-05T12:51:18Z"
 }
