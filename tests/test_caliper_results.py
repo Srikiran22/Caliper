@@ -16,6 +16,9 @@ class CheckResultTests(unittest.TestCase):
             message="Train/test splits share 14 exact duplicate rows.",
             metric=14,
             threshold=0,
+            check_version="1",
+            sufficient_evidence=True,
+            evidence={"train_rows": 100, "test_rows": 100},
             details={"overlap_rate": 0.14},
         )
         self.assertEqual(result.check_id, "duplicate_overlap")
@@ -23,12 +26,18 @@ class CheckResultTests(unittest.TestCase):
         self.assertEqual(result.status, "FAIL")
         self.assertEqual(result.metric, 14)
         self.assertEqual(result.threshold, 0)
+        self.assertEqual(result.check_version, "1")
+        self.assertTrue(result.sufficient_evidence)
+        self.assertEqual(result.evidence, {"train_rows": 100, "test_rows": 100})
 
         payload = result.to_dict()
         self.assertEqual(payload["check_id"], "duplicate_overlap")
         self.assertEqual(payload["status"], "FAIL")
         self.assertEqual(payload["metric"], 14)
         self.assertEqual(payload["threshold"], 0)
+        self.assertEqual(payload["check_version"], "1")
+        self.assertTrue(payload["sufficient_evidence"])
+        self.assertEqual(payload["evidence"], {"train_rows": 100, "test_rows": 100})
         self.assertEqual(payload["details"], {"overlap_rate": 0.14})
         # Must serialize cleanly to JSON without custom encoders
         decoded = json.loads(json.dumps(payload))
@@ -40,7 +49,7 @@ class CheckResultTests(unittest.TestCase):
         ok = CheckResult(check_id="group_leakage", status="PASS", message="No shared groups.")
         self.assertIs(ok.status, CheckStatus.PASS)
 
-        for status in ("PASS", "WARN", "FAIL", "SKIPPED"):
+        for status in ("PASS", "WARN", "FAIL", "SKIPPED", "NOT_APPLICABLE", "ERROR"):
             res = CheckResult(check_id="c1", status=status, message="m")
             self.assertEqual(res.status.value, status)
 
@@ -48,7 +57,7 @@ class CheckResultTests(unittest.TestCase):
             CheckResult(check_id="", status="PASS", message="empty id")
 
         with self.assertRaises(ValueError):
-            CheckResult(check_id="c1", status="ERROR", message="bad status")  # type: ignore[arg-type]
+            CheckResult(check_id="c1", status="UNKNOWN", message="bad status")  # type: ignore[arg-type]
 
     def test_utils_shim_reexports_check_result(self):
         from caliper.results import CheckResult as CoreCheckResult
