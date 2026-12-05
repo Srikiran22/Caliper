@@ -39,7 +39,7 @@ Missing optional dependencies raise `MissingOptionalDependencyError` (CLI exit c
 Sanitize untrusted string values before writing CSV/TSV exports opened in spreadsheets:
 
 ```python
-from caliper.io import sanitize_for_csv_export
+from caliper.io.frames import sanitize_for_csv_export
 
 safe_df = sanitize_for_csv_export(df)
 safe_df.to_csv("export.csv", index=False)

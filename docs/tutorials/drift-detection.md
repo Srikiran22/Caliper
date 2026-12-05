@@ -44,7 +44,7 @@ report = caliper.run_drift(profile="reference_profile.json", current=cur_df, pol
 print("Decision:", report.decision, "Exit code:", report.exit_code)
 print("Note:", report.performance_impact_note)
 for feat in report.features:
-    print(feat["column"], feat.get("ks_qvalue"), feat.get("wasserstein_normalized"), feat.get("tvd"))
+    print(feat["feature"], feat.get("ks_qvalue"), feat.get("wasserstein_normalized"), feat.get("tvd"))
 ```
 
 Look closely at two design behaviors:

@@ -101,13 +101,20 @@ jobs:
           test -z "$(find /tmp/caliper-ci-gate -name '*.pem')"
           python benchmarks/run.py --tier pr --output-json /tmp/caliper-bench-pr.json
 
-      - name: Smoke-test clean non-editable install in fresh venv
+      - name: Verify wheel/sdist build & clean non-editable installs
         run: |
+          python -m pip install --quiet build
+          python -m build --wheel --sdist --outdir /tmp/caliper-dist
+          python -c "import zipfile, pathlib; whl = next(pathlib.Path('/tmp/caliper-dist').glob('*.whl')); tops = {n.split('/')[0] for n in zipfile.ZipFile(whl).namelist()}; assert tops == {'caliper', f'caliper-{whl.name.split(\"-\")[1]}.dist-info'}, tops"
           python -m venv /tmp/caliper-clean
-          /tmp/caliper-clean/bin/pip install .
+          /tmp/caliper-clean/bin/pip install /tmp/caliper-dist/*.whl
+          /tmp/caliper-clean/bin/caliper --version
           /tmp/caliper-clean/bin/caliper audit --help
+          /tmp/caliper-clean/bin/python -c "import importlib.util, caliper; assert importlib.util.find_spec('workbench') is None; assert importlib.util.find_spec('streamlit') is None"
           /tmp/caliper-clean/bin/python examples/hero_demo.py
           /tmp/caliper-clean/bin/python examples/temporal_evaluation_walkthrough.py
+          /tmp/caliper-clean/bin/pip install ".[security]"
+          /tmp/caliper-clean/bin/python examples/drift_and_bundle_workflow.py
 
   docs:
     name: Documentation Build & Verification
@@ -138,6 +145,44 @@ jobs:
 
       - name: Run documentation & curated example tests
         run: pytest -q tests/test_documentation.py
+
+  cross-platform:
+    name: Cross-Platform Smoke (${{ matrix.os }}, Python 3.12)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: |
+            requirements.txt
+            pyproject.toml
+
+      - name: Install package and dev/docs extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[all,dev,docs]"
+
+      - name: Verify cross-platform paths, atomic I/O, SQLite, signing, CLI & Workbench imports
+        run: |
+          python -m caliper --version
+          python -m caliper audit --help
+          pytest -q tests/test_path_and_sqlite_isolation.py tests/test_release_bundle.py tests/test_architecture_boundaries.py tests/test_package_structure.py tests/test_benchmarks_harness.py
+          python examples/hero_demo.py
+          python examples/temporal_evaluation_walkthrough.py
+          python examples/drift_and_bundle_workflow.py
+          mkdocs build --strict --site-dir ./site_tmp
 
   docker-build:
     name: Docker Image Build

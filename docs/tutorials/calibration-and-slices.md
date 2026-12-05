@@ -11,7 +11,8 @@ caliper evaluate \
   --strategy group \
   --group-col subject_id \
   --id-col name \
-  --model logistic_regression \
+  --model random_forest \
+  --policy examples/ci_release_gate/caliper.toml \
   --n-splits 5 \
   --json
 ```

@@ -61,6 +61,11 @@ class BenchmarkHarnessTests(unittest.TestCase):
         results = run_benchmark_suite(tier="pr", seeds=3, include_timestamp=False)
         self.assertEqual(results["tier"], "pr")
         self.assertEqual(len(results["datasets"]), 3)
+        self.assertIn("reproducibility", results)
+        self.assertEqual(results["reproducibility"]["trial_seeds"], [0, 1, 2])
+        self.assertEqual(results["reproducibility"]["optimism_seed"], 42)
+        for ds in results["datasets"]:
+            self.assertIn("dataset_kind", ds)
         self.assertIn("optimism_gap_parkinsons", results)
         self.assertGreater(results["optimism_gap_parkinsons"]["gap_mean"], 0.05)
 
@@ -136,3 +141,4 @@ class BenchmarkHarnessTests(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
             self.assertTrue(out_json.is_file())
+            self.assertNotIn(b"\r\n", out_json.read_bytes(), "Benchmark JSON output must use LF line endings")

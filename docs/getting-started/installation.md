@@ -2,7 +2,7 @@
 
 ## Python & OS support
 
-Caliper requires **Python >= 3.11** (see `pyproject.toml`). Automated CI tests every commit across Python **3.11, 3.12, and 3.13** on `ubuntu-latest` (Linux), with cross-platform CRLF/LF invariants verified against Windows local workstations.
+Caliper requires **Python >= 3.11** (see `pyproject.toml`). Automated CI tests the full coverage matrix across Python **3.11, 3.12, and 3.13** on `ubuntu-latest` (Linux) and includes a **Python 3.12** cross-platform job covering `ubuntu-latest`, `windows-latest`, and `macos-latest` in `.github/workflows/ci.yml`.
 
 - **Headless SDK/CLI (`caliper`)**: pure Python + NumPy, pandas, SciPy, scikit-learn, joblib.
 - **Optional extras**: install only what your environment needs without pulling frontend libraries into CI runners.

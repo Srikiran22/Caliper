@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import datetime
 import importlib.metadata
 import json
@@ -36,6 +37,7 @@ from benchmarks.faults import (  # noqa: E402
 from caliper.audit import check_exact_duplicate_overlap, check_group_leakage, check_temporal_leakage  # noqa: E402
 from caliper.evaluation import compare_splits  # noqa: E402
 from caliper.fingerprint import get_caliper_version  # noqa: E402
+from caliper.policy import AuditPolicy, DriftPolicy, EvaluationPolicy  # noqa: E402
 
 DEFAULT_RESULTS_PATH = PROJECT_ROOT / "benchmarks" / "results" / "latest.json"
 DEFAULT_DOCS_PATH = PROJECT_ROOT / "docs" / "BENCHMARKS.md"
@@ -190,11 +192,17 @@ def run_benchmark_suite(
         _, peak_bytes = tracemalloc.get_traced_memory()
         tracemalloc.stop()
 
+        dataset_kind = (
+            "synthetic"
+            if "synthetic" in ds.feature_source
+            else ("real_features_synthetic_metadata" if "generated" in ds.metadata_source else "real")
+        )
         dataset_summaries.append(
             {
                 "name": ds.name,
                 "title": ds.title,
                 "problem_type": ds.problem_type,
+                "dataset_kind": dataset_kind,
                 "rows": int(len(ds.df)),
                 "cols": int(ds.df.shape[1]),
                 "source_url": ds.source_url,
@@ -311,6 +319,18 @@ def run_benchmark_suite(
         "schema_version": "1.0",
         "tier": tier,
         "seeds_per_dataset": n_seeds,
+        "reproducibility": {
+            "trial_seeds": list(range(n_seeds)),
+            "optimism_seed": 42,
+            "optimism_repeats": 10,
+            "throughput_seed": 7,
+            "wilson_z": _WILSON_Z,
+            "policy_defaults": {
+                "audit": dataclasses.asdict(AuditPolicy()),
+                "evaluation": dataclasses.asdict(EvaluationPolicy()),
+                "drift": dataclasses.asdict(DriftPolicy()),
+            },
+        },
         "environment": _collect_environment(),
         "datasets": dataset_summaries,
         "faults": aggregated_faults,
@@ -360,7 +380,7 @@ def render_benchmarks_markdown(
         "",
         "## 1. Execution Environment",
         "",
-        f"- **Tier:** `{tier}` (`{n_seeds}` seeds per dataset)",
+        f"- **Tier:** `{tier}` (`{n_seeds}` seeds per dataset: `0..{n_seeds - 1}`; optimism seed=`42`, throughput seed=`7`)",
         f"- **Source revision:** `caliper {env.get('caliper_source_version', env['packages']['caliper'])}` (`git {env.get('git_commit', 'unavailable')}`, dirty=`{env.get('git_dirty', False)}`)",
         f"- **Installed package metadata:** `caliper {env.get('caliper_installed_version', env['packages']['caliper'])}` (note: source checkout imports `src/caliper/` directly via `sys.path`)",
         f"- **Runtime:** Python `{env['python']}` on `{env['os']}` (`{env['architecture']}`, `{env['cpu_count_logical']}` logical CPUs) (CI matrix verifies Python `3.11`, `3.12`, and `3.13`)",
@@ -371,12 +391,16 @@ def render_benchmarks_markdown(
         "",
         "Real public feature matrices and generated group/timestamp metadata columns are labeled separately below.",
         "",
-        "| Dataset | Problem | Rows x Cols | Feature Source | Group & Time Metadata | Checksum (`sha256` prefix) | Runtime (s) | Peak Traced RAM (MB) |",
-        "|---|---|---:|---|---|---|---:|---:|",
+        "| Dataset | Classification | Problem | Rows x Cols | Feature Source | Group & Time Metadata | Checksum (`sha256` prefix) | Runtime (s) | Peak Traced RAM (MB) |",
+        "|---|---|---|---:|---|---|---|---:|---:|",
     ]
     for ds in results["datasets"]:
+        kind_label = ds.get(
+            "dataset_kind",
+            "synthetic" if "synthetic" in str(ds.get("feature_source", "")) else "real",
+        )
         lines.append(
-            f"| {ds['title']} ([spec](../benchmarks/datasets/{ds['name']}.toml)) | {ds['problem_type']} | "
+            f"| {ds['title']} ([spec](../benchmarks/datasets/{ds['name']}.toml)) | `{kind_label}` | {ds['problem_type']} | "
             f"{ds['rows']} x {ds['cols']} | `{ds.get('feature_source', 'unknown')}` | `{ds.get('metadata_source', 'unknown')}` | "
             f"`{ds['sha256'][:12]}...` | {ds['elapsed_seconds']:.4f} | {ds['peak_traced_mb']:.2f} |"
         )
@@ -497,12 +521,12 @@ def main(argv: list[str] | None = None) -> int:
         include_timestamp=not bool(args.no_timestamp),
     )
     args.output_json.parent.mkdir(parents=True, exist_ok=True)
-    args.output_json.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    args.output_json.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8", newline="\n")
     print(f"Wrote benchmark results to {args.output_json} (tier={args.tier}, datasets={len(results['datasets'])})")
 
     if args.update_docs:
         md = render_benchmarks_markdown(results)
-        DEFAULT_DOCS_PATH.write_text(md, encoding="utf-8")
+        DEFAULT_DOCS_PATH.write_text(md, encoding="utf-8", newline="\n")
         print(f"Regenerated {DEFAULT_DOCS_PATH}")
     return 0
 
