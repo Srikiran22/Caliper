@@ -1,0 +1,282 @@
+"""Temporal ordering, duration embargo, and label-window leakage checks."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from pandas.api.types import is_bool_dtype, is_numeric_dtype
+
+from caliper.audit.validation import _validate_non_negative_int, _validate_split_frames, _validate_unit_float
+from caliper.policy import parse_min_time_gap
+from caliper.results import CheckResult, CheckStatus
+
+_DEFAULT_MAX_NULL_RATE = 0.50
+
+
+def _parse_single_temporal_series(raw: pd.Series, col_name: str) -> tuple[pd.Series, bool, bool]:
+    """Parse one non-null temporal series, returning (series, is_numeric, is_tz_aware)."""
+    if is_bool_dtype(raw):
+        raise ValueError(f"Time column {col_name!r} cannot be boolean dtype.")
+    if is_numeric_dtype(raw):
+        parsed = pd.to_numeric(raw, errors="coerce")
+        if parsed.isna().any():
+            raise ValueError(f"Time column {col_name!r} contains unparseable numeric values.")
+        if not np.isfinite(parsed.to_numpy(dtype=float)).all():
+            raise ValueError(f"Time column {col_name!r} contains non-finite (+/-inf) values.")
+        return parsed, True, False
+
+    parsed = pd.to_datetime(raw, errors="coerce", format="mixed")
+    if parsed.isna().any():
+        raise ValueError(f"Time column {col_name!r} contains unparseable timestamps.")
+    if parsed.dtype == object or getattr(parsed.dt, "tz", None) is not None:
+        parsed = pd.to_datetime(raw, errors="coerce", format="mixed", utc=True)
+        if parsed.isna().any():
+            raise ValueError(f"Time column {col_name!r} contains unparseable timestamps.")
+        return parsed, False, True
+    return parsed, False, False
+
+
+def _parse_temporal_pair(
+    train_raw: pd.Series,
+    test_raw: pd.Series,
+    col_name: str,
+) -> tuple[pd.Series, pd.Series, bool, bool]:
+    """Parse matching numeric or datetime columns consistently across train and test."""
+    tr_parsed, tr_num, tr_tz = _parse_single_temporal_series(train_raw, col_name)
+    te_parsed, te_num, te_tz = _parse_single_temporal_series(test_raw, col_name)
+    if tr_num != te_num:
+        raise ValueError(
+            f"Time column {col_name!r} has incompatible dtypes across splits "
+            f"({train_raw.dtype} vs {test_raw.dtype})."
+        )
+    if tr_num:
+        return tr_parsed, te_parsed, True, False
+
+    tz_normalized = False
+    if tr_tz != te_tz:
+        tr_parsed = pd.to_datetime(train_raw, errors="coerce", format="mixed", utc=True)
+        te_parsed = pd.to_datetime(test_raw, errors="coerce", format="mixed", utc=True)
+        tz_normalized = True
+    elif tr_tz:
+        tz_normalized = True
+    return tr_parsed, te_parsed, False, tz_normalized
+
+
+def _normalize_same_tz(series: pd.Series, reference_tz_aware: bool) -> pd.Series:
+    if reference_tz_aware:
+        return pd.to_datetime(series, errors="coerce", format="mixed", utc=True)
+    return series
+
+
+def check_temporal_leakage(
+    train_df: pd.DataFrame,
+    test_df: pd.DataFrame,
+    *,
+    time_col: str | None = None,
+    prediction_time_col: str | None = None,
+    label_end_col: str | None = None,
+    min_time_gap: str | float | int | None = None,
+    max_future_leak_rows: int = 0,
+    allow_boundary_ties: bool = False,
+    max_null_rate: float = _DEFAULT_MAX_NULL_RATE,
+) -> CheckResult:
+    """Detect lookahead, duration-embargo, prediction-time, and label-window temporal leakage."""
+    max_future_leak_rows = _validate_non_negative_int(max_future_leak_rows, "max_future_leak_rows")
+    max_null_rate = _validate_unit_float(max_null_rate, "max_null_rate")
+    parsed_gap = parse_min_time_gap(min_time_gap)
+
+    _validate_split_frames(train_df, test_df)
+
+    if time_col is None:
+        return CheckResult(
+            check_id="temporal_leakage",
+            status=CheckStatus.SKIPPED,
+            message="Temporal leakage check skipped: no --time-col supplied.",
+            metric=None,
+            threshold=max_future_leak_rows,
+            sufficient_evidence=False,
+            evidence={"train_rows": len(train_df), "test_rows": len(test_df), "time_col": None},
+        )
+
+    if time_col not in train_df.columns or time_col not in test_df.columns:
+        raise ValueError(f"Time column {time_col!r} not found in both train and test datasets.")
+
+    train_series = train_df[time_col]
+    test_series = test_df[time_col]
+    train_null_rows = int(train_series.isna().sum())
+    test_null_rows = int(test_series.isna().sum())
+    train_null_rate = round(train_null_rows / len(train_df), 4)
+    test_null_rate = round(test_null_rows / len(test_df), 4)
+
+    train_raw = train_series.dropna()
+    test_raw = test_series.dropna()
+    if train_raw.empty or test_raw.empty:
+        return CheckResult(
+            check_id="temporal_leakage",
+            status=CheckStatus.SKIPPED,
+            message=(
+                f"Temporal leakage check skipped: '{time_col}' has no non-null values in "
+                f"{'train' if train_raw.empty else 'test'} split."
+            ),
+            metric=None,
+            threshold=max_future_leak_rows,
+            sufficient_evidence=False,
+            evidence={
+                "train_rows": len(train_df),
+                "test_rows": len(test_df),
+                "train_non_null_rows": int(len(train_raw)),
+                "test_non_null_rows": int(len(test_raw)),
+            },
+            details={
+                "time_col": time_col,
+                "train_null_rows": train_null_rows,
+                "test_null_rows": test_null_rows,
+                "train_null_rate": train_null_rate,
+                "test_null_rate": test_null_rate,
+            },
+        )
+
+    train_times, test_times, is_numeric, tz_normalized = _parse_temporal_pair(train_raw, test_raw, time_col)
+
+    gap_delta: Any
+    if parsed_gap is None:
+        gap_delta = 0.0 if is_numeric else pd.Timedelta(0)
+    elif is_numeric:
+        if isinstance(parsed_gap, pd.Timedelta):
+            raise ValueError(
+                f"min_time_gap={min_time_gap!r} is a duration string, but time_col {time_col!r} is numeric."
+            )
+        gap_delta = float(parsed_gap)
+    else:
+        gap_delta = parsed_gap if isinstance(parsed_gap, pd.Timedelta) else pd.Timedelta(seconds=float(parsed_gap))
+
+    test_cutoff = test_times.min()
+    pred_order_violations = 0
+    if prediction_time_col is not None:
+        if prediction_time_col not in train_df.columns or prediction_time_col not in test_df.columns:
+            raise ValueError(
+                f"Prediction time column {prediction_time_col!r} not found in both train and test datasets."
+            )
+        tr_pred_raw = train_df[prediction_time_col].dropna()
+        te_pred_raw = test_df[prediction_time_col].dropna()
+        if tr_pred_raw.empty or te_pred_raw.empty:
+            raise ValueError(f"Prediction time column {prediction_time_col!r} has no non-null values.")
+        tr_pred, te_pred, pred_num, pred_tz = _parse_temporal_pair(tr_pred_raw, te_pred_raw, prediction_time_col)
+        if pred_num != is_numeric:
+            raise ValueError(f"{prediction_time_col!r} dtype must match {time_col!r}.")
+        if tz_normalized and not is_numeric:
+            tr_pred = _normalize_same_tz(tr_pred_raw, True)
+            te_pred = _normalize_same_tz(te_pred_raw, True)
+        elif pred_tz and not tz_normalized and not is_numeric:
+            train_times = _normalize_same_tz(train_raw, True)
+            test_times = _normalize_same_tz(test_raw, True)
+            tz_normalized = True
+            test_cutoff = test_times.min()
+
+        common_tr_idx = train_times.index.intersection(tr_pred.index)
+        common_te_idx = test_times.index.intersection(te_pred.index)
+        pred_order_violations = int(
+            (train_times.loc[common_tr_idx] > tr_pred.loc[common_tr_idx]).sum()
+            + (test_times.loc[common_te_idx] > te_pred.loc[common_te_idx]).sum()
+        )
+        test_cutoff = min(test_cutoff, te_pred.min())
+
+    strictly_future_mask = train_times > test_cutoff
+    boundary_tie_mask = train_times == test_cutoff
+    strictly_future_rows = int(strictly_future_mask.sum())
+    boundary_tie_rows = int(boundary_tie_mask.sum())
+
+    base_leak_mask = strictly_future_mask if allow_boundary_ties else (strictly_future_mask | boundary_tie_mask)
+
+    embargo_cutoff = test_cutoff - gap_delta
+    has_positive_gap = (gap_delta > 0.0) if is_numeric else (gap_delta > pd.Timedelta(0))
+    if has_positive_gap:
+        embargo_mask = (train_times >= embargo_cutoff) if not allow_boundary_ties else (train_times > embargo_cutoff)
+        embargo_violation_rows = int((embargo_mask & ~base_leak_mask).sum())
+    else:
+        embargo_mask = base_leak_mask
+        embargo_violation_rows = 0
+
+    label_window_leak_rows = 0
+    label_leak_idx: set[Any] = set()
+    if label_end_col is not None:
+        if label_end_col not in train_df.columns:
+            raise ValueError(f"Label end column {label_end_col!r} not found in training dataset.")
+        tr_label_raw = train_df[label_end_col].dropna()
+        if not tr_label_raw.empty:
+            tr_label, label_num, label_tz = _parse_single_temporal_series(tr_label_raw, label_end_col)
+            if label_num != is_numeric:
+                raise ValueError(f"{label_end_col!r} dtype must match {time_col!r}.")
+            if not is_numeric and (tz_normalized or label_tz):
+                if not tz_normalized:
+                    train_times = _normalize_same_tz(train_raw, True)
+                    test_times = _normalize_same_tz(test_raw, True)
+                    tz_normalized = True
+                    test_cutoff = test_times.min()
+                    embargo_cutoff = test_cutoff - gap_delta
+                tr_label = _normalize_same_tz(tr_label_raw, True)
+            lw_mask = (tr_label > embargo_cutoff) if allow_boundary_ties else (tr_label >= embargo_cutoff)
+            label_window_leak_rows = int(lw_mask.sum())
+            label_leak_idx = set(tr_label.index[lw_mask].tolist())
+
+    violating_indices = set(train_times.index[base_leak_mask | embargo_mask].tolist()) | label_leak_idx
+    total_violations = len(violating_indices) + pred_order_violations
+    failed = total_violations > max_future_leak_rows
+    high_nulls = train_null_rate > max_null_rate or test_null_rate > max_null_rate
+
+    if failed:
+        status = CheckStatus.FAIL
+        message = (
+            f"Detected {total_violations} temporal violation(s) against test cutoff {test_cutoff} in '{time_col}' "
+            f"(future={strictly_future_rows}, ties={boundary_tie_rows}, embargo={embargo_violation_rows}, "
+            f"label_window={label_window_leak_rows}, pred_order={pred_order_violations}; max allowed {max_future_leak_rows})."
+        )
+    elif high_nulls:
+        status = CheckStatus.WARN
+        message = (
+            f"High null rate in time column '{time_col}' "
+            f"(train={train_null_rate:.1%}, test={test_null_rate:.1%}); "
+            f"{total_violations} non-null violations found."
+        )
+    else:
+        status = CheckStatus.PASS
+        message = f"No disallowed temporal leakage in '{time_col}' ({total_violations} violations)."
+
+    return CheckResult(
+        check_id="temporal_leakage",
+        status=status,
+        message=message,
+        metric=total_violations,
+        threshold=max_future_leak_rows,
+        sufficient_evidence=True,
+        evidence={
+            "train_rows": len(train_df),
+            "test_rows": len(test_df),
+            "train_non_null_rows": int(len(train_raw)),
+            "test_non_null_rows": int(len(test_raw)),
+            "allow_boundary_ties": allow_boundary_ties,
+            "min_time_gap": None if min_time_gap is None else str(min_time_gap),
+        },
+        details={
+            "time_col": time_col,
+            "prediction_time_col": prediction_time_col,
+            "label_end_col": label_end_col,
+            "min_time_gap": None if min_time_gap is None else str(min_time_gap),
+            "future_train_rows": total_violations,
+            "strictly_future_rows": strictly_future_rows,
+            "boundary_tie_rows": boundary_tie_rows,
+            "embargo_violation_rows": embargo_violation_rows,
+            "label_window_leak_rows": label_window_leak_rows,
+            "pred_order_violations": pred_order_violations,
+            "allow_boundary_ties": allow_boundary_ties,
+            "tz_normalized_utc": tz_normalized,
+            "train_max": str(train_times.max()),
+            "test_min": str(test_cutoff),
+            "train_null_rows": train_null_rows,
+            "test_null_rows": test_null_rows,
+            "train_null_rate": train_null_rate,
+            "test_null_rate": test_null_rate,
+        },
+    )

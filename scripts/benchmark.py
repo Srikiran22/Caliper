@@ -30,6 +30,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from caliper.audit import check_exact_duplicate_overlap, check_group_leakage, check_temporal_leakage  # noqa: E402
 from scripts.generate_demo_data import generate_demo_datasets  # noqa: E402
 from utils.compare_logic import column_drift_rows  # noqa: E402
 from utils.limits import MAX_INGESTION_COLUMNS, MAX_UPLOAD_BYTES  # noqa: E402
@@ -485,6 +486,54 @@ def run_drift_benchmark(
     }
 
 
+def run_audit_benchmark(
+    *,
+    n_rows: int = 500_000,
+    n_cols: int = 30,
+    seed: int = 42,
+) -> dict[str, Any]:
+    """Measure Audit v2 throughput and peak traced memory on a wide tabular split."""
+    rng = np.random.default_rng(seed)
+    data: dict[str, Any] = {
+        f"num_{i}": rng.normal(size=n_rows) for i in range(n_cols - 3)
+    }
+    data["group_id"] = np.arange(n_rows) // 10
+    data["recorded_at"] = pd.date_range("2025-01-01", periods=n_rows, freq="s")
+    data["target"] = rng.integers(0, 2, size=n_rows)
+    df = pd.DataFrame(data)
+    split_at = int(n_rows * 0.8)
+    train_df = df.iloc[:split_at]
+    test_df = df.iloc[split_at:]
+
+    t0 = time.perf_counter()
+    dup_res = check_exact_duplicate_overlap(train_df, test_df, target_col="target")
+    grp_res = check_group_leakage(train_df, test_df, group_col="group_id")
+    tmp_res = check_temporal_leakage(train_df, test_df, time_col="recorded_at")
+    elapsed_s = time.perf_counter() - t0
+
+    gc.collect()
+    mem_rows = min(n_rows, 50_000)
+    mem_split = int(mem_rows * 0.8)
+    tracemalloc.start()
+    check_exact_duplicate_overlap(df.iloc[:mem_split], df.iloc[mem_split:mem_rows], target_col="target")
+    _, peak_bytes = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+
+    return {
+        "rows": n_rows,
+        "columns": n_cols,
+        "elapsed_s": round(elapsed_s, 4),
+        "rows_per_sec": int(round(n_rows / max(elapsed_s, 1e-6))),
+        "mem_sample_rows": mem_rows,
+        "peak_tracemalloc_mb": round(peak_bytes / (1024 * 1024), 2),
+        "statuses": {
+            "exact_duplicate_overlap": dup_res.status.value,
+            "group_leakage": grp_res.status.value,
+            "temporal_leakage": tmp_res.status.value,
+        },
+    }
+
+
 def run_all_benchmarks(
     suite: str = "all",
     quick: bool = False,
@@ -509,6 +558,10 @@ def run_all_benchmarks(
         drift_rows = 500 if quick else 2_000
         drift_trials = 5 if quick else 30
         payload["drift"] = run_drift_benchmark(n_rows=drift_rows, n_trials=drift_trials, seed=seed)
+
+    if suite in {"all", "audit"}:
+        audit_rows = 10_000 if quick else 500_000
+        payload["audit"] = run_audit_benchmark(n_rows=audit_rows, n_cols=30, seed=seed)
 
     return payload
 
@@ -678,6 +731,22 @@ def format_markdown_report(results: dict[str, Any]) -> str:
             )
         lines.append("")
 
+    if "audit" in results:
+        au = results["audit"]
+        lines.extend(
+            [
+                "## 4. Audit v2 Throughput & Memory Budget",
+                "",
+                "| Rows | Columns | Elapsed (s) | Throughput (rows/s) | Peak `tracemalloc` (MB) |",
+                "|---:|---:|---:|---:|---:|",
+                (
+                    f"| {au['rows']:,} | {au['columns']} | {_fmt(au.get('elapsed_s'), '.4f')} | "
+                    f"{_fmt(au.get('rows_per_sec'), ',')} | {_fmt(au.get('peak_tracemalloc_mb'), '.2f')} |"
+                ),
+                "",
+            ]
+        )
+
     return "\n".join(lines)
 
 
@@ -685,7 +754,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run reproducible Caliper performance and drift benchmarks.")
     parser.add_argument(
         "--suite",
-        choices=["all", "ingestion", "training", "drift"],
+        choices=["all", "ingestion", "training", "drift", "audit"],
         default="all",
         help="Benchmark suite to execute (default: all).",
     )
