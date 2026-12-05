@@ -613,3 +613,21 @@ class Phase3EvaluationTests(unittest.TestCase):
         self.assertEqual(quant["binning"], "quantile")
         self.assertGreaterEqual(quant["non_empty_bins"], unif["non_empty_bins"])
         self.assertEqual(EvaluationPolicy(calibration_binning="quantile").calibration_binning, "quantile")
+
+        # Test remaining slice metrics (precision, f1, f1_macro) and multiclass balanced_accuracy cleanly
+        X_sl = pd.DataFrame({"grp": ["a"] * 30 + ["b"] * 30})
+        y_t = np.array(([0] * 20 + [1] * 10) * 2, dtype=int)
+        y_p = np.array([0] * 20 + [1] * 10 + [0] * 25 + [1] * 5, dtype=int)
+        for sm in ("precision", "f1", "f1_macro", "balanced_accuracy"):
+            chk_sm, sum_sm = evaluate_slices(
+                X_sl,
+                y_t,
+                y_p,
+                problem_type="Classification",
+                policy=EvaluationPolicy(min_slice_rows=10, slice_cols=("grp",), slice_metric=sm),
+                positive_class=1,
+                seed=11,
+            )
+            self.assertEqual(sum_sm["metric"], sm)
+            self.assertIn("worst_slice", sum_sm)
+            self.assertIsNotNone(chk_sm.metric)

@@ -658,3 +658,25 @@ class Phase5ReleaseBundleTests(unittest.TestCase):
             ver_dup = verify_bundle(bundle_dup, require_signature=False, include_timestamp=False)
             self.assertFalse(ver_dup.passed)
             self.assertEqual(ver_dup.exit_code, 4)
+
+            # Malformed check record in audit.json must fail closed as REJECTED
+            bad_audit = root / "bad_audit.json"
+            bad_audit.write_text(
+                json.dumps({"command": "audit", "checks": [{"check_id": "group_leakage", "status": "BOGUS"}]}),
+                encoding="utf-8",
+            )
+            bundle_bad = package_bundle(
+                root / "b_bad_chk",
+                audit_path=bad_audit,
+                evaluation_path=eval_p,
+                model=DummyClassifier(),
+                allow_unsigned=True,
+                include_timestamp=False,
+            )
+            rel_bad = release_check(
+                bundle_bad,
+                policy=ReleasePolicy(required_checks=("group_leakage",), require_signature=False),
+                include_timestamp=False,
+            )
+            self.assertEqual(rel_bad.decision, "REJECTED")
+            self.assertEqual(rel_bad.exit_code, 1)
