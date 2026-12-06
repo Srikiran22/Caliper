@@ -48,6 +48,7 @@ def compute_tvd_and_novelty(
             "unseen_category_rate": 0.0,
             "unseen_category_rows": 0,
             "unseen_categories": [],
+            "ref_good_turing_unseen_mass": 0.0,
         }
 
     cur_counts_series = cur_non_null.value_counts().astype(float)
@@ -71,6 +72,13 @@ def compute_tvd_and_novelty(
     unseen_rows = int(sum(unseen_mask))
     unseen_cats = sorted({str(val) for val, flag in zip(cur_values, unseen_mask) if flag})
 
+    gt_unseen_mass = 0.0
+    if ref_counts_series is not None:
+        ref_sum = float(ref_counts_series.sum())
+        if ref_sum > 0.0:
+            singleton_count = int(np.sum(np.isclose(ref_counts_series.to_numpy(dtype=float), 1.0, atol=0.5)))
+            gt_unseen_mass = float(singleton_count / ref_sum)
+
     return {
         "tvd": round(tvd, 6),
         "tvd_pvalue": tvd_pvalue,
@@ -78,4 +86,5 @@ def compute_tvd_and_novelty(
         "unseen_category_rate": round(unseen_rows / cur_total, 6),
         "unseen_category_rows": unseen_rows,
         "unseen_categories": unseen_cats[:25],
+        "ref_good_turing_unseen_mass": round(gt_unseen_mass, 6),
     }

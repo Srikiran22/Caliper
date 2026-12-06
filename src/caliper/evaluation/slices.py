@@ -66,21 +66,34 @@ def _build_bootstrap_draws(
     n_boot: int,
     groups: pd.Series | np.ndarray[Any, Any] | Sequence[Any] | None,
     rng: np.random.Generator,
-) -> tuple[list[np.ndarray], str, int | None]:
-    """Generate cluster-level bootstrap draws when groups (>=2) are provided, else row-level."""
+) -> tuple[list[np.ndarray], str, dict[str, Any] | None]:
+    """Generate cluster-level bootstrap draws when groups are provided, else row-level."""
     if groups is not None and len(groups) == n_total:
         group_keys = [str(g) for g in groups]
         buckets: dict[str, list[int]] = {}
         for pos, g_key in enumerate(group_keys):
             buckets.setdefault(g_key, []).append(pos)
-        if len(buckets) >= 2:
+        cluster_sizes = np.array([len(idxs) for idxs in buckets.values()], dtype=float)
+        n_clusters = len(cluster_sizes)
+        sum_n = float(np.sum(cluster_sizes))
+        sum_n2 = float(np.sum(cluster_sizes**2))
+        g_eff = (sum_n * sum_n / sum_n2) if sum_n2 > 0.0 else 0.0
+        cluster_diagnostics: dict[str, Any] = {
+            "n_holdout_groups": int(n_clusters),
+            "min_group_size": int(np.min(cluster_sizes)),
+            "median_group_size": round(float(np.median(cluster_sizes)), 2),
+            "max_group_size": int(np.max(cluster_sizes)),
+            "effective_clusters": round(float(g_eff), 3),
+            "inference_downgraded_or_skipped": bool(g_eff < _MIN_SLICE_GROUPS),
+        }
+        if n_clusters >= 2:
             cluster_arrays = [np.asarray(idxs, dtype=int) for idxs in buckets.values()]
-            n_clusters = len(cluster_arrays)
             draws = [
                 np.concatenate([cluster_arrays[c_idx] for c_idx in rng.integers(0, n_clusters, size=n_clusters)])
                 for _ in range(n_boot)
             ]
-            return draws, "group", n_clusters
+            return draws, "group", cluster_diagnostics
+        return [], "group", cluster_diagnostics
     row_matrix = rng.integers(0, n_total, size=(n_boot, n_total))
     return [row_matrix[i] for i in range(n_boot)], "row", None
 
@@ -438,7 +451,7 @@ def _build_worst_slice_output(
     skipped_insufficient_support: int,
     n_total: int,
     bootstrap_unit: str,
-    n_bootstrap_groups: int | None,
+    cluster_diagnostics: dict[str, Any] | None,
     simultaneous_critical_z: float | None,
     notes: list[str],
     policy: EvaluationPolicy,
@@ -490,8 +503,10 @@ def _build_worst_slice_output(
     }
     if simultaneous_critical_z is not None:
         evidence_payload["simultaneous_critical_z"] = simultaneous_critical_z
-    if n_bootstrap_groups is not None:
-        evidence_payload["n_holdout_groups"] = n_bootstrap_groups
+    if cluster_diagnostics is not None:
+        evidence_payload["n_holdout_groups"] = cluster_diagnostics["n_holdout_groups"]
+        evidence_payload["effective_clusters"] = cluster_diagnostics["effective_clusters"]
+        evidence_payload["cluster_diagnostics"] = cluster_diagnostics
 
     details_payload: dict[str, Any] = {
         "worst_slice": reported_worst,
@@ -499,6 +514,8 @@ def _build_worst_slice_output(
         "bootstrap_unit": bootstrap_unit,
         "fwer_adjusted": simultaneous_critical_z is not None,
     }
+    if cluster_diagnostics is not None:
+        details_payload["cluster_diagnostics"] = cluster_diagnostics
     if notes:
         details_payload["notes"] = notes
 
@@ -528,8 +545,10 @@ def _build_worst_slice_output(
     }
     if simultaneous_critical_z is not None:
         summary["simultaneous_critical_z"] = simultaneous_critical_z
-    if n_bootstrap_groups is not None:
-        summary["n_holdout_groups"] = n_bootstrap_groups
+    if cluster_diagnostics is not None:
+        summary["n_holdout_groups"] = cluster_diagnostics["n_holdout_groups"]
+        summary["effective_clusters"] = cluster_diagnostics["effective_clusters"]
+        summary["cluster_diagnostics"] = cluster_diagnostics
     if notes:
         summary["notes"] = notes
     return result, summary
@@ -654,12 +673,57 @@ def evaluate_slices(
         }
 
     rng = np.random.default_rng(seed)
-    boot_draws, bootstrap_unit, n_bootstrap_groups = _build_bootstrap_draws(
+    boot_draws, bootstrap_unit, cluster_diagnostics = _build_bootstrap_draws(
         n_total,
         policy.slice_bootstrap_samples,
         groups,
         rng,
     )
+    if cluster_diagnostics is not None and cluster_diagnostics["inference_downgraded_or_skipped"]:
+        g_eff = cluster_diagnostics["effective_clusters"]
+        n_grp = cluster_diagnostics["n_holdout_groups"]
+        notes.append(
+            f"Effective cluster count G_eff={g_eff:.2f} < {_MIN_SLICE_GROUPS} "
+            f"(n_holdout_groups={n_grp}, sizes min/med/max="
+            f"{cluster_diagnostics['min_group_size']}/"
+            f"{cluster_diagnostics['median_group_size']}/"
+            f"{cluster_diagnostics['max_group_size']}); cluster bootstrap skipped."
+        )
+        res = CheckResult(
+            check_id="worst_slice",
+            status=CheckStatus.SKIPPED,
+            message=(
+                f"Worst-slice evaluation skipped: effective cluster count G_eff={g_eff:.2f} "
+                f"< {_MIN_SLICE_GROUPS} across {n_grp} holdout group(s)."
+            ),
+            threshold=policy.max_worst_slice_gap,
+            check_version="1",
+            sufficient_evidence=False,
+            evidence={
+                "metric": metric_name,
+                "n_holdout_rows": n_total,
+                "effective_min_slice_rows": min_required,
+                "skipped_small_slices": skipped_small,
+                "bootstrap_unit": bootstrap_unit,
+                "n_holdout_groups": n_grp,
+                "effective_clusters": g_eff,
+                "cluster_diagnostics": cluster_diagnostics,
+            },
+            details={"cluster_diagnostics": cluster_diagnostics, "notes": notes},
+        )
+        return res, {
+            "status": "SKIPPED",
+            "metric": metric_name,
+            "overall_score": round(overall_score, 6),
+            "effective_min_slice_rows": min_required,
+            "skipped_small_slices": skipped_small,
+            "bootstrap_unit": bootstrap_unit,
+            "n_holdout_groups": n_grp,
+            "effective_clusters": g_eff,
+            "cluster_diagnostics": cluster_diagnostics,
+            "slices": [],
+            "notes": notes,
+        }
     group_keys_arr = (
         np.asarray([str(g) for g in groups], dtype=object) if bootstrap_unit == "group" and groups is not None else None
     )
@@ -768,7 +832,7 @@ def evaluate_slices(
         skipped_insufficient_support=skipped_insufficient_support,
         n_total=n_total,
         bootstrap_unit=bootstrap_unit,
-        n_bootstrap_groups=n_bootstrap_groups,
+        cluster_diagnostics=cluster_diagnostics,
         simultaneous_critical_z=simultaneous_critical_z,
         notes=notes,
         policy=policy,

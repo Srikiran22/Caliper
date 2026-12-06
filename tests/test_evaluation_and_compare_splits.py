@@ -735,3 +735,107 @@ class Phase3EvaluationTests(unittest.TestCase):
         self.assertEqual(chk.status, CheckStatus.SKIPPED)
         self.assertFalse(chk.sufficient_evidence)
         self.assertEqual(summ["status"], "SKIPPED")
+
+    def test_calibration_gate_distinguishes_n200_null_noise_from_miscalibration(self) -> None:
+        from caliper.evaluation.calibration import evaluate_calibration_gate
+
+        rng = np.random.default_rng(7)
+        # Find a calibrated N=200 seed whose raw ECE > 0.08 due to finite-sample noise
+        found_noisy_null = False
+        for seed in range(100):
+            r = np.random.default_rng(seed)
+            eta = r.normal(size=200)
+            p = 1.0 / (1.0 + np.exp(-eta))
+            y = (r.uniform(size=200) < p).astype(int)
+            m = compute_calibration_metrics(y, p, positive_class=1, n_bins=10, binning="uniform")
+            if m["ece"] > 0.08 and m["calibration_null_pvalue"] >= 0.05:
+                proba_2d = np.column_stack([1.0 - p, p])
+                chk, summ = evaluate_calibration_gate(
+                    problem_type="Classification",
+                    classes=[0, 1],
+                    has_predict_proba=True,
+                    policy=EvaluationPolicy(max_ece=0.08, calibration_bins=10, min_calibration_positives=5),
+                    positive_class=1,
+                    y_oof_true=y,
+                    calibrated_oof_proba=proba_2d,
+                    y_test_true=y,
+                    calibrated_test_proba=proba_2d,
+                    calibration_applied=True,
+                    calibration_skipped_reason=None,
+                    min_fold_train_positives=int(y.sum()),
+                )
+                self.assertEqual(chk.status, CheckStatus.SKIPPED)
+                self.assertFalse(chk.sufficient_evidence)
+                self.assertIn("indistinguishable from calibrated finite-sample noise", chk.message)
+                found_noisy_null = True
+                break
+        self.assertTrue(found_noisy_null)
+
+        # Miscalibrated N=200 (temp=2.5 overconfident) must FAIL with sufficient_evidence=True
+        eta_bad = rng.normal(size=200)
+        p_true = 1.0 / (1.0 + np.exp(-eta_bad))
+        p_overconf = 1.0 / (1.0 + np.exp(-2.5 * eta_bad))
+        y_bad = (rng.uniform(size=200) < p_true).astype(int)
+        proba_bad = np.column_stack([1.0 - p_overconf, p_overconf])
+        chk_bad, summ_bad = evaluate_calibration_gate(
+            problem_type="Classification",
+            classes=[0, 1],
+            has_predict_proba=True,
+            policy=EvaluationPolicy(max_ece=0.08, calibration_bins=10, min_calibration_positives=5),
+            positive_class=1,
+            y_oof_true=y_bad,
+            calibrated_oof_proba=proba_bad,
+            y_test_true=y_bad,
+            calibrated_test_proba=proba_bad,
+            calibration_applied=True,
+            calibration_skipped_reason=None,
+            min_fold_train_positives=int(y_bad.sum()),
+        )
+        self.assertEqual(chk_bad.status, CheckStatus.FAIL)
+        self.assertTrue(chk_bad.sufficient_evidence)
+        self.assertLess(summ_bad["holdout"]["calibration_null_pvalue"], 0.05)
+        self.assertGreaterEqual(summ_bad["holdout"]["ece_ci_high"], summ_bad["holdout"]["ece_ci_low"])
+
+    def test_evaluate_slices_exposes_cluster_diagnostics_and_skips_heavy_imbalance(self) -> None:
+        from caliper.evaluation.slices import evaluate_slices
+
+        rng = np.random.default_rng(99)
+        n = 240
+        X = pd.DataFrame({"seg": rng.choice(["A", "B", "C"], size=n)})
+        y_true = rng.integers(0, 2, size=n)
+        y_pred = y_true.copy()
+
+        # Balanced 8 clusters -> G_eff == 8.0, proceeds cleanly
+        grp_bal = np.repeat(np.arange(8), n // 8)
+        chk_bal, summ_bal = evaluate_slices(
+            X,
+            y_true,
+            y_pred,
+            problem_type="Classification",
+            positive_class=1,
+            policy=EvaluationPolicy(min_slice_rows=20, slice_bootstrap_samples=80),
+            groups=grp_bal,
+            seed=42,
+        )
+        self.assertIn("cluster_diagnostics", summ_bal)
+        self.assertEqual(summ_bal["cluster_diagnostics"]["n_holdout_groups"], 8)
+        self.assertAlmostEqual(summ_bal["cluster_diagnostics"]["effective_clusters"], 8.0, places=3)
+        self.assertFalse(summ_bal["cluster_diagnostics"]["inference_downgraded_or_skipped"])
+        self.assertEqual(chk_bal.status, CheckStatus.PASS)
+
+        # Heavily imbalanced 6 clusters (200 rows in cluster 0, 8 rows in each of 5 others -> G_eff < 4)
+        grp_imb = np.array([0] * 200 + [1] * 8 + [2] * 8 + [3] * 8 + [4] * 8 + [5] * 8)
+        chk_imb, summ_imb = evaluate_slices(
+            X,
+            y_true,
+            y_pred,
+            problem_type="Classification",
+            positive_class=1,
+            policy=EvaluationPolicy(min_slice_rows=20, slice_bootstrap_samples=80),
+            groups=grp_imb,
+            seed=42,
+        )
+        self.assertEqual(chk_imb.status, CheckStatus.SKIPPED)
+        self.assertFalse(chk_imb.sufficient_evidence)
+        self.assertTrue(summ_imb["cluster_diagnostics"]["inference_downgraded_or_skipped"])
+        self.assertLess(summ_imb["cluster_diagnostics"]["effective_clusters"], 4.0)

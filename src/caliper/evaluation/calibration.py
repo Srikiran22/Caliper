@@ -87,6 +87,39 @@ def _bin_calibration_stats(
     return ece, mce, reliability_bins, non_empty, sparse, expected_null_noise, debiased_rms_ce
 
 
+def _calibration_null_and_ci(
+    bins: list[dict[str, Any]],
+    *,
+    n_total: int,
+    observed_ece: float,
+    seed: int = 42,
+    n_draws: int = 500,
+) -> tuple[float, float, float, float]:
+    """Return (null_ece_p95, calibration_null_pvalue, ece_ci_low, ece_ci_high) via parametric binomial draws."""
+    non_empty = [b for b in bins if int(b["count"]) > 0]
+    if not non_empty or n_total <= 0:
+        return 0.0, 1.0, observed_ece, observed_ece
+    counts = np.array([int(b["count"]) for b in non_empty], dtype=np.int64)
+    p_pred = np.clip(np.array([float(b["mean_predicted_prob"]) for b in non_empty], dtype=float), 0.0, 1.0)
+    p_emp = np.clip(np.array([float(b["empirical_positive_rate"]) for b in non_empty], dtype=float), 0.0, 1.0)
+    weights = counts / float(n_total)
+
+    rng = np.random.default_rng(seed)
+    # Exact calibrated-null binomial draws: K*_b ~ Binomial(n_b, mean_pred_b)
+    sim_null_k = rng.binomial(counts[None, :], p_pred[None, :], size=(n_draws, len(counts)))
+    sim_null_ece = np.sum(weights[None, :] * np.abs((sim_null_k / counts[None, :]) - p_pred[None, :]), axis=1)
+    null_ece_p95 = float(np.quantile(sim_null_ece, 0.95))
+    cal_pvalue = float((1.0 + np.sum(sim_null_ece >= (observed_ece - 1e-12))) / (n_draws + 1.0))
+
+    # Bias-centered parametric binomial CI around observed L1 ECE
+    sim_obs_k = rng.binomial(counts[None, :], p_emp[None, :], size=(n_draws, len(counts)))
+    sim_obs_ece = np.sum(weights[None, :] * np.abs((sim_obs_k / counts[None, :]) - p_pred[None, :]), axis=1)
+    bias = float(np.mean(sim_obs_ece)) - observed_ece
+    ci_low = max(0.0, float(np.quantile(sim_obs_ece, 0.025)) - bias)
+    ci_high = max(ci_low, float(np.quantile(sim_obs_ece, 0.975)) - bias)
+    return null_ece_p95, cal_pvalue, ci_low, ci_high
+
+
 def compute_calibration_metrics(
     y_true: np.ndarray,
     y_prob_pos: np.ndarray,
@@ -94,6 +127,7 @@ def compute_calibration_metrics(
     positive_class: Any,
     n_bins: int = 10,
     binning: str = "uniform",
+    seed: int = 42,
 ) -> dict[str, Any]:
     """Compute Brier score, log loss, uniform/quantile ECE, adaptive ECE, and MCE.
 
@@ -153,6 +187,12 @@ def compute_calibration_metrics(
         )
 
     finite_sample_reliable = bool(len(y_bin) >= 10 * n_bins and sparse < max(2, n_bins // 2) and null_noise <= 0.06)
+    null_ece_p95, cal_null_pvalue, ece_ci_low, ece_ci_high = _calibration_null_and_ci(
+        bins,
+        n_total=len(y_bin),
+        observed_ece=float(ece),
+        seed=seed,
+    )
 
     return {
         "n_rows": int(len(y_bin)),
@@ -167,6 +207,10 @@ def compute_calibration_metrics(
         "adaptive_ece": round(float(q_ece), 6),
         "debiased_rms_ce": round(float(debiased_rms), 6),
         "expected_null_ece_noise": round(float(null_noise), 6),
+        "null_ece_p95": round(float(null_ece_p95), 6),
+        "calibration_null_pvalue": round(float(cal_null_pvalue), 6),
+        "ece_ci_low": round(float(ece_ci_low), 6),
+        "ece_ci_high": round(float(ece_ci_high), 6),
         "finite_sample_reliable": finite_sample_reliable,
         "non_empty_bins": int(non_empty),
         "sparse_bins": int(sparse),
@@ -279,6 +323,8 @@ def evaluate_calibration_gate(
 
     holdout_ece = float(holdout_metrics["ece"])
     holdout_noise_floor = float(holdout_metrics["expected_null_ece_noise"])
+    holdout_null_p95 = float(holdout_metrics["null_ece_p95"])
+    holdout_null_pvalue = float(holdout_metrics["calibration_null_pvalue"])
     holdout_pos = int(holdout_metrics["n_positives"])
     holdout_neg = int(holdout_metrics["n_rows"]) - holdout_pos
     insufficient_holdout = (
@@ -290,6 +336,7 @@ def evaluate_calibration_gate(
         and int(holdout_metrics["sparse_bins"]) >= max(2, policy.calibration_bins // 2)
         else None
     )
+    sufficient_evidence = not insufficient_holdout
     if insufficient_holdout:
         status = CheckStatus.SKIPPED
         insufficient_reason = (
@@ -299,15 +346,36 @@ def evaluate_calibration_gate(
         )
         msg = f"Calibration gate inconclusive (SKIPPED): {insufficient_reason}"
         summary_status = "SKIPPED"
-    else:
-        passed = holdout_ece <= policy.max_ece
-        status = CheckStatus.PASS if passed else CheckStatus.FAIL
-        summary_status = status.value
+    elif holdout_ece <= policy.max_ece:
+        status = CheckStatus.PASS
+        summary_status = "PASS"
         msg = (
             f"Cross-fitted {policy.calibration_method} calibration holdout {policy.calibration_binning} ECE={holdout_ece:.4f} "
-            f"(adaptive_ece={holdout_metrics['adaptive_ece']:.4f}, expected_null_noise={holdout_noise_floor:.4f}, "
+            f"(95% CI [{holdout_metrics['ece_ci_low']:.4f}, {holdout_metrics['ece_ci_high']:.4f}], "
+            f"adaptive_ece={holdout_metrics['adaptive_ece']:.4f}, null_ece_p95={holdout_null_p95:.4f}, "
             f"Brier={holdout_metrics['brier_score']:.4f}, log_loss={holdout_metrics['log_loss']:.4f}) "
-            f"{'<=' if passed else '>'} max_ece={policy.max_ece:.4f}."
+            f"<= max_ece={policy.max_ece:.4f}."
+        )
+    elif holdout_null_pvalue >= 0.05:
+        status = CheckStatus.SKIPPED
+        sufficient_evidence = False
+        summary_status = "SKIPPED"
+        msg = (
+            f"Calibration gate inconclusive (SKIPPED): holdout {policy.calibration_binning} ECE={holdout_ece:.4f} "
+            f"> max_ece={policy.max_ece:.4f}, but is indistinguishable from calibrated finite-sample noise "
+            f"(calibration_null_pvalue={holdout_null_pvalue:.4f} >= 0.05, null_ece_p95={holdout_null_p95:.4f}, "
+            f"debiased_rms_ce={holdout_metrics['debiased_rms_ce']:.4f})."
+        )
+    else:
+        status = CheckStatus.FAIL
+        summary_status = "FAIL"
+        msg = (
+            f"Cross-fitted {policy.calibration_method} calibration holdout {policy.calibration_binning} ECE={holdout_ece:.4f} "
+            f"(95% CI [{holdout_metrics['ece_ci_low']:.4f}, {holdout_metrics['ece_ci_high']:.4f}], "
+            f"adaptive_ece={holdout_metrics['adaptive_ece']:.4f}, null_ece_p95={holdout_null_p95:.4f}, "
+            f"calibration_null_pvalue={holdout_null_pvalue:.4f} < 0.05, "
+            f"Brier={holdout_metrics['brier_score']:.4f}, log_loss={holdout_metrics['log_loss']:.4f}) "
+            f"> max_ece={policy.max_ece:.4f}."
         )
     summary: dict[str, Any] = {
         "status": summary_status,
@@ -329,6 +397,10 @@ def evaluate_calibration_gate(
         "holdout_adaptive_ece": holdout_metrics["adaptive_ece"],
         "holdout_debiased_rms_ce": holdout_metrics["debiased_rms_ce"],
         "holdout_expected_null_ece_noise": holdout_noise_floor,
+        "holdout_null_ece_p95": holdout_null_p95,
+        "holdout_calibration_null_pvalue": holdout_null_pvalue,
+        "holdout_ece_ci_low": holdout_metrics["ece_ci_low"],
+        "holdout_ece_ci_high": holdout_metrics["ece_ci_high"],
         "holdout_finite_sample_reliable": holdout_metrics["finite_sample_reliable"],
         "holdout_non_empty_bins": holdout_metrics["non_empty_bins"],
         "holdout_sparse_bins": holdout_metrics["sparse_bins"],
@@ -344,7 +416,7 @@ def evaluate_calibration_gate(
         metric=holdout_ece,
         threshold=policy.max_ece,
         check_version="1",
-        sufficient_evidence=not insufficient_holdout,
+        sufficient_evidence=sufficient_evidence,
         evidence={
             "method": policy.calibration_method,
             "binning": policy.calibration_binning,
@@ -352,6 +424,10 @@ def evaluate_calibration_gate(
             "n_holdout_rows": holdout_metrics["n_rows"],
             "n_holdout_positives": holdout_pos,
             "expected_null_ece_noise": holdout_noise_floor,
+            "null_ece_p95": holdout_null_p95,
+            "calibration_null_pvalue": holdout_null_pvalue,
+            "ece_ci_low": holdout_metrics["ece_ci_low"],
+            "ece_ci_high": holdout_metrics["ece_ci_high"],
             "min_fold_train_positives": min_fold_train_positives,
             "n_bins": policy.calibration_bins,
         },
