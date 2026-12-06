@@ -605,12 +605,14 @@ def render_benchmarks_markdown(
             "",
             "## 7. What Caliper Misses & Known Limitations",
             "",
-            "Caliper explicitly documents fault classes outside its detection guarantees (verified with `0.0000` recall above):",
+            "Caliper explicitly documents fault classes outside its detection guarantees and real-data background collision caveats observed above:",
             "",
-            "1. **Near-duplicate rows with small numeric noise (`F7_near_duplicate_noise`):** Duplicate checks hash canonicalized exact row values (`BLAKE2b`). Perturbations of $10^{-3}\\sigma$ do not collide without locality-sensitive hashing (intentionally excluded from scope).",
+            "1. **Near-duplicate rows with small numeric noise (`F7_near_duplicate_noise`):** Duplicate checks hash canonicalized exact row values (`BLAKE2b`). Perturbations of $10^{-3}\\sigma$ do not collide without locality-sensitive hashing (`0/88` injected triggers across datasets; the `2/96` hit rate above comes from natural quantized-feature exact collisions in `uci_bike_sharing`).",
             "2. **Opaque bijectively renamed group keys (`F8_renamed_group_ids`):** When entity IDs are remapped across splits without sharing a lookup key (`subj_1` -> `opaque_1`), string/numeric set intersection cannot infer entity identity.",
             "3. **Unnormalized group whitespace/case variants (`F9_group_case_whitespace`):** Group keys preserve casing and whitespace unless explicitly normalized upstream (`normalize_strings` applies to feature values, not entity keys).",
-            "4. **Unlabeled drift uncertainty:** Covariate drift findings without ground-truth current labels warn about distribution shift and cannot quantify production accuracy drop.",
+            "4. **Natural quantized feature collisions (`N1_iid_no_shift` / `N2_grouped_temporal_clean_split`):** On `uci_bike_sharing`, `10/17,379` rows share identical discrete calendar and 2-decimal quantized weather features across different dates, tripping zero-tolerance `max_duplicate_overlap_rate = 0.0` (`8/8` on random splits, `2/8` on chronological splits); set domain tolerance (`max_duplicate_overlap_rate > 0.002`) when quantized repeated states are expected.",
+            "5. **Unlabeled drift uncertainty:** Covariate drift findings without ground-truth current labels warn about distribution shift and cannot quantify production accuracy drop.",
+            "6. **Competitor comparison:** See [`docs/benchmarks/external-comparison.md`](benchmarks/external-comparison.md) for side-by-side results against Evidently and Deepchecks.",
             "",
         ]
     )

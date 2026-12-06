@@ -82,7 +82,7 @@
     "os": "Windows 11",
     "architecture": "AMD64",
     "cpu_count_logical": 12,
-    "git_commit": "a2d3174",
+    "git_commit": "889b62b",
     "git_dirty": false,
     "caliper_source_version": "3.0.0",
     "caliper_installed_version": "3.0.0",
@@ -102,16 +102,18 @@
       "dataset_kind": "synthetic",
       "rows": 600,
       "cols": 10,
+      "seeds": 20,
       "source_url": "https://archive.ics.uci.edu/dataset/222/bank+marketing",
       "licence": "CC BY 4.0 (schema inspired; frozen deterministic offline panel seed=2026)",
       "retrieval_note": "Frozen offline 600-row LF CSV temporal/account campaign panel.",
       "feature_source": "frozen_synthetic_panel",
       "metadata_source": "synthetic_account_and_timestamps",
       "sha256": "3fd4a5d208ea6e49a6232022d5051b135ce806173253a1ba8d4c371a86650d98",
-      "elapsed_seconds": 14.2858,
-      "peak_traced_mb": 0.44,
+      "elapsed_seconds": 15.4688,
+      "peak_traced_mb": 0.46,
       "faults": {
         "F1_exact_duplicate_overlap": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -121,6 +123,7 @@
           ]
         },
         "F2_type_normalized_duplicate": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -130,6 +133,7 @@
           ]
         },
         "F3_group_leakage": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -139,6 +143,7 @@
           ]
         },
         "F4_temporal_lookahead": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -148,6 +153,7 @@
           ]
         },
         "F5_label_window_overlap": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -157,6 +163,7 @@
           ]
         },
         "F6_target_proxy_feature": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -166,6 +173,7 @@
           ]
         },
         "F7_near_duplicate_noise": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -175,6 +183,7 @@
           ]
         },
         "F8_renamed_group_ids": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -184,6 +193,7 @@
           ]
         },
         "F9_group_case_whitespace": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -193,6 +203,7 @@
           ]
         },
         "F10_covariate_drift_shift": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -202,6 +213,7 @@
           ]
         },
         "N1_iid_no_shift": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -217,6 +229,7 @@
           ]
         },
         "N2_grouped_temporal_clean_split": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -240,16 +253,18 @@
       "dataset_kind": "real_features_synthetic_metadata",
       "rows": 569,
       "cols": 34,
+      "seeds": 20,
       "source_url": "https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic",
       "licence": "CC BY 4.0",
       "retrieval_note": "Frozen offline LF CSV fixture exported from scikit-learn UCI breast cancer features with deterministic cohort/time columns.",
       "feature_source": "frozen_real_uci_breast_cancer_features",
       "metadata_source": "generated_clinic_group_and_timestamps",
       "sha256": "5413f0169ef6a7745448203744de6e690a40bd6b48a336392aa44d06dd4415f7",
-      "elapsed_seconds": 50.0454,
-      "peak_traced_mb": 1.39,
+      "elapsed_seconds": 47.8439,
+      "peak_traced_mb": 1.44,
       "faults": {
         "F1_exact_duplicate_overlap": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -259,6 +274,7 @@
           ]
         },
         "F2_type_normalized_duplicate": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -268,6 +284,7 @@
           ]
         },
         "F3_group_leakage": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -277,6 +294,7 @@
           ]
         },
         "F4_temporal_lookahead": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -286,6 +304,7 @@
           ]
         },
         "F5_label_window_overlap": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -295,6 +314,7 @@
           ]
         },
         "F6_target_proxy_feature": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -304,6 +324,7 @@
           ]
         },
         "F7_near_duplicate_noise": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -313,6 +334,7 @@
           ]
         },
         "F8_renamed_group_ids": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -322,6 +344,7 @@
           ]
         },
         "F9_group_case_whitespace": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -331,6 +354,7 @@
           ]
         },
         "F10_covariate_drift_shift": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -340,6 +364,7 @@
           ]
         },
         "N1_iid_no_shift": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -355,6 +380,7 @@
           ]
         },
         "N2_grouped_temporal_clean_split": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -378,16 +404,18 @@
       "dataset_kind": "real_features_synthetic_metadata",
       "rows": 442,
       "cols": 14,
+      "seeds": 20,
       "source_url": "https://www4.stat.ncsu.edu/~boos/var.select/diabetes.html",
       "licence": "BSD-3-Clause (scikit-learn distribution)",
       "retrieval_note": "Frozen offline LF CSV fixture exported from scikit-learn diabetes features with deterministic cohort/time columns.",
       "feature_source": "frozen_real_diabetes_features",
       "metadata_source": "generated_cohort_and_timestamps",
       "sha256": "540e4b03027ca7a9341f6bb82c9c3c58e6de03dff17e9a0d57c6bf18d81559b8",
-      "elapsed_seconds": 11.8894,
-      "peak_traced_mb": 0.43,
+      "elapsed_seconds": 12.3483,
+      "peak_traced_mb": 0.45,
       "faults": {
         "F1_exact_duplicate_overlap": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -397,6 +425,7 @@
           ]
         },
         "F2_type_normalized_duplicate": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -406,6 +435,7 @@
           ]
         },
         "F3_group_leakage": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -415,6 +445,7 @@
           ]
         },
         "F4_temporal_lookahead": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -424,6 +455,7 @@
           ]
         },
         "F5_label_window_overlap": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -433,6 +465,7 @@
           ]
         },
         "F6_target_proxy_feature": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -442,6 +475,7 @@
           ]
         },
         "F7_near_duplicate_noise": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -451,6 +485,7 @@
           ]
         },
         "F8_renamed_group_ids": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -460,6 +495,7 @@
           ]
         },
         "F9_group_case_whitespace": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -469,6 +505,7 @@
           ]
         },
         "F10_covariate_drift_shift": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -478,6 +515,7 @@
           ]
         },
         "N1_iid_no_shift": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -493,6 +531,7 @@
           ]
         },
         "N2_grouped_temporal_clean_split": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -516,16 +555,18 @@
       "dataset_kind": "real_features_synthetic_metadata",
       "rows": 195,
       "cols": 26,
+      "seeds": 20,
       "source_url": "https://archive.ics.uci.edu/dataset/174/parkinsons",
       "licence": "CC BY 4.0",
       "retrieval_note": "Committed offline LF CSV at examples/data/parkinsons.csv (195 rows, 32 subjects).",
       "feature_source": "real_uci_recordings",
       "metadata_source": "real_subject_id_with_generated_timestamps",
       "sha256": "00d791aa615e21f0acdede48319eb314ce3dce549ae20a708127a05cb2bbdbae",
-      "elapsed_seconds": 31.7546,
-      "peak_traced_mb": 0.38,
+      "elapsed_seconds": 31.5365,
+      "peak_traced_mb": 0.4,
       "faults": {
         "F1_exact_duplicate_overlap": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -535,6 +576,7 @@
           ]
         },
         "F2_type_normalized_duplicate": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -544,6 +586,7 @@
           ]
         },
         "F3_group_leakage": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -553,6 +596,7 @@
           ]
         },
         "F4_temporal_lookahead": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -562,6 +606,7 @@
           ]
         },
         "F5_label_window_overlap": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -571,6 +616,7 @@
           ]
         },
         "F6_target_proxy_feature": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -580,6 +626,7 @@
           ]
         },
         "F7_near_duplicate_noise": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -589,6 +636,7 @@
           ]
         },
         "F8_renamed_group_ids": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -598,6 +646,7 @@
           ]
         },
         "F9_group_case_whitespace": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -607,6 +656,7 @@
           ]
         },
         "F10_covariate_drift_shift": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -616,6 +666,7 @@
           ]
         },
         "N1_iid_no_shift": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -631,6 +682,7 @@
           ]
         },
         "N2_grouped_temporal_clean_split": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -646,6 +698,293 @@
           ]
         }
       }
+    },
+    {
+      "name": "uci_bike_sharing",
+      "title": "UCI Washington D.C. Bike Sharing Hourly Demand (17.4k Hours)",
+      "problem_type": "Regression",
+      "dataset_kind": "real",
+      "rows": 17379,
+      "cols": 15,
+      "seeds": 8,
+      "source_url": "https://archive.ics.uci.edu/dataset/275/bike+sharing+dataset",
+      "licence": "CC BY 4.0",
+      "retrieval_note": "Full 17,379-row UCI hour.csv with exact UTC hourly timestamp parsed from dteday+hr (casual/registered post-outcome sum excluded); LF CSV.",
+      "feature_source": "real_uci_hourly_demand",
+      "metadata_source": "real_hourly_timestamps_no_group",
+      "sha256": "1fb7c8de810e03f2097b2032ab41f018e806ef8d23f64ae570bdfa979d3918c9",
+      "elapsed_seconds": 21.0389,
+      "peak_traced_mb": 17.62,
+      "faults": {
+        "F1_exact_duplicate_overlap": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "F2_type_normalized_duplicate": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "F3_group_leakage": {
+          "applicable": false,
+          "triggered": 0,
+          "trials": 0,
+          "rate": null,
+          "ci_95": null
+        },
+        "F4_temporal_lookahead": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "F5_label_window_overlap": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "F6_target_proxy_feature": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "F7_near_duplicate_noise": {
+          "applicable": true,
+          "triggered": 2,
+          "trials": 8,
+          "rate": 0.25,
+          "ci_95": [
+            0.0715,
+            0.5907
+          ]
+        },
+        "F8_renamed_group_ids": {
+          "applicable": false,
+          "triggered": 0,
+          "trials": 0,
+          "rate": null,
+          "ci_95": null
+        },
+        "F9_group_case_whitespace": {
+          "applicable": false,
+          "triggered": 0,
+          "trials": 0,
+          "rate": null,
+          "ci_95": null
+        },
+        "F10_covariate_drift_shift": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "N1_iid_no_shift": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ],
+          "drift_flagged": 0,
+          "drift_fpr": 0.0,
+          "drift_ci_95": [
+            0.0,
+            0.3244
+          ]
+        },
+        "N2_grouped_temporal_clean_split": {
+          "applicable": true,
+          "triggered": 2,
+          "trials": 8,
+          "rate": 0.25,
+          "ci_95": [
+            0.0715,
+            0.5907
+          ],
+          "drift_flagged": 8,
+          "drift_fpr": 1.0,
+          "drift_ci_95": [
+            0.6756,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "uci_diabetes_hospitals",
+      "title": "UCI Diabetes 130-US Hospitals Readmission (15k Contiguous Encounters)",
+      "problem_type": "Classification",
+      "dataset_kind": "real",
+      "rows": 15000,
+      "cols": 50,
+      "seeds": 8,
+      "source_url": "https://archive.ics.uci.edu/dataset/296/diabetes+130-us+hospitals+for+years+1999-2008",
+      "licence": "CC BY 4.0",
+      "retrieval_note": "Contiguous 15,000-encounter slice (rows 60,000..74,999 sorted by encounter_id) from UCI diabetic_data.csv ('?' parsed as NaN, binary readmitted_30d target); LF CSV.",
+      "feature_source": "real_uci_clinical_encounters",
+      "metadata_source": "real_patient_id_no_timestamp",
+      "sha256": "3904220d842f9ba3a7b7c02c2df66fbcc21cd25790ba492ef95ad71451f60e63",
+      "elapsed_seconds": 102.4494,
+      "peak_traced_mb": 43.72,
+      "faults": {
+        "F1_exact_duplicate_overlap": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "F2_type_normalized_duplicate": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "F3_group_leakage": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "F4_temporal_lookahead": {
+          "applicable": false,
+          "triggered": 0,
+          "trials": 0,
+          "rate": null,
+          "ci_95": null
+        },
+        "F5_label_window_overlap": {
+          "applicable": false,
+          "triggered": 0,
+          "trials": 0,
+          "rate": null,
+          "ci_95": null
+        },
+        "F6_target_proxy_feature": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "F7_near_duplicate_noise": {
+          "applicable": true,
+          "triggered": 0,
+          "trials": 8,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.3244
+          ]
+        },
+        "F8_renamed_group_ids": {
+          "applicable": true,
+          "triggered": 0,
+          "trials": 8,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.3244
+          ]
+        },
+        "F9_group_case_whitespace": {
+          "applicable": true,
+          "triggered": 0,
+          "trials": 8,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.3244
+          ]
+        },
+        "F10_covariate_drift_shift": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "N1_iid_no_shift": {
+          "applicable": true,
+          "triggered": 0,
+          "trials": 8,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.3244
+          ],
+          "drift_flagged": 1,
+          "drift_fpr": 0.125,
+          "drift_ci_95": [
+            0.0224,
+            0.4709
+          ]
+        },
+        "N2_grouped_temporal_clean_split": {
+          "applicable": true,
+          "triggered": 0,
+          "trials": 8,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.3244
+          ],
+          "drift_flagged": 0,
+          "drift_fpr": 0.0,
+          "drift_ci_95": [
+            0.0,
+            0.3244
+          ]
+        }
+      }
     }
   ],
   "faults": [
@@ -655,15 +994,16 @@
       "expected_outcome": "should_detect",
       "target_check": "exact_duplicate_overlap",
       "description": "Copies training rows (excluding id/target) into the test split.",
-      "triggered": 80,
-      "trials": 80,
+      "triggered": 96,
+      "trials": 96,
       "rate": 1.0,
       "ci_95": [
-        0.9542,
+        0.9615,
         1.0
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -673,6 +1013,7 @@
           ]
         },
         "breast_cancer": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -682,6 +1023,7 @@
           ]
         },
         "diabetes": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -691,11 +1033,32 @@
           ]
         },
         "parkinsons": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
           "ci_95": [
             0.8389,
+            1.0
+          ]
+        },
+        "uci_bike_sharing": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "uci_diabetes_hospitals": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
             1.0
           ]
         }
@@ -707,15 +1070,16 @@
       "expected_outcome": "should_detect",
       "target_check": "exact_duplicate_overlap",
       "description": "Copies training rows with int->float64 cast and fresh id_col values into test.",
-      "triggered": 80,
-      "trials": 80,
+      "triggered": 96,
+      "trials": 96,
       "rate": 1.0,
       "ci_95": [
-        0.9542,
+        0.9615,
         1.0
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -725,6 +1089,7 @@
           ]
         },
         "breast_cancer": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -734,6 +1099,7 @@
           ]
         },
         "diabetes": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -743,11 +1109,32 @@
           ]
         },
         "parkinsons": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
           "ci_95": [
             0.8389,
+            1.0
+          ]
+        },
+        "uci_bike_sharing": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "uci_diabetes_hospitals": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
             1.0
           ]
         }
@@ -759,15 +1146,16 @@
       "expected_outcome": "should_detect",
       "target_check": "group_leakage",
       "description": "Splits at row level instead of group level, leaking entities into both train and test.",
-      "triggered": 80,
-      "trials": 80,
+      "triggered": 88,
+      "trials": 88,
       "rate": 1.0,
       "ci_95": [
-        0.9542,
+        0.9582,
         1.0
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -777,6 +1165,7 @@
           ]
         },
         "breast_cancer": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -786,6 +1175,7 @@
           ]
         },
         "diabetes": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -795,11 +1185,29 @@
           ]
         },
         "parkinsons": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
           "ci_95": [
             0.8389,
+            1.0
+          ]
+        },
+        "uci_bike_sharing": {
+          "applicable": false,
+          "triggered": 0,
+          "trials": 0,
+          "rate": null,
+          "ci_95": null
+        },
+        "uci_diabetes_hospitals": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
             1.0
           ]
         }
@@ -811,15 +1219,16 @@
       "expected_outcome": "should_detect",
       "target_check": "temporal_leakage",
       "description": "Moves distinct future rows into the training split without duplicating features.",
-      "triggered": 80,
-      "trials": 80,
+      "triggered": 88,
+      "trials": 88,
       "rate": 1.0,
       "ci_95": [
-        0.9542,
+        0.9582,
         1.0
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -829,6 +1238,7 @@
           ]
         },
         "breast_cancer": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -838,6 +1248,7 @@
           ]
         },
         "diabetes": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -847,6 +1258,7 @@
           ]
         },
         "parkinsons": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -854,6 +1266,23 @@
             0.8389,
             1.0
           ]
+        },
+        "uci_bike_sharing": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "uci_diabetes_hospitals": {
+          "applicable": false,
+          "triggered": 0,
+          "trials": 0,
+          "rate": null,
+          "ci_95": null
         }
       }
     },
@@ -863,15 +1292,16 @@
       "expected_outcome": "should_detect",
       "target_check": "temporal_leakage",
       "description": "Sets training label_end_col timestamps after test window start.",
-      "triggered": 80,
-      "trials": 80,
+      "triggered": 88,
+      "trials": 88,
       "rate": 1.0,
       "ci_95": [
-        0.9542,
+        0.9582,
         1.0
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -881,6 +1311,7 @@
           ]
         },
         "breast_cancer": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -890,6 +1321,7 @@
           ]
         },
         "diabetes": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -899,6 +1331,7 @@
           ]
         },
         "parkinsons": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -906,6 +1339,23 @@
             0.8389,
             1.0
           ]
+        },
+        "uci_bike_sharing": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "uci_diabetes_hospitals": {
+          "applicable": false,
+          "triggered": 0,
+          "trials": 0,
+          "rate": null,
+          "ci_95": null
         }
       }
     },
@@ -915,15 +1365,16 @@
       "expected_outcome": "should_detect",
       "target_check": "target_proxy",
       "description": "Injects a derived column strongly correlated with the target (WARN/FAIL).",
-      "triggered": 80,
-      "trials": 80,
+      "triggered": 96,
+      "trials": 96,
       "rate": 1.0,
       "ci_95": [
-        0.9542,
+        0.9615,
         1.0
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -933,6 +1384,7 @@
           ]
         },
         "breast_cancer": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -942,6 +1394,7 @@
           ]
         },
         "diabetes": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -951,11 +1404,32 @@
           ]
         },
         "parkinsons": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
           "ci_95": [
             0.8389,
+            1.0
+          ]
+        },
+        "uci_bike_sharing": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "uci_diabetes_hospitals": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
             1.0
           ]
         }
@@ -967,15 +1441,16 @@
       "expected_outcome": "out_of_scope",
       "target_check": "exact_duplicate_overlap",
       "description": "Adds sigma=1e-3 Gaussian noise to copied rows; Caliper hashes exact canonical values only.",
-      "triggered": 0,
-      "trials": 80,
-      "rate": 0.0,
+      "triggered": 2,
+      "trials": 96,
+      "rate": 0.0208,
       "ci_95": [
-        0.0,
-        0.0458
+        0.0057,
+        0.0728
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -985,6 +1460,7 @@
           ]
         },
         "breast_cancer": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -994,6 +1470,7 @@
           ]
         },
         "diabetes": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -1003,12 +1480,33 @@
           ]
         },
         "parkinsons": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
           "ci_95": [
             0.0,
             0.1611
+          ]
+        },
+        "uci_bike_sharing": {
+          "applicable": true,
+          "triggered": 2,
+          "trials": 8,
+          "rate": 0.25,
+          "ci_95": [
+            0.0715,
+            0.5907
+          ]
+        },
+        "uci_diabetes_hospitals": {
+          "applicable": true,
+          "triggered": 0,
+          "trials": 8,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.3244
           ]
         }
       }
@@ -1020,14 +1518,15 @@
       "target_check": "group_leakage",
       "description": "Remaps shared test group IDs with an opaque prefix; impossible to match without a key mapping.",
       "triggered": 0,
-      "trials": 80,
+      "trials": 88,
       "rate": 0.0,
       "ci_95": [
         0.0,
-        0.0458
+        0.0418
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -1037,6 +1536,7 @@
           ]
         },
         "breast_cancer": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -1046,6 +1546,7 @@
           ]
         },
         "diabetes": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -1055,12 +1556,30 @@
           ]
         },
         "parkinsons": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
           "ci_95": [
             0.0,
             0.1611
+          ]
+        },
+        "uci_bike_sharing": {
+          "applicable": false,
+          "triggered": 0,
+          "trials": 0,
+          "rate": null,
+          "ci_95": null
+        },
+        "uci_diabetes_hospitals": {
+          "applicable": true,
+          "triggered": 0,
+          "trials": 8,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.3244
           ]
         }
       }
@@ -1072,14 +1591,15 @@
       "target_check": "group_leakage",
       "description": "Transforms shared test group strings with whitespace/casing variants; string canonicalization is strict.",
       "triggered": 0,
-      "trials": 80,
+      "trials": 88,
       "rate": 0.0,
       "ci_95": [
         0.0,
-        0.0458
+        0.0418
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -1089,6 +1609,7 @@
           ]
         },
         "breast_cancer": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -1098,6 +1619,7 @@
           ]
         },
         "diabetes": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -1107,12 +1629,30 @@
           ]
         },
         "parkinsons": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
           "ci_95": [
             0.0,
             0.1611
+          ]
+        },
+        "uci_bike_sharing": {
+          "applicable": false,
+          "triggered": 0,
+          "trials": 0,
+          "rate": null,
+          "ci_95": null
+        },
+        "uci_diabetes_hospitals": {
+          "applicable": true,
+          "triggered": 0,
+          "trials": 8,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.3244
           ]
         }
       }
@@ -1123,15 +1663,16 @@
       "expected_outcome": "should_detect",
       "target_check": "feature_drift",
       "description": "Shifts primary numeric feature distribution by +1.5 reference std in current split.",
-      "triggered": 80,
-      "trials": 80,
+      "triggered": 96,
+      "trials": 96,
       "rate": 1.0,
       "ci_95": [
-        0.9542,
+        0.9615,
         1.0
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -1141,6 +1682,7 @@
           ]
         },
         "breast_cancer": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -1150,6 +1692,7 @@
           ]
         },
         "diabetes": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
@@ -1159,11 +1702,32 @@
           ]
         },
         "parkinsons": {
+          "applicable": true,
           "triggered": 20,
           "trials": 20,
           "rate": 1.0,
           "ci_95": [
             0.8389,
+            1.0
+          ]
+        },
+        "uci_bike_sharing": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "uci_diabetes_hospitals": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
             1.0
           ]
         }
@@ -1175,15 +1739,16 @@
       "expected_outcome": "negative_control_iid",
       "target_check": "drift_and_overlap",
       "description": "Independent identically distributed 75/25 random split with zero injected shift; measures statistical false alarms.",
-      "triggered": 0,
-      "trials": 80,
-      "rate": 0.0,
+      "triggered": 8,
+      "trials": 96,
+      "rate": 0.0833,
       "ci_95": [
-        0.0,
-        0.0458
+        0.0428,
+        0.1559
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -1199,6 +1764,7 @@
           ]
         },
         "breast_cancer": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -1214,6 +1780,7 @@
           ]
         },
         "diabetes": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -1229,6 +1796,7 @@
           ]
         },
         "parkinsons": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -1242,13 +1810,45 @@
             0.1119,
             0.4687
           ]
+        },
+        "uci_bike_sharing": {
+          "applicable": true,
+          "triggered": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ],
+          "drift_flagged": 0,
+          "drift_fpr": 0.0,
+          "drift_ci_95": [
+            0.0,
+            0.3244
+          ]
+        },
+        "uci_diabetes_hospitals": {
+          "applicable": true,
+          "triggered": 0,
+          "trials": 8,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.3244
+          ],
+          "drift_flagged": 1,
+          "drift_fpr": 0.125,
+          "drift_ci_95": [
+            0.0224,
+            0.4709
+          ]
         }
       },
-      "drift_flagged": 5,
+      "drift_flagged": 6,
       "drift_fpr": 0.0625,
       "drift_ci_95": [
-        0.027,
-        0.1381
+        0.029,
+        0.1297
       ]
     },
     {
@@ -1257,15 +1857,16 @@
       "expected_outcome": "negative_control_grouped",
       "target_check": "audit_gate",
       "description": "Disjoint entity groups and strictly separated chronological windows; measures audit hard-FPR and realistic grouped drift warning rate.",
-      "triggered": 0,
-      "trials": 80,
-      "rate": 0.0,
+      "triggered": 2,
+      "trials": 96,
+      "rate": 0.0208,
       "ci_95": [
-        0.0,
-        0.0458
+        0.0057,
+        0.0728
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -1281,6 +1882,7 @@
           ]
         },
         "breast_cancer": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -1296,6 +1898,7 @@
           ]
         },
         "diabetes": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -1311,6 +1914,7 @@
           ]
         },
         "parkinsons": {
+          "applicable": true,
           "triggered": 0,
           "trials": 20,
           "rate": 0.0,
@@ -1324,34 +1928,66 @@
             0.8389,
             1.0
           ]
+        },
+        "uci_bike_sharing": {
+          "applicable": true,
+          "triggered": 2,
+          "trials": 8,
+          "rate": 0.25,
+          "ci_95": [
+            0.0715,
+            0.5907
+          ],
+          "drift_flagged": 8,
+          "drift_fpr": 1.0,
+          "drift_ci_95": [
+            0.6756,
+            1.0
+          ]
+        },
+        "uci_diabetes_hospitals": {
+          "applicable": true,
+          "triggered": 0,
+          "trials": 8,
+          "rate": 0.0,
+          "ci_95": [
+            0.0,
+            0.3244
+          ],
+          "drift_flagged": 0,
+          "drift_fpr": 0.0,
+          "drift_ci_95": [
+            0.0,
+            0.3244
+          ]
         }
       },
-      "drift_flagged": 29,
-      "drift_fpr": 0.3625,
+      "drift_flagged": 37,
+      "drift_fpr": 0.3854,
       "drift_ci_95": [
-        0.2657,
-        0.4719
+        0.2943,
+        0.4854
       ]
     }
   ],
   "drift_effect_sweep": [
     {
       "effect_sd": 0.25,
-      "detected": 35,
-      "trials": 80,
+      "detected": 51,
+      "trials": 96,
       "seeds_per_dataset": 20,
       "ref_rows_range": [
         146,
-        450
+        13034
       ],
       "current_rows_range": [
         49,
-        150
+        4345
       ],
-      "rate": 0.4375,
+      "rate": 0.5312,
       "ci_95": [
-        0.3341,
-        0.5466
+        0.4322,
+        0.6279
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
@@ -1397,26 +2033,48 @@
           ],
           "ref_rows": 146,
           "current_rows": 49
+        },
+        "uci_bike_sharing": {
+          "detected": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ],
+          "ref_rows": 13034,
+          "current_rows": 4345
+        },
+        "uci_diabetes_hospitals": {
+          "detected": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ],
+          "ref_rows": 11250,
+          "current_rows": 3750
         }
       }
     },
     {
       "effect_sd": 0.5,
-      "detected": 75,
-      "trials": 80,
+      "detected": 91,
+      "trials": 96,
       "seeds_per_dataset": 20,
       "ref_rows_range": [
         146,
-        450
+        13034
       ],
       "current_rows_range": [
         49,
-        150
+        4345
       ],
-      "rate": 0.9375,
+      "rate": 0.9479,
       "ci_95": [
-        0.8619,
-        0.973
+        0.8838,
+        0.9776
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
@@ -1462,25 +2120,47 @@
           ],
           "ref_rows": 146,
           "current_rows": 49
+        },
+        "uci_bike_sharing": {
+          "detected": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ],
+          "ref_rows": 13034,
+          "current_rows": 4345
+        },
+        "uci_diabetes_hospitals": {
+          "detected": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ],
+          "ref_rows": 11250,
+          "current_rows": 3750
         }
       }
     },
     {
       "effect_sd": 1.0,
-      "detected": 80,
-      "trials": 80,
+      "detected": 96,
+      "trials": 96,
       "seeds_per_dataset": 20,
       "ref_rows_range": [
         146,
-        450
+        13034
       ],
       "current_rows_range": [
         49,
-        150
+        4345
       ],
       "rate": 1.0,
       "ci_95": [
-        0.9542,
+        0.9615,
         1.0
       ],
       "per_dataset": {
@@ -1527,25 +2207,47 @@
           ],
           "ref_rows": 146,
           "current_rows": 49
+        },
+        "uci_bike_sharing": {
+          "detected": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ],
+          "ref_rows": 13034,
+          "current_rows": 4345
+        },
+        "uci_diabetes_hospitals": {
+          "detected": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ],
+          "ref_rows": 11250,
+          "current_rows": 3750
         }
       }
     },
     {
       "effect_sd": 1.5,
-      "detected": 80,
-      "trials": 80,
+      "detected": 96,
+      "trials": 96,
       "seeds_per_dataset": 20,
       "ref_rows_range": [
         146,
-        450
+        13034
       ],
       "current_rows_range": [
         49,
-        150
+        4345
       ],
       "rate": 1.0,
       "ci_95": [
-        0.9542,
+        0.9615,
         1.0
       ],
       "per_dataset": {
@@ -1592,6 +2294,28 @@
           ],
           "ref_rows": 146,
           "current_rows": 49
+        },
+        "uci_bike_sharing": {
+          "detected": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ],
+          "ref_rows": 13034,
+          "current_rows": 4345
+        },
+        "uci_diabetes_hospitals": {
+          "detected": 8,
+          "trials": 8,
+          "rate": 1.0,
+          "ci_95": [
+            0.6756,
+            1.0
+          ],
+          "ref_rows": 11250,
+          "current_rows": 3750
         }
       }
     }
@@ -1608,11 +2332,61 @@
     "repeats_completed": 9,
     "repeats_requested": 10
   },
+  "real_optimism_cases": [
+    {
+      "dataset": "parkinsons",
+      "strategy": "group",
+      "model": "random_forest",
+      "metric": "roc_auc",
+      "naive_mean": 0.953321,
+      "safe_mean": 0.783302,
+      "gap_mean": 0.170019,
+      "ci_95": [
+        0.068131,
+        0.271907
+      ],
+      "ci_method": "student_t",
+      "repeats_completed": 9,
+      "repeats_requested": 10
+    },
+    {
+      "dataset": "uci_bike_sharing",
+      "strategy": "time",
+      "model": "ridge",
+      "metric": "r2",
+      "naive_mean": 0.39427,
+      "safe_mean": 0.240075,
+      "gap_mean": 0.154195,
+      "ci_95": [
+        0.029409,
+        0.278981
+      ],
+      "ci_method": "overlap_hac_t",
+      "repeats_completed": 6,
+      "repeats_requested": 6
+    },
+    {
+      "dataset": "uci_diabetes_hospitals",
+      "strategy": "group",
+      "model": "logistic_regression",
+      "metric": "roc_auc",
+      "naive_mean": 0.598615,
+      "safe_mean": 0.587468,
+      "gap_mean": 0.011147,
+      "ci_95": [
+        -0.005095,
+        0.027389
+      ],
+      "ci_method": "student_t",
+      "repeats_completed": 5,
+      "repeats_requested": 5
+    }
+  ],
   "audit_throughput_probe": {
     "train_rows": 10000,
     "test_rows": 2500,
-    "elapsed_seconds": 0.2704,
-    "rows_per_second": 46229
+    "elapsed_seconds": 0.3439,
+    "rows_per_second": 36352
   },
-  "generated_at": "2026-12-05T17:52:51Z"
+  "generated_at": "2026-12-06T08:42:11Z"
 }
