@@ -9,7 +9,7 @@ A naive comparison between a random split on all $N$ rows and the last rolling w
 ## 2. Student-$t$ vs. Bartlett overlap-adjusted HAC CIs
 
 - **Grouped splits (`ci_method = "student_t"`):** Repeated group splits with seeded group shuffles use standard paired 95% Student-$t$ intervals across $R$ repeats ($df = R - 1$).
-- **Rolling time windows (`ci_method = "overlap_hac_t"`):** Adjacent sliding temporal test windows overlap heavily, creating positive lag-1..$k$ serial correlation across repeat differences $d_1, \dots, d_R$. Ignoring that dependence underestimates interval width. Caliper computes a Bartlett kernel HAC long-run variance estimator weighted by $(1 - \ell / (L + 1))$ over positive lag covariances and derives effective sample size $n_{\text{eff}}$ alongside `window_overlap_fraction`.
+- **Rolling time windows (`ci_method = "overlap_hac_t"`):** Adjacent sliding temporal test windows overlap heavily, creating positive lag-1..$k$ serial correlation across repeat differences $d_1, \dots, d_R$. Ignoring that dependence or using unadjusted sample autocorrelation underestimates interval width on short sequences ($R \approx 8$–$10$). Caliper combines empirical positive Bartlett ACF terms with lag-wise moving-average overlap lower bounds $\max(0, 1 - k(1 - f))$, adjusts sample variance for correlated degrees-of-freedom bias (`s_corr`), and records `n_eff` alongside `window_overlap_fraction`.
 
 ## 3. Interpretive caveats & fail-closed behavior
 

@@ -8,9 +8,11 @@
 2. **Two-sample Kolmogorov-Smirnov + BH-FDR:** Columns with $\ge \text{min\_samples\_for\_significance}$ (`30` via policy, minimum `10` in low-level helper) run `scipy.stats.ks_2samp` and adjust all raw $p$-values simultaneously via `benjamini_hochberg_correction()` against `fdr_alpha` (`0.05`) to control false discoveries on wide tables.
 3. **Practical magnitude (`compute_wasserstein_iqr`):** Because large samples make tiny shifts yield `q < 0.05`, Caliper pairs KS significance with reference-IQR-normalized Wasserstein-1 distance ($\text{W}_1 / \text{IQR}_{\text{ref}}$). When $\text{IQR}_{\text{ref}} = 0$, normalized Wasserstein reports `undefined` instead of dividing by an arbitrary constant.
 
-## 2. Categorical shifts & novelty (`caliper.drift.categorical`)
+## 2. Categorical shifts, novelty & missingness (`caliper.drift.categorical`, `caliper.drift.runner`)
 
-Categorical columns compute Total Variation Distance ($\text{TVD} = \frac{1}{2}\sum |p_{\text{ref}}(x) - p_{\text{cur}}(x)| \in [0, 1]$) and the non-null fraction of unseen current categories (`max_unseen_category_rate = 0.02`, `max_tvd = 0.20`).
+- **Categorical TVD + $\chi^2$ BH-FDR:** Categorical columns compute Total Variation Distance ($\text{TVD} = \frac{1}{2}\sum |p_{\text{ref}}(x) - p_{\text{cur}}(x)| \in [0, 1]$) paired with a two-sample Pearson $\chi^2$ homogeneity test adjusted via Benjamini-Hochberg FDR (`tvd_qvalue < fdr_alpha`, `max_tvd = 0.20`).
+- **Unseen categories:** Tracks the non-null fraction of unseen current categories against `max_unseen_category_rate` (`0.02`), requiring statistical evidence (`unseen_pvalue < fdr_alpha` via exact one-sided binomial excess test) unless `max_unseen_category_rate == 0.0` enforces strict zero-tolerance.
+- **Missingness shift:** Two-proportion $z$-tests across all common columns are BH-FDR adjusted (`missingness_qvalue < fdr_alpha`) alongside magnitude (`|miss_shift| >= max_missingness_shift`).
 
 ## 3. Multivariate domain classifier (`--multivariate`)
 

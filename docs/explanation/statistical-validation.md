@@ -1,59 +1,83 @@
 # Statistical Validation via Controlled Simulation
 
-Results below were measured directly by [`scripts/validate_statistics.py`](../../scripts/validate_statistics.py) (`python scripts/validate_statistics.py --trials 40`) against unmodified Caliper v3.0.0 estimators on deterministic synthetic data-generating processes (DGPs).
+All empirical rates below were measured directly by [`scripts/validate_statistics.py`](../../scripts/validate_statistics.py) across **`1,000` Monte Carlo trials per scenario** (with exact **95% Wilson score confidence intervals** reported for all proportions). Before Phase 5A fixes were implemented, baseline 1,000-trial runs exposed statistically significant under-coverage and multiple-comparison false-alarm inflation; both before-fix baseline measurements and post-fix verified outcomes are reported without hiding residual limitations.
 
 ## 1. Temporal Optimism & Overlapping-Window HAC (`compare_splits`)
 
-Controlled DGPs with `n_repeats = 8` (`window_overlap_fraction = 0.80`):
-- **IID null (`N = 180`, `rho = 0.0`, true gap = `0.0`):** `logistic_regression` on stationary features (`40` trials).
-- **Autocorrelated time series (`N = 240`, `AR(1) rho = 0.8`):** `40` trials against ensemble reference mean gap.
+Controlled DGPs compare `roc_auc` across overlapping rolling windows vs. matched-pool naive random splits (`student_t` vs. `overlap_hac_t`):
 
-| Scenario | Completed / Trials | Mean Gap | Empirical 95% Coverage | Mean CI Width | Mean Overlap | Mean $n_{\text{eff}}$ |
+- **Baseline defect (`<= 3a8b92f`):** Using a single-parameter `overlap_floor` left `n_eff ~ 4.72–5.31` on `n = 8..10` rolling splits (`window_overlap_fraction = 0.80–0.84`), causing systematic empirical 95% CI under-coverage (`0.9210` on IID null, `0.9140` on stationary AR(1), and **`0.7990`** under AR(1) $\rho=0.9$ with temporal drift).
+- **Correction (`src/caliper/evaluation/optimism.py`):** Replaced scalar floor with lag-wise moving-average overlap covariance lower bounds $\text{overlap}_k = \max(0, 1 - k(1 - f))$ inside the Bartlett sum, paired with finite-sample correlated sample-variance bias adjustment (`s_corr`, `df = n - 1`).
+
+| Scenario ($N$, $\rho$, Repeats) | Trials | Baseline 95% Cov `[Wilson CI]` | Post-Fix 95% Cov `[Wilson CI]` | Post-Fix Mean Width | Post-Fix Mean $n_{\text{eff}}$ | Reject (`ci_low > 0`) |
 |---|---:|---:|---:|---:|---:|---:|
-| `iid_null_n180_r8` | 40 / 40 | `0.0034` | **`0.9500`** | `0.2118` | `0.8000` | `4.74` |
-| `ar1_rho0.8_n240_r8` | 40 / 40 | `0.0011` | **`0.9500`** | `0.2032` | `0.8000` | `4.72` |
+| `iid_null_n180_r8` (`N=180, rho=0.0, r=8`) | 1000 | `0.9210` `[0.9026, 0.9362]` | **`0.9800`** `[0.9693, 0.9870]` | `0.2912` | `2.35` | `0.0100` `[0.0054, 0.0183]` |
+| `ar1_rho0.8_n240_r8` (`N=240, rho=0.8, r=8`) | 1000 | `0.9140` `[0.8950, 0.9298]` | **`0.9790`** `[0.9681, 0.9862]` | `0.2641` | `2.35` | `0.0140` `[0.0084, 0.0234]` |
+| `short_n120_r4_rho0.6` (`N=120, rho=0.6, r=4`) | 1000 | `0.9760` `[0.9645, 0.9838]` | **`0.9750`** `[0.9634, 0.9830]` | `0.5030` | `2.25` | `0.0110` `[0.0062, 0.0196]` |
+| `ar1_rho0.9_drift_n360_r10` (drift + trend) | 1000 | `0.7990` `[0.7730, 0.8227]` | **`0.9520`** `[0.9369, 0.9636]` | `0.2859` | `2.21` | `0.1040` `[0.0866, 0.1245]` |
 
-**Interpretation & failure conditions:** Bartlett overlap-adjusted HAC shrinks $8$ nominal overlapping windows to `n_eff ~ 4.72–4.74` and attains nominal `95.0%` empirical coverage under both tested regimes at the cost of relatively wide intervals (`~0.20–0.21` AUC units). Notice `compare-splits` requires `< 2` failed repeats to avoid fail-closed `INCONCLUSIVE`, and very short series with fewer repeats will show even wider $t$-quantiles.
+**Residual trade-off:** Honest overlap discounting reduces 8–10 overlapping windows to `n_eff ~ 2.21–2.35`, producing wider intervals (`0.26–0.50` AUC). When $r = 4$, `compare_splits` still detects only large optimism gaps unless $N$ and non-overlapping horizons increase.
 
-## 2. Group Bootstrap & Multiple-Slice Selection (`evaluate_slices`)
+## 2. Worst-Slice Evaluation, Group Bootstrap & Imbalance (`evaluate_slices`)
 
-Tested on `40` Monte Carlo trials per configuration under true zero subgroup deficit:
-1. **Clustered null (`18` groups $\times$ `12` rows, shared cluster shock `p=0.25`, `max_worst_slice_gap=0.05`):** comparing omitted `groups=None` (row bootstrap) vs. `groups=grp_ids` (`bootstrap_unit="group"`).
-2. **Multiple-slice IID null (`max_slices=20` across 4 columns, `min_slice_rows=30`, `max_worst_slice_gap=0.10`):** measuring winner's-curse selection bias on the worst observed slice.
+Three distinct baseline failure modes appeared at `1,000` trials (`K <= 20` depth $\le 2$ candidate slices):
 
-| Scenario | Trials | False-Positive `FAIL` Rate | Mean Worst-CI Width | Mean Max Observed Gap |
-|---|---:|---:|---:|---:|
-| `clustered_null_row_bootstrap` | 40 | **`0.2250`** | `0.1636` | — |
-| `clustered_null_group_bootstrap` | 40 | **`0.1000`** | `0.2589` | — |
-| `multi_slice_iid_null_n200` | 40 | **`0.3500`** | — | `0.1084` |
-| `multi_slice_iid_null_n800` | 40 | **`0.0250`** | — | `0.0567` |
+1. **Unadjusted multiple comparisons (`iid_null_k20_n200_gap10`):** Marginal 95% CIs across $K = 20$ slices falsely failed **`24.4%` (`244/1000`)** of clean IID models when `max_worst_slice_gap = 0.10` and `min_slice_rows = 30`.
+2. **Small-cluster group bootstrap (`cluster_null_g18_group_boot`):** Even with `groups` supplied (`18` clusters across `3` cohorts, $\approx 6$ clusters per cohort), raw cluster percentile bootstrap falsely failed **`9.7%` (`97/1000`)** of clustered null models.
+3. **Imbalanced minority-class metrics (`imbalance_p05_recall_k8_n400`):** Evaluating `slice_metric="recall"` on 50-row slices at `5%` prevalence (only $\approx 2.5$ positives per slice) produced **`14.2%` (`142/1000`)** false failures with `0.723` average CI width.
 
-**Interpretation & documented risks:**
-- Supplying `groups` widens CIs from `0.1636` to `0.2589` cleanly, cutting clustered null false positives more than in half (`22.5%` -> `10.0%`).
-- Because `evaluate_slices` selects the maximum observed deficit across up to `max_slices=20` subsets without a formal FWER adjustment across slices, setting aggressive thresholds (`max_worst_slice_gap <= 0.10` with `min_slice_rows = 30`) on small holdouts (`N=200`) yields `35.0%` false rejections (`2.5%` at `N=800`). Keep default `min_slice_rows >= 50` and `max_worst_slice_gap >= 0.15` (or constrain `slice_cols` cleanly).
+**Correction (`src/caliper/evaluation/slices.py`):**
 
-## 3. Calibration Binning (`uniform` vs. `quantile`)
+- Applied centered Studentized **Westfall-Young max-T** simultaneous inference across all $K > 1$ evaluated slices (`fwer_adjusted = True` when $K > 1$, leaving $K = 1$ unchanged).
+- Added finite-cluster $t_{G_s - 1}$ / $\sqrt{G_s/(G_s - 1)}$ scaling plus minimum cluster support (`>= 4` distinct clusters per slice).
+- Enforced positive/minority-class denominator support guards before evaluating `recall`, `f1`, `balanced_accuracy`, or `f1_macro` (`SKIPPED` / `sufficient_evidence = false` when no slice qualifies).
 
-Measured over `50` trials per cell using perfectly calibrated logistic draws (true population ECE = `0.0`, `n_bins = 10`):
+| Scenario | Expect | Trials | Baseline Rate `[Wilson CI]` | Post-Fix Rate `[Wilson CI]` | Mean Width (Post) |
+|---|---|---:|---:|---:|---:|
+| `cluster_null_g18_row_boot` (omitted `groups`) | Null | 1000 | `0.2750` `[0.2482, 0.3035]` | `0.1560` `[0.1348, 0.1798]` | `0.1906` |
+| `cluster_null_g18_group_boot` | Null | 1000 | `0.0970` `[0.0802, 0.1169]` | **`0.0030`** `[0.0010, 0.0088]` | `0.4717` |
+| `cluster_null_g8_group_boot` | Null | 1000 | `0.0690` `[0.0549, 0.0864]` | **`0.0000`** `[0.0000, 0.0038]` (`8` skipped) | `0.3394` |
+| `cluster_null_g40_group_boot` | Null | 1000 | `0.0210` `[0.0138, 0.0319]` | **`0.0020`** `[0.0005, 0.0073]` | `0.2498` |
+| `iid_null_k1_n200_gap10` ($K=1$) | Null | 1000 | `0.0000` `[0.0000, 0.0038]` | `0.0000` `[0.0000, 0.0038]` | `0.1021` |
+| `iid_null_k5_n200_gap10` ($K=5$) | Null | 1000 | `0.0300` `[0.0211, 0.0425]` | **`0.0170`** `[0.0106, 0.0271]` | `0.1927` |
+| `iid_null_k20_n200_gap10` ($K=20$) | Null | 1000 | `0.2440` `[0.2184, 0.2716]` | **`0.0080`** `[0.0041, 0.0157]` | `0.3601` |
+| `iid_null_k20_n800_gap10` ($K=20$) | Null | 1000 | `0.0170` `[0.0106, 0.0271]` | **`0.0080`** `[0.0041, 0.0157]` | `0.1888` |
+| `iid_null_default_k20_n400_gap15` | Null | 1000 | `0.0020` `[0.0005, 0.0073]` | **`0.0010`** `[0.0002, 0.0056]` | `0.2749` |
+| `imbalance_p05_recall_k8_n400` (`5%` pos) | Null | 1000 | `0.1420` `[0.1217, 0.1650]` | **`0.0060`** `[0.0028, 0.0130]` (`46` skipped) | `0.4884` |
+| `iid_power_k10_n400_gap10` (`-0.22` drop) | **Power** | 1000 | `0.9930` `[0.9856, 0.9966]` | **`0.9930`** `[0.9856, 0.9966]` | `0.1703` |
+| `cluster_power_g30_group_boot` (`-0.25` drop) | **Power** | 1000 | `0.9720` `[0.9598, 0.9806]` | **`0.7940`** `[0.7678, 0.8179]` | `0.3091` |
 
-| Positive Rate | $N_{\text{rows}}$ | Uniform ECE Mean Bias | Quantile ECE Mean Bias | Mean Uniform Sparse Bins | Mean Quantile Sparse Bins |
-|---:|---:|---:|---:|---:|---:|
-| `0.50` | 200 | `0.0728` | `0.0792` | `1.80` | `0.00` |
-| `0.05` | 200 | `0.0231` | `0.0354` | **`7.72`** | **`0.00`** |
-| `0.05` | 1000 | `0.0112` | `0.0159` | **`6.34`** | **`0.00`** |
-| `0.50` | 1000 | `0.0324` | `0.0348` | `0.00` | `0.00` |
+Note that `0.0000` observed failures over `1,000` trials carries a 95% Wilson upper bound of `0.0038`, not zero underlying risk, and omitting `groups` on clustered data still permits `15.6%` false rejections (`0.3%` once `groups` are passed).
 
-**Interpretation:** Equal-width uniform bins produce `6.34`–`7.72` sparse bins (`< 10` samples/bin) under `5%` positive imbalance even at `N=1,000`, whereas equal-mass `quantile` binning (`adaptive_ece`) keeps **`0.00` sparse bins**. Both estimators exhibit positive finite-sample L1 bias (`~0.07`–`0.08` at `N=200` balanced), justifying Caliper's `min_calibration_positives = 50` sufficiency guard.
+## 3. Calibration ECE Finite-Sample Bias & Sufficiency (`calibration.py`)
 
-## 4. Drift False-Positive Rates (`run_drift`)
+Measured over `1,000` Monte Carlo trials per cell with oracle calibrated logistic draws (`true ECE = 0.0`) and miscalibrated alternative (`temperature = 2.5`):
 
-Measured across `40` IID null trials (`DriftPolicy(fdr_alpha=0.05, max_tvd=0.20, min_samples_for_significance=30)` with `3` categorical + `n_numeric` standard normal columns):
+| Scenario | $N_{\text{rows}}$ | Pos Rate | Uniform ECE Mean | Quantile ECE Mean | Uniform Sparse Bins | Baseline `> 0.08` Rate `[CI95]` | Debiased RMS CE (Post) | Noise Floor `expected_null_ece_noise` | Gate `PASS / FAIL / SKIP` (`max_ece=0.08`) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `null_p50_n100_b10` | 100 | 0.50 | `0.1024` | `0.1147` | `2.33` | `0.7810` `[0.7543, 0.8055]` | `0.0337` | `0.1024` | `0 / 0 / 1000` (`INCONCLUSIVE`) |
+| `null_p50_n200_b10` | 200 | 0.50 | `0.0729` | `0.0806` | `1.73` | `0.3520` `[0.3230, 0.3821]` | `0.0244` | `0.0731` | `648 / 352 / 0` |
+| `null_p05_n200_b10` | 200 | 0.05 | `0.0221` | `0.0365` | `7.61` | `0.0000` `[0.0000, 0.0038]` | `0.0169` | `0.0216` | `984 / 0 / 16` |
+| `null_p50_n1000_b10` | 1000 | 0.50 | `0.0328` | `0.0361` | `0.00` | `0.0000` `[0.0000, 0.0038]` | `0.0110` | `0.0329` | `1000 / 0 / 0` |
+| `miscal_temp2.5_n500_b10` | 500 | 0.50 | `0.1435` | `0.1406` | `0.00` | `1.0000` `[0.9962, 1.0000]` | `0.1430` | `0.0405` | `0 / 1000 / 0` (**`100%` power**) |
 
-| Numeric Cols | $N_{\text{rows}}$ | Per-Column KS FDR FPR | Trial-Level KS Alarm Rate | Per-Column TVD FPR |
-|---:|---:|---:|---:|---:|
-| 1 | 300 | `0.0000` | `0.0000` | `0.0000` |
-| 10 | 300 | `0.0000` | `0.0000` | `0.0000` |
-| 25 | 300 | `0.0000` | `0.0000` | `0.0000` |
-| 10 | 1500 | `0.0000` | `0.0000` | `0.0000` |
+**Interpretation & limitation:** Because binned $L_1$ ECE has a strict non-negative finite-sample expectation ($\sum_b w_b \sqrt{\frac{2}{\pi} p_b(1-p_b)/n_b}$), at `N=100` (`noise floor = 0.1024 > 0.08`) `evaluate_calibration_gate()` now fails closed as `SKIPPED` (`sufficient_evidence = false`, yielding `INCONCLUSIVE` in release gates rather than spurious rejections). At `N=200` (`noise floor = 0.0731 < 0.08`), Caliper preserves strict release thresholds (`352/1000` excess under raw L1 ECE `0.08`) while explicitly reporting `debiased_rms_ce = 0.0244`, `expected_null_ece_noise = 0.0731`, and `finite_sample_reliable = False` so operators can widen holdout size or reduce `calibration_bins`.
 
-Across all `4` regimes (`0/40`), combined KS + BH-FDR (`q < 0.05`) and TVD (`>= 0.20`) maintained `0%` null false alarms while preserving power against genuine shift (separately measured in [`BENCHMARKS.md`](../BENCHMARKS.md)).
+## 4. Distribution Drift False-Positive & Power Rates (`run_drift`)
+
+Phase 5A fixed an inspection bug in the Phase 4 script (which previously read non-existent dictionary keys and masked real alarms) and uncovered two true null over-triggering regimes at `1,000` trials:
+
+- **`null_p10_n200_miss40` (`N=200`, 40% MCAR missingness across 13 cols):** Baseline raw missingness thresholding (`|diff| >= 0.10` without hypothesis testing) caused **`42.4%` (`424/1000`)** false drift alarms. Adding two-proportion z-tests adjusted across columns via BH-FDR (`missingness_qvalue < fdr_alpha`) cut total null alarms to **`9.8%` (`[0.0811, 0.1180]`)** (reflecting 5% numeric KS FDR + 5% missingness FDR).
+- **`null_p10_n100_zipf12` (`N=100`, 10 numeric + 3 Zipf-12 heavy-tail categoricals):** Baseline unadjusted TVD and unseen checks triggered **`72.9%` (`729/1000`)** null false alarms (`14.9%` per-column TVD, `24.7%` per-column unseen). Adding Pearson $\chi^2$ + BH-FDR (`tvd_qvalue < fdr_alpha`) reduced per-column TVD alarms 18x (`0.1493 -> 0.0083`), and exact one-sided binomial excess testing reduced per-column unseen alarms 4.4x (`0.2473 -> 0.0563`; total trial alarm `0.729 -> 0.1990`) while preserving strict zero-tolerance when `max_unseen_category_rate == 0.0`.
+
+| Scenario (`1,000` trials) | Baseline KS FDR (Trial) | Baseline Any Drift `[CI95]` | Post-Fix Any Drift `[CI95]` | Post-Fix Per-Col TVD | Post-Fix Per-Col Unseen |
+|---|---:|---:|---:|---:|---:|
+| `null_p1_n300` | `0.0490` | `0.0490` `[0.0373, 0.0642]` | `0.0490` `[0.0373, 0.0642]` | `0.0000` | `0.0000` |
+| `null_p10_n300` | `0.0440` | `0.0440` `[0.0329, 0.0586]` | `0.0440` `[0.0329, 0.0586]` | `0.0000` | `0.0000` |
+| `null_p25_n300` | `0.0500` | `0.0500` `[0.0381, 0.0653]` | `0.0500` `[0.0381, 0.0653]` | `0.0000` | `0.0000` |
+| `null_p10_n1500` | `0.0480` | `0.0480` `[0.0364, 0.0631]` | `0.0480` `[0.0364, 0.0631]` | `0.0000` | `0.0000` |
+| `null_p10_n100_zipf12` | `0.0330` | `0.7290` `[0.7006, 0.7556]` | **`0.1990`** `[0.1754, 0.2249]` | **`0.0083`** | **`0.0563`** |
+| `null_p10_n200_miss40` | `0.0570` | `0.4240` `[0.3937, 0.4549]` | **`0.0980`** `[0.0811, 0.1180]` | `0.0003` | `0.0000` |
+| `power_1col_0.5sd_n300` (`+0.50 SD`) | `0.9930` | `0.9930` `[0.9856, 0.9966]` | **`0.9930`** `[0.9856, 0.9966]` | `0.0000` | `0.0000` |
+
+**Honest residual limitation:** Under heavy-tailed Zipf-12 vocabularies at $N=100$, the true expected unseen-category mass still exceeds `max_unseen_category_rate = 0.02`, so `19.9%` of null runs still flag at least one unseen tail token above $2\%$; applications with high-cardinality open vocabularies should calibrate `max_unseen_category_rate` or sample sizes accordingly.

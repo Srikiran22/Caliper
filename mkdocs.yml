@@ -134,6 +134,7 @@ nav:
       - Ed25519 Bundle Verification: explanation/ed25519-bundles.md
       - Limitations & Benchmark Methodology: explanation/limitations-and-benchmarks.md
       - Measured Benchmarks: BENCHMARKS.md
+      - External Comparison (Evidently & Deepchecks): benchmarks/external-comparison.md
       - Glossary: GLOSSARY.md
   - Developer:
       - Development Setup: developer/setup.md
