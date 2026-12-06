@@ -11,6 +11,8 @@ if TYPE_CHECKING:
 
     import pandas as pd
 
+    __version__: str
+
     from caliper.audit import (
         AuditReport,
         audit_splits,
@@ -176,6 +178,12 @@ else:
     }
 
     def __getattr__(name: str) -> Any:
+        if name == "__version__":
+            from caliper.fingerprint import get_caliper_version
+
+            ver = get_caliper_version()
+            globals()["__version__"] = ver
+            return ver
         target = _EXPORT_MAP.get(name)
         if target is None:
             raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -190,6 +198,7 @@ else:
 
 
 __all__ = [
+    "__version__",
     "AuditPolicy",
     "AuditReport",
     "BundleVerificationError",

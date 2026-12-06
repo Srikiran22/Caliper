@@ -4,7 +4,13 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+- External validation feedback collection and distribution-name transition (`caliper-ml` on production PyPI if published publicly due to upstream `caliper` package registration).
+
+## [3.0.0] - 2026-12-06
+
 ### Added
+- Phase 5B release automation, independent evaluation kit ([`examples/independent_eval/`](examples/independent_eval/README.md)), `MANIFEST.in` SDK sdist scoping, PyPI Trusted Publishing release workflow (`.github/workflows/release.yml`), and `mike`-versioned GitHub Pages documentation workflow (`.github/workflows/docs.yml`).
+- Phase 5A.1 calibrated-null binomial gate (`null_ece_p95`, `calibration_null_pvalue`, bias-centered `ece_ci_low`/`ece_ci_high` reducing balanced `N=200` null `FAIL` rate from `35.2%` to `4.2%`), joint cross-family drift BH-FDR + Good-Turing finite-reference unseen allowance (`3.9%` on `zipf12`, `4.3%` on `miss40`), cluster diagnostics (`effective_clusters` $G_{\text{eff}}$ skip when $< 4$), domain `max_duplicate_overlap_rate = 0.002` on quantized `uci_bike_sharing`, and `1,000`-trial Monte Carlo + `100`-trial competitor statistical comparison with 95% Wilson CIs.
 - Phase 5A real-world 10k+ grouped and temporal benchmark fixtures (`benchmarks/datasets/uci_diabetes_hospitals.toml` — `15,000` contiguous US clinical encounters with real `patient_nbr` entity groups, missingness, high-cardinality ICD codes, and `10.9%` readmission imbalance; `benchmarks/datasets/uci_bike_sharing.toml` — `17,379` real hourly D.C. observations with UTC timestamps) without manufacturing synthetic entity or timestamp metadata, plus head-to-head external competitor benchmark (`benchmarks/compare_external.py`, [external comparison report](docs/benchmarks/external-comparison.md)) against Evidently `0.7.23` and Deepchecks `0.19.1`.
 - Debiased calibration diagnostics (`debiased_rms_ce`, `expected_null_ece_noise`, `finite_sample_reliable`) in `compute_calibration_metrics()` and holdout noise-floor `SKIPPED`/`INCONCLUSIVE` protection in `evaluate_calibration_gate()`.
 - Expanded `scripts/validate_statistics.py` to 1,000 Monte Carlo trials per scenario with 95% Wilson score CIs and full before/after validation in [statistical validation report](docs/explanation/statistical-validation.md).
@@ -45,9 +51,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 - Eliminated the verify-to-load TOCTOU race in `src/caliper/bundle/loader.py` and `verify.py` via single-read atomic `read_verified_artifact_bytes()`.
 - Fixed `caliper.fingerprint.get_caliper_version()` so source checkouts resolve version directly from `pyproject.toml` without being shadowed by stale local `.egg-info`.
 
-## [3.0.0] - 2026-12-05
-
-### Added
+### Added (v3.0.0 Foundation)
 - `src/caliper/` standalone SDK (`CheckResult`, `CheckStatus`, `AuditPolicy`, `EvaluationPolicy`, `DriftPolicy`, `ReleasePolicy`, `caliper` CLI via `[project.scripts]`, and `caliper-ui` launcher) with zero Streamlit/UI runtime dependencies in core CLI execution.
 - Phase 7 Thin UI & Docs (`pages/audit.py`, `pages/release.py`, `docs/QUICKSTART.md`, `docs/POLICY.md`, `docs/CHECKS.md`, `docs/CI.md`, `docs/SECURITY_MODEL.md`): Streamlit Audit & Optimism-Gap view, Release Bundle Gate verification view, direct `scipy` import removal from `pages/eda.py`, and compatibility-shim deprecation notice for top-level `utils.*` statistical/I/O shims scheduled for removal in a subsequent minor release.
 - `src/caliper/` package (`CheckResult`, `CheckStatus`, `AuditPolicy`, `caliper audit` CLI via `[project.scripts]`, and `utils.checks` compatibility shim) enforcing duplicate overlap, group leakage, and temporal lookahead gates with JSON output and exit codes `0`/`1`/`2`.

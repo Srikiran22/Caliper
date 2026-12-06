@@ -1,0 +1,17 @@
+# Source distribution (sdist) packaging rules for the standalone Caliper SDK.
+# Excludes local workbench runtime, UI assets, benchmark data, secrets, and user directories.
+include LICENSE README.md CHANGELOG.md CITATION.cff SECURITY.md pyproject.toml
+recursive-include src/caliper *.py *.json py.typed
+
+prune Datasets
+prune Models
+prune Reports
+prune assets
+prune benchmarks
+prune docs
+prune examples
+prune pages
+prune scripts
+prune tests
+prune workbench
+global-exclude *.py[cod] __pycache__ *.so *.dylib .DS_Store .env* .model_signing_key

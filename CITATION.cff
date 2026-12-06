@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use Caliper in research, benchmarks, or ML validation workflows, please cite it using this metadata."
 title: "Caliper"
 version: 3.0.0
-date-released: 2026-12-05
+date-released: 2026-12-06
 type: software
 license: MIT
 repository-code: "https://github.com/Srikiran22/Caliper"

@@ -46,7 +46,7 @@ data = ["pyarrow>=14.0.0", "openpyxl>=3.1.0", "xlrd>=2.0.1"]
 ui = ["streamlit>=1.52.0", "plotly>=5.18.0", "statsmodels>=0.14.0"]
 report = ["reportlab>=4.0.0", "matplotlib>=3.7.0"]
 security = ["cryptography>=42.0.0"]
-docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.6", "mkdocstrings[python]>=0.28"]
+docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.6", "mkdocstrings[python]>=0.28", "mike>=2.1"]
 dev = ["ruff", "mypy", "pytest", "pytest-cov", "jsonschema", "hypothesis>=6.100"]
 all = [
     "pyarrow>=14.0.0",
@@ -63,7 +63,7 @@ all = [
 [project.urls]
 Homepage = "https://github.com/Srikiran22/Caliper"
 Repository = "https://github.com/Srikiran22/Caliper"
-Documentation = "https://github.com/Srikiran22/Caliper/tree/main/docs"
+Documentation = "https://srikiran22.github.io/Caliper/"
 Changelog = "https://github.com/Srikiran22/Caliper/blob/main/CHANGELOG.md"
 Issues = "https://github.com/Srikiran22/Caliper/issues"
 
