@@ -82,7 +82,7 @@
     "os": "Windows 11",
     "architecture": "AMD64",
     "cpu_count_logical": 12,
-    "git_commit": "889b62b",
+    "git_commit": "628cd99",
     "git_dirty": false,
     "caliper_source_version": "3.0.0",
     "caliper_installed_version": "3.0.0",
@@ -109,7 +109,7 @@
       "feature_source": "frozen_synthetic_panel",
       "metadata_source": "synthetic_account_and_timestamps",
       "sha256": "3fd4a5d208ea6e49a6232022d5051b135ce806173253a1ba8d4c371a86650d98",
-      "elapsed_seconds": 15.4688,
+      "elapsed_seconds": 16.1524,
       "peak_traced_mb": 0.46,
       "faults": {
         "F1_exact_duplicate_overlap": {
@@ -237,11 +237,11 @@
             0.0,
             0.1611
           ],
-          "drift_flagged": 8,
-          "drift_fpr": 0.4,
+          "drift_flagged": 7,
+          "drift_fpr": 0.35,
           "drift_ci_95": [
-            0.2188,
-            0.6134
+            0.1812,
+            0.5671
           ]
         }
       }
@@ -260,7 +260,7 @@
       "feature_source": "frozen_real_uci_breast_cancer_features",
       "metadata_source": "generated_clinic_group_and_timestamps",
       "sha256": "5413f0169ef6a7745448203744de6e690a40bd6b48a336392aa44d06dd4415f7",
-      "elapsed_seconds": 47.8439,
+      "elapsed_seconds": 50.727,
       "peak_traced_mb": 1.44,
       "faults": {
         "F1_exact_duplicate_overlap": {
@@ -411,7 +411,7 @@
       "feature_source": "frozen_real_diabetes_features",
       "metadata_source": "generated_cohort_and_timestamps",
       "sha256": "540e4b03027ca7a9341f6bb82c9c3c58e6de03dff17e9a0d57c6bf18d81559b8",
-      "elapsed_seconds": 12.3483,
+      "elapsed_seconds": 12.1002,
       "peak_traced_mb": 0.45,
       "faults": {
         "F1_exact_duplicate_overlap": {
@@ -539,11 +539,11 @@
             0.0,
             0.1611
           ],
-          "drift_flagged": 1,
-          "drift_fpr": 0.05,
+          "drift_flagged": 0,
+          "drift_fpr": 0.0,
           "drift_ci_95": [
-            0.0089,
-            0.2361
+            0.0,
+            0.1611
           ]
         }
       }
@@ -562,8 +562,8 @@
       "feature_source": "real_uci_recordings",
       "metadata_source": "real_subject_id_with_generated_timestamps",
       "sha256": "00d791aa615e21f0acdede48319eb314ce3dce549ae20a708127a05cb2bbdbae",
-      "elapsed_seconds": 31.5365,
-      "peak_traced_mb": 0.4,
+      "elapsed_seconds": 32.9209,
+      "peak_traced_mb": 0.39,
       "faults": {
         "F1_exact_duplicate_overlap": {
           "applicable": true,
@@ -713,8 +713,8 @@
       "feature_source": "real_uci_hourly_demand",
       "metadata_source": "real_hourly_timestamps_no_group",
       "sha256": "1fb7c8de810e03f2097b2032ab41f018e806ef8d23f64ae570bdfa979d3918c9",
-      "elapsed_seconds": 21.0389,
-      "peak_traced_mb": 17.62,
+      "elapsed_seconds": 44.4839,
+      "peak_traced_mb": 17.63,
       "faults": {
         "F1_exact_duplicate_overlap": {
           "applicable": true,
@@ -775,12 +775,12 @@
         },
         "F7_near_duplicate_noise": {
           "applicable": true,
-          "triggered": 2,
+          "triggered": 0,
           "trials": 8,
-          "rate": 0.25,
+          "rate": 0.0,
           "ci_95": [
-            0.0715,
-            0.5907
+            0.0,
+            0.3244
           ]
         },
         "F8_renamed_group_ids": {
@@ -809,12 +809,12 @@
         },
         "N1_iid_no_shift": {
           "applicable": true,
-          "triggered": 8,
+          "triggered": 0,
           "trials": 8,
-          "rate": 1.0,
+          "rate": 0.0,
           "ci_95": [
-            0.6756,
-            1.0
+            0.0,
+            0.3244
           ],
           "drift_flagged": 0,
           "drift_fpr": 0.0,
@@ -825,12 +825,12 @@
         },
         "N2_grouped_temporal_clean_split": {
           "applicable": true,
-          "triggered": 2,
+          "triggered": 0,
           "trials": 8,
-          "rate": 0.25,
+          "rate": 0.0,
           "ci_95": [
-            0.0715,
-            0.5907
+            0.0,
+            0.3244
           ],
           "drift_flagged": 8,
           "drift_fpr": 1.0,
@@ -855,8 +855,8 @@
       "feature_source": "real_uci_clinical_encounters",
       "metadata_source": "real_patient_id_no_timestamp",
       "sha256": "3904220d842f9ba3a7b7c02c2df66fbcc21cd25790ba492ef95ad71451f60e63",
-      "elapsed_seconds": 102.4494,
-      "peak_traced_mb": 43.72,
+      "elapsed_seconds": 196.0009,
+      "peak_traced_mb": 43.73,
       "faults": {
         "F1_exact_duplicate_overlap": {
           "applicable": true,
@@ -1441,12 +1441,12 @@
       "expected_outcome": "out_of_scope",
       "target_check": "exact_duplicate_overlap",
       "description": "Adds sigma=1e-3 Gaussian noise to copied rows; Caliper hashes exact canonical values only.",
-      "triggered": 2,
+      "triggered": 0,
       "trials": 96,
-      "rate": 0.0208,
+      "rate": 0.0,
       "ci_95": [
-        0.0057,
-        0.0728
+        0.0,
+        0.0385
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
@@ -1491,12 +1491,12 @@
         },
         "uci_bike_sharing": {
           "applicable": true,
-          "triggered": 2,
+          "triggered": 0,
           "trials": 8,
-          "rate": 0.25,
+          "rate": 0.0,
           "ci_95": [
-            0.0715,
-            0.5907
+            0.0,
+            0.3244
           ]
         },
         "uci_diabetes_hospitals": {
@@ -1739,12 +1739,12 @@
       "expected_outcome": "negative_control_iid",
       "target_check": "drift_and_overlap",
       "description": "Independent identically distributed 75/25 random split with zero injected shift; measures statistical false alarms.",
-      "triggered": 8,
+      "triggered": 0,
       "trials": 96,
-      "rate": 0.0833,
+      "rate": 0.0,
       "ci_95": [
-        0.0428,
-        0.1559
+        0.0,
+        0.0385
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
@@ -1813,12 +1813,12 @@
         },
         "uci_bike_sharing": {
           "applicable": true,
-          "triggered": 8,
+          "triggered": 0,
           "trials": 8,
-          "rate": 1.0,
+          "rate": 0.0,
           "ci_95": [
-            0.6756,
-            1.0
+            0.0,
+            0.3244
           ],
           "drift_flagged": 0,
           "drift_fpr": 0.0,
@@ -1857,12 +1857,12 @@
       "expected_outcome": "negative_control_grouped",
       "target_check": "audit_gate",
       "description": "Disjoint entity groups and strictly separated chronological windows; measures audit hard-FPR and realistic grouped drift warning rate.",
-      "triggered": 2,
+      "triggered": 0,
       "trials": 96,
-      "rate": 0.0208,
+      "rate": 0.0,
       "ci_95": [
-        0.0057,
-        0.0728
+        0.0,
+        0.0385
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
@@ -1874,11 +1874,11 @@
             0.0,
             0.1611
           ],
-          "drift_flagged": 8,
-          "drift_fpr": 0.4,
+          "drift_flagged": 7,
+          "drift_fpr": 0.35,
           "drift_ci_95": [
-            0.2188,
-            0.6134
+            0.1812,
+            0.5671
           ]
         },
         "breast_cancer": {
@@ -1906,11 +1906,11 @@
             0.0,
             0.1611
           ],
-          "drift_flagged": 1,
-          "drift_fpr": 0.05,
+          "drift_flagged": 0,
+          "drift_fpr": 0.0,
           "drift_ci_95": [
-            0.0089,
-            0.2361
+            0.0,
+            0.1611
           ]
         },
         "parkinsons": {
@@ -1931,12 +1931,12 @@
         },
         "uci_bike_sharing": {
           "applicable": true,
-          "triggered": 2,
+          "triggered": 0,
           "trials": 8,
-          "rate": 0.25,
+          "rate": 0.0,
           "ci_95": [
-            0.0715,
-            0.5907
+            0.0,
+            0.3244
           ],
           "drift_flagged": 8,
           "drift_fpr": 1.0,
@@ -1962,18 +1962,18 @@
           ]
         }
       },
-      "drift_flagged": 37,
-      "drift_fpr": 0.3854,
+      "drift_flagged": 35,
+      "drift_fpr": 0.3646,
       "drift_ci_95": [
-        0.2943,
-        0.4854
+        0.2752,
+        0.4643
       ]
     }
   ],
   "drift_effect_sweep": [
     {
       "effect_sd": 0.25,
-      "detected": 51,
+      "detected": 44,
       "trials": 96,
       "seeds_per_dataset": 20,
       "ref_rows_range": [
@@ -1984,10 +1984,10 @@
         49,
         4345
       ],
-      "rate": 0.5312,
+      "rate": 0.4583,
       "ci_95": [
-        0.4322,
-        0.6279
+        0.3622,
+        0.5577
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
@@ -2002,34 +2002,34 @@
           "current_rows": 150
         },
         "breast_cancer": {
-          "detected": 6,
-          "trials": 20,
-          "rate": 0.3,
-          "ci_95": [
-            0.1455,
-            0.519
-          ],
-          "ref_rows": 426,
-          "current_rows": 143
-        },
-        "diabetes": {
-          "detected": 5,
-          "trials": 20,
-          "rate": 0.25,
-          "ci_95": [
-            0.1119,
-            0.4687
-          ],
-          "ref_rows": 331,
-          "current_rows": 111
-        },
-        "parkinsons": {
           "detected": 4,
           "trials": 20,
           "rate": 0.2,
           "ci_95": [
             0.0807,
             0.416
+          ],
+          "ref_rows": 426,
+          "current_rows": 143
+        },
+        "diabetes": {
+          "detected": 3,
+          "trials": 20,
+          "rate": 0.15,
+          "ci_95": [
+            0.0524,
+            0.3604
+          ],
+          "ref_rows": 331,
+          "current_rows": 111
+        },
+        "parkinsons": {
+          "detected": 1,
+          "trials": 20,
+          "rate": 0.05,
+          "ci_95": [
+            0.0089,
+            0.2361
           ],
           "ref_rows": 146,
           "current_rows": 49
@@ -2060,7 +2060,7 @@
     },
     {
       "effect_sd": 0.5,
-      "detected": 91,
+      "detected": 87,
       "trials": 96,
       "seeds_per_dataset": 20,
       "ref_rows_range": [
@@ -2071,10 +2071,10 @@
         49,
         4345
       ],
-      "rate": 0.9479,
+      "rate": 0.9062,
       "ci_95": [
-        0.8838,
-        0.9776
+        0.8313,
+        0.9499
       ],
       "per_dataset": {
         "bank_marketing_temporal": {
@@ -2100,23 +2100,23 @@
           "current_rows": 143
         },
         "diabetes": {
-          "detected": 18,
+          "detected": 16,
           "trials": 20,
-          "rate": 0.9,
+          "rate": 0.8,
           "ci_95": [
-            0.699,
-            0.9721
+            0.584,
+            0.9193
           ],
           "ref_rows": 331,
           "current_rows": 111
         },
         "parkinsons": {
-          "detected": 17,
+          "detected": 15,
           "trials": 20,
-          "rate": 0.85,
+          "rate": 0.75,
           "ci_95": [
-            0.6396,
-            0.9476
+            0.5313,
+            0.8881
           ],
           "ref_rows": 146,
           "current_rows": 49
@@ -2385,8 +2385,8 @@
   "audit_throughput_probe": {
     "train_rows": 10000,
     "test_rows": 2500,
-    "elapsed_seconds": 0.3439,
-    "rows_per_second": 36352
+    "elapsed_seconds": 0.3,
+    "rows_per_second": 41673
   },
-  "generated_at": "2026-12-06T08:42:11Z"
+  "generated_at": "2026-12-06T10:29:08Z"
 }
