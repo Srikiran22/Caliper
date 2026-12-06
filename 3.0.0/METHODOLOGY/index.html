@@ -1,0 +1,3357 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Deployment-aware tabular ML validation, leakage auditing, drift monitoring, and Ed25519 release gating.">
+      
+      
+      
+        <link rel="canonical" href="https://srikiran22.github.io/Caliper/3.0.0/METHODOLOGY/">
+      
+      
+        <link rel="prev" href="../ARCHITECTURE/">
+      
+      
+        <link rel="next" href="../explanation/grouped-and-temporal-validation/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
+    
+    
+      
+        <title>Statistical & ML Methodology - Caliper Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.57a0d79d.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.fb2fffe2.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#statistical-and-machine-learning-methodology" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="Caliper Documentation" class="md-header__button md-logo" aria-label="Caliper Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            Caliper Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Statistical & ML Methodology
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/Srikiran22/Caliper" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Srikiran22/Caliper
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href=".." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../getting-started/installation/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../tutorials/leakage-detection/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Tutorials
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../how-to/configure-policy/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  How-To Guides
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../reference/python-api/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../ARCHITECTURE/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Explanation
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../developer/setup/" class="md-tabs__link">
+          
+  
+  
+    
+  
+  Developer
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="Caliper Documentation" class="md-nav__button md-logo" aria-label="Caliper Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    Caliper Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/Srikiran22/Caliper" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    Srikiran22/Caliper
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation & Environments
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/sdk-vs-workbench/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    SDK vs. Workbench
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quickstart & First Gate
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tutorials
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Tutorials
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/leakage-detection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Leakage Detection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/grouped-and-temporal-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Grouped & Temporal Validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/calibration-and-slices/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Calibration & Slice Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/drift-detection/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift Detection
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/bundle-signing-and-verification/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bundle Signing & Verification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../tutorials/ci-release-gate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CI Release-Gate Integration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    How-To Guides
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    How-To Guides
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/configure-policy/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configure Policy (caliper.toml)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/dataset-ingestion-and-limits/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Dataset Ingestion & Limits
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/handle-audit-failures/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Handle Audit Failures & Inconclusive Decisions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/custom-evaluation-metrics/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Custom Evaluation Metrics
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/group-and-temporal-splits/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Group & Temporal Split Strategies
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/signing-and-key-rotation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model Signing & Key Rotation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/bundle-verification-and-trust/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Bundle Verification & Trust Configuration
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/cli-automation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI Automation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../how-to/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/python-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Python SDK API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/cli/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    CLI Reference
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/configuration/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Configuration (caliper.toml)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/checks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Checks Catalog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/schemas/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    JSON Schemas
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/exit-codes/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exit Codes
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/exceptions-and-warnings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Exceptions & Warnings
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../reference/environments/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Supported Environments
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_6" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Explanation
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Explanation
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ARCHITECTURE/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    System Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistical & ML Methodology
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistical & ML Methodology
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-distribution-drift-checks-workbenchdatadriftpy-caliperdrift" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Distribution drift checks (workbench/data/drift.py &amp; caliper.drift)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Distribution drift checks (workbench/data/drift.py &amp; caliper.drift)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11-two-sample-kolmogorov-smirnov-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 Two-sample Kolmogorov-Smirnov test
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12-benjamini-hochberg-false-discovery-rate-control" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 Benjamini-Hochberg false discovery rate control
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#13-total-variation-distance-for-categorical-features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.3 Total variation distance for categorical features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#14-complementary-summary-flags" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.4 Complementary summary flags
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-multicollinearity-and-variance-inflation-factor-workbenchdataedapy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Multicollinearity and Variance Inflation Factor (workbench/data/eda.py)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-outlier-and-distribution-diagnostics-workbenchdataedapy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Outlier and distribution diagnostics (workbench/data/eda.py)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-data-hygiene-index-workbenchdataqualitypy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Data hygiene index (workbench/data/quality.py)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-leak-free-modeling-and-cross-validation-workbenchml" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Leak-free modeling and cross-validation (workbench/ml/)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-decision-threshold-optimization-workbenchml" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Decision threshold optimization (workbench/ml/)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. Decision threshold optimization (workbench/ml/)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61-out-of-fold-tuning-and-limitation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 Out-of-fold tuning and limitation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62-vectorized-metric-recalculation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 Vectorized metric recalculation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-cryptographic-model-integrity-srccaliperbundle-workbenchsecuritymodel_signingpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Cryptographic model integrity (src/caliper/bundle/ &amp; workbench/security/model_signing.py)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-audit-v2-checks-and-evidence-sufficiency-srccaliperaudit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Audit v2 checks and evidence sufficiency (src/caliper/audit/)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="8. Audit v2 checks and evidence sufficiency (src/caliper/audit/)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#81-canonical-duplicate-fingerprints-fingerprint_version-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8.1 Canonical duplicate fingerprints (fingerprint_version = "1")
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#82-group-temporal-contract-proxy-and-schema-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8.2 Group, temporal, contract, proxy, and schema checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#83-minimum-sufficiency-thresholds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8.3 Minimum sufficiency thresholds
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-cross-fitted-evaluation-calibration-worst-slice-analysis-and-optimism-gaps-srccaliperevaluation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. Cross-fitted evaluation, calibration, worst-slice analysis, and optimism gaps (src/caliper/evaluation/)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-evidence-first-distribution-drift-srccaliperdrift" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. Evidence-first distribution drift (src/caliper/drift/)
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../explanation/grouped-and-temporal-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Grouped & Temporal Validation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../explanation/optimism-and-confidence-intervals/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Optimism & Confidence Intervals
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../explanation/calibration-and-binning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Calibration & Binning
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../explanation/slice-evaluation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Multiple-Slice Evaluation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../explanation/drift-methodology/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Drift Methodology
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../explanation/statistical-validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Statistical Validation (Simulations)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../SECURITY_MODEL/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Security Model Summary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../explanation/ed25519-bundles/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ed25519 Bundle Verification
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../explanation/limitations-and-benchmarks/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Limitations & Benchmark Methodology
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../BENCHMARKS/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Measured Benchmarks
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../benchmarks/external-comparison/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    External Comparison (Evidently & Deepchecks)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../benchmarks/independent-evaluation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Independent Evaluation Kit
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../GLOSSARY/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Glossary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Developer
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Developer
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../developer/setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development Setup
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../developer/testing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Testing & QA
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../developer/releasing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Release Guide
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../developer/contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../developer/citation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Citation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../workbench/internal-api/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Internal Workbench API
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    
+    
+      
+        
+          
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+        
+      
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_7_7" >
+        
+          
+          <div class="md-nav__link md-nav__container">
+            <a href="../decisions/" class="md-nav__link ">
+              
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture Decision Records
+  
+
+    
+  </span>
+  
+  
+
+            </a>
+            
+              
+              <label class="md-nav__link " for="__nav_7_7" id="__nav_7_7_label" tabindex="0">
+                <span class="md-nav__icon md-icon"></span>
+              </label>
+            
+          </div>
+        
+        <nav class="md-nav" data-md-level="2" aria-labelledby="__nav_7_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Architecture Decision Records
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../decisions/0001-local-first-tabular-workbench/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-001 Local-First Workbench
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../decisions/0002-leak-free-pipelines-and-threshold-tuning/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-002 Leak-Free Pipelines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../decisions/0003-statistical-drift-ks-fdr-and-tvd/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-003 Statistical Drift
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../decisions/0004-hmac-signed-model-artifacts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-004 HMAC Artifact Signing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../decisions/0005-bounded-ingestion-and-memory-ceilings/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-005 Bounded Ingestion
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../decisions/0006-product-identity-release-gate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-006 Product Identity
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../decisions/0007-sdk-and-thin-ui-boundary/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-007 SDK & Thin UI Boundary
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../decisions/0008-lean-headless-packaging-and-extras/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-008 Lean Headless Packaging
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../decisions/0009-ed25519-bundle-manifest-and-release-gate/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-009 Ed25519 Release Bundles
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../decisions/0010-workbench-application-layer/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    ADR-010 Workbench Application Layer
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-distribution-drift-checks-workbenchdatadriftpy-caliperdrift" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. Distribution drift checks (workbench/data/drift.py &amp; caliper.drift)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="1. Distribution drift checks (workbench/data/drift.py &amp; caliper.drift)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11-two-sample-kolmogorov-smirnov-test" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 Two-sample Kolmogorov-Smirnov test
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12-benjamini-hochberg-false-discovery-rate-control" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 Benjamini-Hochberg false discovery rate control
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#13-total-variation-distance-for-categorical-features" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.3 Total variation distance for categorical features
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#14-complementary-summary-flags" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.4 Complementary summary flags
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-multicollinearity-and-variance-inflation-factor-workbenchdataedapy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Multicollinearity and Variance Inflation Factor (workbench/data/eda.py)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-outlier-and-distribution-diagnostics-workbenchdataedapy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Outlier and distribution diagnostics (workbench/data/eda.py)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-data-hygiene-index-workbenchdataqualitypy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Data hygiene index (workbench/data/quality.py)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-leak-free-modeling-and-cross-validation-workbenchml" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Leak-free modeling and cross-validation (workbench/ml/)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-decision-threshold-optimization-workbenchml" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Decision threshold optimization (workbench/ml/)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="6. Decision threshold optimization (workbench/ml/)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61-out-of-fold-tuning-and-limitation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 Out-of-fold tuning and limitation
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62-vectorized-metric-recalculation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 Vectorized metric recalculation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#7-cryptographic-model-integrity-srccaliperbundle-workbenchsecuritymodel_signingpy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        7. Cryptographic model integrity (src/caliper/bundle/ &amp; workbench/security/model_signing.py)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#8-audit-v2-checks-and-evidence-sufficiency-srccaliperaudit" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Audit v2 checks and evidence sufficiency (src/caliper/audit/)
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="8. Audit v2 checks and evidence sufficiency (src/caliper/audit/)">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#81-canonical-duplicate-fingerprints-fingerprint_version-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8.1 Canonical duplicate fingerprints (fingerprint_version = "1")
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#82-group-temporal-contract-proxy-and-schema-checks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8.2 Group, temporal, contract, proxy, and schema checks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#83-minimum-sufficiency-thresholds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8.3 Minimum sufficiency thresholds
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#9-cross-fitted-evaluation-calibration-worst-slice-analysis-and-optimism-gaps-srccaliperevaluation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        9. Cross-fitted evaluation, calibration, worst-slice analysis, and optimism gaps (src/caliper/evaluation/)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-evidence-first-distribution-drift-srccaliperdrift" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. Evidence-first distribution drift (src/caliper/drift/)
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="statistical-and-machine-learning-methodology">Statistical and machine learning methodology<a class="headerlink" href="#statistical-and-machine-learning-methodology" title="Permanent link">&para;</a></h1>
+<h2 id="1-distribution-drift-checks-workbenchdatadriftpy-caliperdrift">1. Distribution drift checks (<code>workbench/data/drift.py</code> &amp; <code>caliper.drift</code>)<a class="headerlink" href="#1-distribution-drift-checks-workbenchdatadriftpy-caliperdrift" title="Permanent link">&para;</a></h2>
+<p>When comparing baseline $A$ against target $B$, each input is sampled deterministically to at most <code>COMPARE_MAX_ANALYSIS_ROWS = 50_000</code> rows (<code>workbench/data/sampling.py::sample_for_analysis</code>).</p>
+<h3 id="11-two-sample-kolmogorov-smirnov-test">1.1 Two-sample Kolmogorov-Smirnov test<a class="headerlink" href="#11-two-sample-kolmogorov-smirnov-test" title="Permanent link">&para;</a></h3>
+<p>For shared continuous numeric columns (excluding booleans) with $\ge 10$ finite non-null observations in both $A$ and $B$, <code>scipy.stats.ks_2samp</code> tests $H_0: F_1(x) = F_2(x)$ vs. $H_1: F_1(x) \neq F_2(x)$:</p>
+<p>$$D = \sup_x |F_{1,n_1}(x) - F_{2,n_2}(x)|$$</p>
+<h3 id="12-benjamini-hochberg-false-discovery-rate-control">1.2 Benjamini-Hochberg false discovery rate control<a class="headerlink" href="#12-benjamini-hochberg-false-discovery-rate-control" title="Permanent link">&para;</a></h3>
+<p>Checking raw $p$-values across $m$ numeric columns inflates false positives. <code>benjamini_hochberg_correction()</code> adjusts all KS $p$-values together with backward monotonicity:</p>
+<ol>
+<li>Sort raw $p$-values ascending: $P_{(1)} \le P_{(2)} \le \dots \le P_{(m)}$.</li>
+<li>Walk backward from $i = m$ to $1$:
+   $$q_{(i)} = \min\left(1.0,\; \min\left(q_{(i+1)},\; \frac{m}{i} P_{(i)}\right)\right)$$</li>
+<li>Round to 4 decimal places and restore column order.</li>
+</ol>
+<p><code>column_drift_rows()</code> flags numeric drift when $q &lt; 0.05$. For $m = 1$, $q = P_{(1)}$, keeping the same $0.05$ cutoff.</p>
+<h3 id="13-total-variation-distance-for-categorical-features">1.3 Total variation distance for categorical features<a class="headerlink" href="#13-total-variation-distance-for-categorical-features" title="Permanent link">&para;</a></h3>
+<p>For non-numeric columns (or numeric columns without finite means) with $\ge 10$ non-null values in both $A$ and $B$, TVD is computed over the union of observed categories $\Omega$:</p>
+<p>$$\text{TVD}(P, Q) = \frac{1}{2} \sum_{x \in \Omega} |P(x) - Q(x)| \in [0, 1]$$</p>
+<p>Categorical drift is flagged when $\text{TVD} \ge 0.20$.</p>
+<h3 id="14-complementary-summary-flags">1.4 Complementary summary flags<a class="headerlink" href="#14-complementary-summary-flags" title="Permanent link">&para;</a></h3>
+<p><code>column_drift_rows()</code> also flags:
+- Dtype mismatch (<code>str(sa.dtype) != str(sb.dtype)</code>)
+- Missingness shift ($|\text{miss}_B - \text{miss}_A| \ge 10.0$ percentage points)
+- Mean shift where relative delta $(\mu_B - \mu_A) / |\mu_A| \times 100$ exceeds $\pm 10.0\%$ when $|\mu_A| &gt; 10^{-12}$, or $|\mu_B - \mu_A| \ge 10^{-6}$ when $|\mu_A| \le 10^{-12}$
+- Dispersion shift where std ratio $\sigma_B / \sigma_A \ge 1.5$ or $\le 0.67$ (or $\sigma_B &gt; 0.01$ when $\sigma_A \le 10^{-12}$)</p>
+<p>These checks measure marginal feature shift $P(X)$ and schema changes, not conditional concept drift $P(Y \mid X)$ or accuracy loss without ground-truth labels.</p>
+<h2 id="2-multicollinearity-and-variance-inflation-factor-workbenchdataedapy">2. Multicollinearity and Variance Inflation Factor (<code>workbench/data/eda.py</code>)<a class="headerlink" href="#2-multicollinearity-and-variance-inflation-factor-workbenchdataedapy" title="Permanent link">&para;</a></h2>
+<p>For each non-constant numeric predictor $X_j$ (requiring $\ge 2$ non-constant numeric columns), <code>calculate_vif()</code> fits OLS <code>LinearRegression</code> predicting $X_j$ from $X_{-j}$:</p>
+<p>$$\text{VIF}_j = \frac{1}{1 - R_j^2}$$</p>
+<p>Guards:
+- Uses complete-case rows when <code>len(clean_data) &gt;= len(vif_candidates) + 1</code>; otherwise imputes column means (then <code>0.0</code>) to avoid singular sample loss.
+- Clips $R_j^2 \in [0.0, 1.0]$ and caps <code>VIF</code> at <code>999.99</code> when $1 - R_j^2 \le 10^{-6}$.
+- Bands are Low (<code>&lt; 5</code>), Moderate (<code>5 to 10</code>), and High (<code>&gt;= 10</code>).</p>
+<h2 id="3-outlier-and-distribution-diagnostics-workbenchdataedapy">3. Outlier and distribution diagnostics (<code>workbench/data/eda.py</code>)<a class="headerlink" href="#3-outlier-and-distribution-diagnostics-workbenchdataedapy" title="Permanent link">&para;</a></h2>
+<p>Evaluated per numeric column with $\ge 4$ non-null observations (<code>detect_tukey_outliers</code>, <code>compute_outlier_summary</code>):</p>
+<ul>
+<li>Tukey IQR fences compute $\text{IQR} = Q_3 - Q_1$, $\text{Lower} = Q_1 - k \cdot \text{IQR}$, and $\text{Upper} = Q_3 + k \cdot \text{IQR}$, with UI multiplier $k \in {1.5, 2.0, 2.5, 3.0}$.</li>
+<li>When sample std $s &gt; 10^{-9}$ (<code>compute_outlier_summary</code>) or $s &gt; 0$ (<code>detect_tukey_outliers</code>), counts $|(x_i - \bar{x})/s| \ge 3.0$ via <code>scipy.stats.zscore</code>. Shape labels use <code>scipy.stats.skew</code> and excess <code>scipy.stats.kurtosis</code>:</li>
+<li><code>skew &gt; 1.0</code>: <code>Right-skewed (positive tail)</code></li>
+<li><code>skew &lt; -1.0</code>: <code>Left-skewed (negative tail)</code></li>
+<li><code>kurt &gt; 2.0</code>: <code>Heavy-tailed (Leptokurtic)</code></li>
+<li><code>kurt &lt; -1.0</code>: <code>Light-tailed (Platykurtic)</code></li>
+<li>Otherwise: <code>Symmetric / Normal-like</code></li>
+</ul>
+<p>Because Z-scores assume approximate symmetry, skewed distributions are better checked with non-parametric Tukey IQR fences.</p>
+<h2 id="4-data-hygiene-index-workbenchdataqualitypy">4. Data hygiene index (<code>workbench/data/quality.py</code>)<a class="headerlink" href="#4-data-hygiene-index-workbenchdataqualitypy" title="Permanent link">&para;</a></h2>
+<p>Both <code>pages/dashboard.py</code> and <code>workbench/pdf/</code> call <code>quality_metrics()</code> so UI and PDF values match:</p>
+<p>$$\text{Completeness} = \frac{\text{total_cells} - \text{missing_cells}}{\text{total_cells}} \times 100, \quad \text{Uniqueness} = \frac{\text{rows} - \text{duplicate_rows}}{\text{rows}} \times 100$$</p>
+<p>$$\text{Index} = \frac{\text{Completeness} + \text{Uniqueness}}{2}$$</p>
+<p>This measures completeness and exact-row uniqueness only; it does not check semantic correctness.</p>
+<h2 id="5-leak-free-modeling-and-cross-validation-workbenchml">5. Leak-free modeling and cross-validation (<code>workbench/ml/</code>)<a class="headerlink" href="#5-leak-free-modeling-and-cross-validation-workbenchml" title="Permanent link">&para;</a></h2>
+<p><code>train_and_evaluate_model()</code> supports <code>Logistic Regression</code>, <code>Decision Tree</code>, <code>Random Forest</code>, and <code>Gradient Boosting</code> for classification, and <code>Linear Regression</code>, <code>Ridge Regression</code>, <code>Random Forest</code>, and <code>Gradient Boosting</code> for regression.</p>
+<p>Guarantees:
+1. Forbids the target column in <code>feature_cols</code> (<code>ValueError</code>); <code>pages/ml.py</code> deselects ID-like columns (<code>is_likely_id_column</code>) by default.
+2. <code>train_test_split</code> partitions $(X_{\text{train}}, y_{\text{train}})$ and untouched holdout $(X_{\text{test}}, y_{\text{test}})$ first (stratified for IID classification when feasible; <code>shuffle=False</code> chronological split when <code>time_series_cv=True</code>).
+3. <code>ColumnTransformer</code> fits <code>SimpleImputer(strategy="median")</code> + <code>StandardScaler()</code> on numeric features and <code>SimpleImputer(strategy="most_frequent")</code> + <code>OneHotEncoder(handle_unknown="ignore")</code> on categorical features inside the <code>Pipeline</code> per fold.
+4. Fits <code>DummyClassifier(strategy="most_frequent")</code> or <code>DummyRegressor(strategy="mean")</code> on the identical split.
+5. Runs up to 5-fold CV (<code>TimeSeriesSplit</code>, <code>StratifiedKFold</code>, or <code>KFold</code>) on $(X_{\text{train}}, y_{\text{train}})$. For <code>Random Forest</code> and <code>Gradient Boosting</code> above $10{,}000$ training rows, CV subsamples to $10{,}000$ rows (<code>cv_sampled = True</code>) to keep latency bounded.</p>
+<p>Interactive transforms in <code>pages/feature_engineering.py</code> (<code>workbench/data/feature_engineering.py</code>) fit on the active DataFrame globally. For unbiased evaluation, train on raw columns so learned transforms stay isolated inside CV folds.</p>
+<h2 id="6-decision-threshold-optimization-workbenchml">6. Decision threshold optimization (<code>workbench/ml/</code>)<a class="headerlink" href="#6-decision-threshold-optimization-workbenchml" title="Permanent link">&para;</a></h2>
+<p>For binary classification (<code>len(classes) == 2</code>), <code>pages/ml.py</code> exposes probability cutoff $\theta \in [0.05, 0.95]$ (step $0.05$):</p>
+<p>$$\hat{y}_\theta = \begin{cases} \text{positive_class} &amp; \text{if } P(y = \text{positive_class} \mid \mathbf{x}) \ge \theta \ \text{negative_class} &amp; \text{otherwise} \end{cases}$$</p>
+<h3 id="61-out-of-fold-tuning-and-limitation">6.1 Out-of-fold tuning and limitation<a class="headerlink" href="#61-out-of-fold-tuning-and-limitation" title="Permanent link">&para;</a></h3>
+<p><code>cross_val_predict(pipe, X_cv, y_cv, cv=cv, method="predict_proba")</code> computes out-of-fold validation probabilities (<code>y_val_proba</code>) on non-temporal CV splits (<code>&lt;= 10,000</code> rows for tree ensembles). When <code>time_series_cv=True</code>, <code>_collect_expanding_oof_proba()</code> collects expanding-window probabilities strictly on valid future <code>TimeSeriesSplit</code> validation windows and surfaces a visible warning noting skipped initial/single-class windows. Interactive slider tuning evaluates <code>val_metrics</code> via <code>evaluate_threshold_metrics()</code> without touching <code>X_test</code>. If all validation folds lack target class diversity or OOF probabilities fail, <code>val_metrics</code> stays unset and the threshold slider is disabled with a visible warning. Holdout scores update only when explicitly applied.</p>
+<h3 id="62-vectorized-metric-recalculation">6.2 Vectorized metric recalculation<a class="headerlink" href="#62-vectorized-metric-recalculation" title="Permanent link">&para;</a></h3>
+<p><code>evaluate_threshold_metrics()</code> recomputes Accuracy, weighted Precision/Recall/F1, Macro F1, positive-class Precision/Recall/F1, Confusion Matrix, and Matthews Correlation Coefficient (MCC) without refitting:</p>
+<p>$$\text{MCC} = \frac{\text{TP} \cdot \text{TN} - \text{FP} \cdot \text{FN}}{\sqrt{(\text{TP} + \text{FP})(\text{TP} + \text{FN})(\text{TN} + \text{FP})(\text{TN} + \text{FN})}}$$</p>
+<p>The chosen <code>decision_threshold</code> and <code>positive_class</code> persist in the signed bundle and apply in <code>predict_with_model()</code> and exported CLI scripts.</p>
+<h2 id="7-cryptographic-model-integrity-srccaliperbundle-workbenchsecuritymodel_signingpy">7. Cryptographic model integrity (<code>src/caliper/bundle/</code> &amp; <code>workbench/security/model_signing.py</code>)<a class="headerlink" href="#7-cryptographic-model-integrity-srccaliperbundle-workbenchsecuritymodel_signingpy" title="Permanent link">&para;</a></h2>
+<p>Because <code>joblib</code> wraps <code>pickle</code>, untrusted <code>.joblib</code> files risk arbitrary code execution. Primary CLI/SDK release bundles (<code>caliper.bundle</code>) verify Ed25519 signatures against an external pinned keyring over canonical RFC 8785 <code>manifest.json</code> bytes, check exact SHA-256 digests and size bounds, and pass the single verified in-memory byte buffer to <code>joblib.load(io.BytesIO(...))</code> (<code>load_model()</code> fails closed on unbundled artifacts unless <code>trusted=True</code>). For local Streamlit workbench artifacts (<code>workbench/security/persistence.py</code>, <code>workbench/security/model_signing.py</code>), <code>save_trained_model()</code> and <code>load_trained_model()</code> enforce:
+1. Path containment in <code>MODELS_DIR</code> (<code>Models/</code>) and a <code>100 MB</code> file cap (<code>MAX_MODEL_FILE_SIZE</code>).
+2. Atomic <code>0o600</code> creation of a 32-byte key (<code>Models/.model_signing_key</code>) via private temp-file write + <code>fsync</code> + <code>os.link</code> (with <code>O_CREAT | O_EXCL</code> fallback).
+3. Sidecar <code>.joblib.sig</code> JSON storing the <code>HMAC-SHA256</code> hex digest over artifact bytes and filename.
+4. In-memory read and constant-time <code>hmac.compare_digest</code> verification before <code>joblib.load(io.BytesIO(content))</code>.</p>
+<h2 id="8-audit-v2-checks-and-evidence-sufficiency-srccaliperaudit">8. Audit v2 checks and evidence sufficiency (<code>src/caliper/audit/</code>)<a class="headerlink" href="#8-audit-v2-checks-and-evidence-sufficiency-srccaliperaudit" title="Permanent link">&para;</a></h2>
+<p>Every check returns a <code>CheckResult</code> carrying <code>status</code> (<code>PASS</code>, <code>WARN</code>, <code>FAIL</code>, <code>SKIPPED</code>, <code>NOT_APPLICABLE</code>, <code>ERROR</code>), <code>sufficient_evidence</code>, and an <code>evidence</code> dictionary.</p>
+<h3 id="81-canonical-duplicate-fingerprints-fingerprint_version-1">8.1 Canonical duplicate fingerprints (<code>fingerprint_version = "1"</code>)<a class="headerlink" href="#81-canonical-duplicate-fingerprints-fingerprint_version-1" title="Permanent link">&para;</a></h3>
+<p><code>check_exact_duplicate_overlap()</code> and <code>check_conflicting_labels()</code> hash feature vectors in 25,000-row chunks using 16-byte <code>BLAKE2b</code> over sorted columns (excluding <code>target_col</code> and <code>id_col</code>):
+- Null forms (<code>None</code>, <code>NaN</code>, <code>pd.NA</code>, <code>NaT</code>) map to a shared null tag.
+- Booleans (<code>bool</code>/<code>np.bool_</code>) are tagged separately from numbers so <code>True != 1</code>.
+- Integral numeric values (<code>1</code> and <code>1.0</code>, <code>-0.0</code> and <code>0.0</code>) normalize to identical canonical integer bytes.
+- Strings are compared verbatim unless <code>normalize_strings=True</code> is requested.
+- <code>check_conflicting_labels()</code> emits <code>WARN</code> when identical features carry different labels, or <code>FAIL</code> when <code>max_conflicting_label_rows</code> is explicitly exceeded.</p>
+<h3 id="82-group-temporal-contract-proxy-and-schema-checks">8.2 Group, temporal, contract, proxy, and schema checks<a class="headerlink" href="#82-group-temporal-contract-proxy-and-schema-checks" title="Permanent link">&para;</a></h3>
+<ul>
+<li><strong>Group leakage (<code>check_group_leakage</code>):</strong> Canonicalizes group identifiers across numeric/string dtypes and checks both holdout splits and optional CV fold columns (<code>--folds</code>).</li>
+<li><strong>Temporal leakage (<code>check_temporal_leakage</code>):</strong> Normalizes mixed timezones to UTC, rejects boolean or non-finite time columns, catches boundary ties (<code>train == test_min</code>) by default, and enforces duration embargoes (<code>min_time_gap</code>), prediction-time ordering (<code>--prediction-time-col</code>), and label windows (<code>--label-end-col</code>).</li>
+<li><strong>Feature contract (<code>check_feature_contract</code>):</strong> Emits <code>FAIL</code> if any column declared in <code>[features].forbidden_columns</code> or <code>--exclude-cols</code> remains in active features, and <code>NOT_APPLICABLE</code> when none are declared.</li>
+<li><strong>Target-proxy and missingness screening (<code>check_target_proxy</code>):</strong> Screens univariate AUC, $R^2$, mutual information, and missingness-indicator association on training data only (<code>WARN</code> by default; promoted to <code>FAIL</code> only via <code>audit.promote_warnings</code>).</li>
+<li><strong>Schema and category novelty (<code>check_schema_novelty</code>):</strong> Flags missing/extra columns, dtype changes, missingness shifts $\ge 10\%$, and unseen non-entity/non-time categories (<code>WARN</code>).</li>
+</ul>
+<h3 id="83-minimum-sufficiency-thresholds">8.3 Minimum sufficiency thresholds<a class="headerlink" href="#83-minimum-sufficiency-thresholds" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>Check</th>
+<th>Insufficient Evidence Condition</th>
+<th>Outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>group_leakage</code></td>
+<td>No <code>--group-col</code> or 0 non-null values in train/test</td>
+<td><code>SKIPPED</code>, <code>sufficient_evidence = false</code></td>
+</tr>
+<tr>
+<td><code>temporal_leakage</code></td>
+<td>No <code>--time-col</code> or 0 non-null values in train/test</td>
+<td><code>SKIPPED</code>, <code>sufficient_evidence = false</code></td>
+</tr>
+<tr>
+<td><code>target_proxy</code></td>
+<td>No <code>--target-col</code>, $&lt; 20$ non-null training rows, $&lt; 2$ target values, or 0 candidate features</td>
+<td><code>SKIPPED</code>, <code>sufficient_evidence = false</code></td>
+</tr>
+<tr>
+<td><code>group_leakage</code> / <code>temporal_leakage</code></td>
+<td>Null rate $&gt; 50\%$ (<code>max_null_rate</code>) without leakage</td>
+<td><code>WARN</code> with null rates recorded</td>
+</tr>
+</tbody>
+</table>
+<h2 id="9-cross-fitted-evaluation-calibration-worst-slice-analysis-and-optimism-gaps-srccaliperevaluation">9. Cross-fitted evaluation, calibration, worst-slice analysis, and optimism gaps (<code>src/caliper/evaluation/</code>)<a class="headerlink" href="#9-cross-fitted-evaluation-calibration-worst-slice-analysis-and-optimism-gaps-srccaliperevaluation" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>Unified cross-fitting (<code>src/caliper/splitting/crossfit.py</code>):</strong> <code>collect_oof_predictions()</code> supports IID, stratified, group/stratified-group, and chronological <code>TimeSeriesSplit</code> folds. Folds lacking target class diversity are skipped, and <code>oof_indices</code> records only the row indices actually scored—never fabricating predictions for initial prefixes or skipped folds.</li>
+<li><strong>Holdout isolation, calibration &amp; finite-sample bias (<code>calibration.py</code>, <code>thresholds.py</code>):</strong> Holdout data never enters CV, cross-fitted <code>CalibratedClassifierCV</code> (<code>sigmoid</code> or <code>isotonic</code> fitted strictly inside outer-train folds), or OOF decision threshold search. <code>compute_calibration_metrics()</code> supports configurable <code>binning</code> (<code>"uniform"</code> or <code>"quantile"</code> via <code>evaluation.calibration_binning</code>), reports <code>uniform_ece</code>, equal-mass <code>adaptive_ece</code>, <code>debiased_rms_ce</code> (Kumar et al. debiased L2 calibration error), analytical null L1 bias floor <code>expected_null_ece_noise</code>, <code>finite_sample_reliable</code>, and <code>non_empty_bins</code> / <code>sparse_bins</code> counts. When holdout positives $&lt; 5$, negatives $&lt; 5$, or <code>expected_null_ece_noise &gt;= policy.max_ece</code>, <code>evaluate_calibration_gate()</code> emits <code>SKIPPED</code> (<code>sufficient_evidence = false</code>, yielding <code>INCONCLUSIVE</code> in strict release gates rather than noise-driven failures), and returns <code>NOT_APPLICABLE</code> for regression, multiclass targets, or estimators without <code>predict_proba()</code>.</li>
+<li><strong>Bounded simultaneous worst-slice evaluation (<code>slices.py</code>):</strong> Evaluates up to <code>max_slices</code> candidate subsets (depth $\le 2$, prioritizing pre-specified <code>slice_cols</code>, then categorical values and numeric quartiles) meeting $\max(\text{min_slice_rows}, \lceil \text{min_slice_fraction} \cdot N_{\text{holdout}} \rceil)$ plus positive/minority-class denominator sufficiency checks (and $\ge 4$ distinct clusters when <code>groups</code> are passed). When $K &gt; 1$ candidate slices are evaluated, Studentized <strong>Westfall-Young max-T</strong> critical values (<code>fwer_adjusted = True</code>) control family-wise Type-I error simultaneously across all slices, with finite-cluster $t_{G_s - 1}$ / $\sqrt{G_s/(G_s-1)}$ variance scaling when holdout <code>groups</code> are present. <code>worst_slice</code> emits <code>FAIL</code> against <code>max_worst_slice_gap</code> only when its simultaneous CI excludes zero ($\text{CI}_{\text{low}} &gt; 0$).</li>
+<li><strong>Optimism-gap quantification (<code>optimism.py</code>):</strong> <code>caliper compare-splits</code> evaluates the same estimator across $R$ paired random splits vs. group-disjoint or rolling chronological splits (<code>strategy="time"</code> samples both naive random and chronological splits from the same <code>[0, end_pos)</code> prefix pool with matching train/test row counts). Non-overlapping group splits report standard 95% Student-$t$ intervals (<code>ci_method="student_t"</code>), while overlapping sliding time windows combine Bartlett positive ACF with lag-wise moving-average overlap lower bounds $\max(0, 1 - k(1-f))$ and correlated sample-variance bias correction (<code>ci_method="overlap_hac_t"</code>, recording <code>window_overlap_fraction</code> and <code>effective_sample_size</code>). Insufficient completed repeats (<code>&lt; 2</code>) fail closed as <code>INCONCLUSIVE</code> (<code>exit_code = 1</code>).</li>
+</ol>
+<h2 id="10-evidence-first-distribution-drift-srccaliperdrift">10. Evidence-first distribution drift (<code>src/caliper/drift/</code>)<a class="headerlink" href="#10-evidence-first-distribution-drift-srccaliperdrift" title="Permanent link">&para;</a></h2>
+<ol>
+<li><strong>Numeric &amp; missingness significance vs. practical magnitude:</strong> Numeric features run two-sample Kolmogorov-Smirnov tests (<code>ks_stat</code>) adjusted with Benjamini-Hochberg FDR (<code>ks_qvalue</code>, default $\alpha = 0.05$) paired with Wasserstein-1 distance normalized by reference IQR and sample sizes (<code>ref_non_null</code>, <code>current_non_null</code>). Missingness shifts (<code>|miss_shift| &gt;= max_missingness_shift</code>) require BH-FDR significance from two-proportion $z$-tests (<code>missingness_qvalue &lt; fdr_alpha</code>) above <code>min_samples_for_significance</code>. When reference $\text{IQR} = 0$, normalized Wasserstein is explicitly reported as <code>undefined</code> without dividing by an artificial epsilon.</li>
+<li><strong>Categorical shift &amp; novelty:</strong> Categorical features report Total Variation Distance ($\text{TVD} = \frac{1}{2}\sum |p_{\text{ref}} - p_{\text{cur}}|$) gated on Pearson $\chi^2$ homogeneity BH-FDR significance (<code>tvd_qvalue &lt; fdr_alpha</code>), alongside unseen-category rates gated via exact one-sided binomial excess tests (<code>unseen_pvalue &lt; fdr_alpha</code>, preserving strict zero-tolerance when <code>max_unseen_category_rate == 0.0</code>).</li>
+<li><strong>Reference profiles (<code>--save-profile</code> / <code>--profile</code>):</strong> Reference quantile grids (201 quantiles), IQRs, missingness rates, and category frequency maps serialize to JSON for offline reuse without raw reference rows.</li>
+<li><strong>Honest decision semantics &amp; separated controls:</strong> Drift findings emit <code>WARN</code> (<code>decision = "APPROVED"</code>, exit code <code>0</code>) under default policy unless <code>drift.fail_on_drift = true</code> or a column listed in <code>drift.critical_features</code> shifts. When ground-truth labels are absent, the report states explicitly that model accuracy impact is unknown. Benchmarks separate IID no-shift statistical false alarms (<code>N1_iid_no_shift</code>) from clean grouped/chronological split variance (<code>N2_grouped_temporal_clean_split</code>).</li>
+</ol>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.tabs", "navigation.sections", "navigation.indexes", "navigation.top", "search.suggest", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"default": "3.0.0", "provider": "mike"}}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
+      
+    
+  </body>
+</html>
