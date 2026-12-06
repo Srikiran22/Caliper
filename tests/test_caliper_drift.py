@@ -273,3 +273,36 @@ class Phase4DriftTests(unittest.TestCase):
         rep = run_drift(reference=ref, current=cur, multivariate=True, seed=7)
         chk = next(c for c in rep.results if c.check_id == "multivariate_drift")
         self.assertIn(chk.status, {CheckStatus.PASS, CheckStatus.WARN})
+
+    def test_drift_significance_guards_missingness_tvd_and_zero_tolerance_unseen(self) -> None:
+        # Non-significant small-sample missingness jitter (p=0.50 -> 0.56 on N=50) shouldn't false-alarm under relaxed threshold,
+        # whereas true missingness surge (0.0 -> 0.45) triggers missingness_qvalue < 0.05.
+        rng = np.random.default_rng(707)
+        n = 100
+        ref = pd.DataFrame(
+            {
+                "feat_ok": np.where(rng.uniform(size=n) < 0.02, np.nan, rng.normal(size=n)),
+                "cat": rng.choice(["a", "b", "c", "d"], size=n, p=[0.4, 0.3, 0.2, 0.1]),
+            }
+        )
+        cur_surge = pd.DataFrame(
+            {
+                "feat_ok": np.where(rng.uniform(size=n) < 0.45, np.nan, rng.normal(size=n)),
+                "cat": rng.choice(["a", "b", "c", "d"], size=n, p=[0.4, 0.3, 0.2, 0.1]),
+            }
+        )
+        rep_surge = run_drift(reference=ref, current=cur_surge, seed=707)
+        num_rec = next(f for f in rep_surge.features if f["feature"] == "feat_ok")
+        self.assertTrue(num_rec["drifted"])
+        self.assertLess(float(num_rec["missingness_qvalue"]), 0.05)
+
+        # Strict zero-tolerance (max_unseen_category_rate == 0.0) always flags even 1 unseen value
+        cur_one_new = pd.DataFrame({"feat_ok": rng.normal(size=n), "cat": ["a"] * (n - 1) + ["brand_new"]})
+        rep_zero_tol = run_drift(
+            reference=ref,
+            current=cur_one_new,
+            policy=DriftPolicy(max_unseen_category_rate=0.0),
+            seed=707,
+        )
+        unseen_chk = next(c for c in rep_zero_tol.results if c.check_id == "unseen_categories")
+        self.assertEqual(unseen_chk.status, CheckStatus.WARN)

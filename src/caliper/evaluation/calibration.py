@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import Any
 
@@ -28,8 +29,8 @@ def _bin_calibration_stats(
     y_bin: np.ndarray,
     probs: np.ndarray,
     edges: np.ndarray,
-) -> tuple[float, float, list[dict[str, Any]], int, int]:
-    """Compute (ece, mce, reliability_bins, non_empty_bins, sparse_bins) for explicit bin edges."""
+) -> tuple[float, float, list[dict[str, Any]], int, int, float, float]:
+    """Compute (ece, mce, reliability_bins, non_empty_bins, sparse_bins, expected_null_noise, debiased_rms_ce)."""
     n_total = len(y_bin)
     num_bins = max(len(edges) - 1, 1)
     reliability_bins: list[dict[str, Any]] = []
@@ -37,6 +38,8 @@ def _bin_calibration_stats(
     mce = 0.0
     non_empty = 0
     sparse = 0
+    expected_null_noise = 0.0
+    debiased_sq_sum = 0.0
 
     for idx in range(num_bins):
         low = float(edges[idx])
@@ -63,8 +66,12 @@ def _bin_calibration_stats(
         mean_pred = float(probs[mask].mean())
         emp_rate = float(y_bin[mask].mean())
         gap = abs(emp_rate - mean_pred)
-        ece += (count / n_total) * gap
+        weight = count / n_total
+        ece += weight * gap
         mce = max(mce, gap)
+        expected_null_noise += weight * math.sqrt((2.0 / math.pi) * max(mean_pred * (1.0 - mean_pred), 0.0) / count)
+        binom_var = (emp_rate * (1.0 - emp_rate)) / (count - 1.0) if count > 1 else mean_pred * (1.0 - mean_pred)
+        debiased_sq_sum += weight * ((gap * gap) - binom_var)
         reliability_bins.append(
             {
                 "bin_index": idx,
@@ -76,7 +83,8 @@ def _bin_calibration_stats(
                 "abs_gap": round(gap, 6),
             }
         )
-    return ece, mce, reliability_bins, non_empty, sparse
+    debiased_rms_ce = math.sqrt(max(0.0, debiased_sq_sum))
+    return ece, mce, reliability_bins, non_empty, sparse, expected_null_noise, debiased_rms_ce
 
 
 def compute_calibration_metrics(
@@ -120,13 +128,31 @@ def compute_calibration_metrics(
 
     u_edges = np.linspace(0.0, 1.0, n_bins + 1)
     q_edges = _quantile_edges(probs, n_bins)
-    u_ece, u_mce, u_bins, u_non_empty, u_sparse = _bin_calibration_stats(y_bin, probs, u_edges)
-    q_ece, q_mce, q_bins, q_non_empty, q_sparse = _bin_calibration_stats(y_bin, probs, q_edges)
+    u_ece, u_mce, u_bins, u_non_empty, u_sparse, u_noise, u_deb_rms = _bin_calibration_stats(y_bin, probs, u_edges)
+    q_ece, q_mce, q_bins, q_non_empty, q_sparse, q_noise, q_deb_rms = _bin_calibration_stats(y_bin, probs, q_edges)
 
     if norm_binning == "quantile":
-        ece, mce, bins, non_empty, sparse = q_ece, q_mce, q_bins, q_non_empty, q_sparse
+        ece, mce, bins, non_empty, sparse, null_noise, debiased_rms = (
+            q_ece,
+            q_mce,
+            q_bins,
+            q_non_empty,
+            q_sparse,
+            q_noise,
+            q_deb_rms,
+        )
     else:
-        ece, mce, bins, non_empty, sparse = u_ece, u_mce, u_bins, u_non_empty, u_sparse
+        ece, mce, bins, non_empty, sparse, null_noise, debiased_rms = (
+            u_ece,
+            u_mce,
+            u_bins,
+            u_non_empty,
+            u_sparse,
+            u_noise,
+            u_deb_rms,
+        )
+
+    finite_sample_reliable = bool(len(y_bin) >= 10 * n_bins and sparse < max(2, n_bins // 2) and null_noise <= 0.06)
 
     return {
         "n_rows": int(len(y_bin)),
@@ -139,6 +165,9 @@ def compute_calibration_metrics(
         "mce": round(float(mce), 6),
         "uniform_ece": round(float(u_ece), 6),
         "adaptive_ece": round(float(q_ece), 6),
+        "debiased_rms_ce": round(float(debiased_rms), 6),
+        "expected_null_ece_noise": round(float(null_noise), 6),
+        "finite_sample_reliable": finite_sample_reliable,
         "non_empty_bins": int(non_empty),
         "sparse_bins": int(sparse),
         "reliability_bins": bins,
@@ -249,21 +278,39 @@ def evaluate_calibration_gate(
     )
 
     holdout_ece = float(holdout_metrics["ece"])
-    passed = holdout_ece <= policy.max_ece
-    status = CheckStatus.PASS if passed else CheckStatus.FAIL
+    holdout_noise_floor = float(holdout_metrics["expected_null_ece_noise"])
+    holdout_pos = int(holdout_metrics["n_positives"])
+    holdout_neg = int(holdout_metrics["n_rows"]) - holdout_pos
+    insufficient_holdout = (
+        holdout_pos < 5 or holdout_neg < 5 or (policy.max_ece > 0.0 and holdout_noise_floor >= policy.max_ece)
+    )
     bin_note = (
         f" Note: {holdout_metrics['sparse_bins']}/{policy.calibration_bins} uniform bins have <5 samples; consider calibration_binning='quantile'."
         if policy.calibration_binning == "uniform"
         and int(holdout_metrics["sparse_bins"]) >= max(2, policy.calibration_bins // 2)
         else None
     )
-    msg = (
-        f"Cross-fitted {policy.calibration_method} calibration holdout {policy.calibration_binning} ECE={holdout_ece:.4f} "
-        f"(adaptive_ece={holdout_metrics['adaptive_ece']:.4f}, Brier={holdout_metrics['brier_score']:.4f}, log_loss={holdout_metrics['log_loss']:.4f}) "
-        f"{'<=' if passed else '>'} max_ece={policy.max_ece:.4f}."
-    )
+    if insufficient_holdout:
+        status = CheckStatus.SKIPPED
+        insufficient_reason = (
+            f"Holdout sample lacks statistical power for max_ece={policy.max_ece:.4f}: "
+            f"expected finite-sample null ECE noise={holdout_noise_floor:.4f} "
+            f"(n_holdout={holdout_metrics['n_rows']}, positives={holdout_pos}, bins={policy.calibration_bins})."
+        )
+        msg = f"Calibration gate inconclusive (SKIPPED): {insufficient_reason}"
+        summary_status = "SKIPPED"
+    else:
+        passed = holdout_ece <= policy.max_ece
+        status = CheckStatus.PASS if passed else CheckStatus.FAIL
+        summary_status = status.value
+        msg = (
+            f"Cross-fitted {policy.calibration_method} calibration holdout {policy.calibration_binning} ECE={holdout_ece:.4f} "
+            f"(adaptive_ece={holdout_metrics['adaptive_ece']:.4f}, expected_null_noise={holdout_noise_floor:.4f}, "
+            f"Brier={holdout_metrics['brier_score']:.4f}, log_loss={holdout_metrics['log_loss']:.4f}) "
+            f"{'<=' if passed else '>'} max_ece={policy.max_ece:.4f}."
+        )
     summary: dict[str, Any] = {
-        "status": status.value,
+        "status": summary_status,
         "method": policy.calibration_method,
         "binning": policy.calibration_binning,
         "positive_class": str(positive_class),
@@ -280,6 +327,9 @@ def evaluate_calibration_gate(
         "holdout_ece": holdout_ece,
         "holdout_uniform_ece": holdout_metrics["uniform_ece"],
         "holdout_adaptive_ece": holdout_metrics["adaptive_ece"],
+        "holdout_debiased_rms_ce": holdout_metrics["debiased_rms_ce"],
+        "holdout_expected_null_ece_noise": holdout_noise_floor,
+        "holdout_finite_sample_reliable": holdout_metrics["finite_sample_reliable"],
         "holdout_non_empty_bins": holdout_metrics["non_empty_bins"],
         "holdout_sparse_bins": holdout_metrics["sparse_bins"],
         "holdout_brier_score": holdout_metrics["brier_score"],
@@ -294,12 +344,14 @@ def evaluate_calibration_gate(
         metric=holdout_ece,
         threshold=policy.max_ece,
         check_version="1",
-        sufficient_evidence=True,
+        sufficient_evidence=not insufficient_holdout,
         evidence={
             "method": policy.calibration_method,
             "binning": policy.calibration_binning,
             "n_oof_rows": oof_metrics["n_rows"],
             "n_holdout_rows": holdout_metrics["n_rows"],
+            "n_holdout_positives": holdout_pos,
+            "expected_null_ece_noise": holdout_noise_floor,
             "min_fold_train_positives": min_fold_train_positives,
             "n_bins": policy.calibration_bins,
         },

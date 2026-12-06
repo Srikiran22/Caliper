@@ -9,12 +9,15 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from scipy.stats import t as student_t
 from sklearn.metrics import balanced_accuracy_score, f1_score, precision_score, recall_score
 
 from caliper.policy import EvaluationPolicy
 from caliper.results import CheckResult, CheckStatus
 
 _CLASSIFICATION_SLICE_METRICS = frozenset({"accuracy", "f1", "f1_macro", "recall", "precision", "balanced_accuracy"})
+_Z_975 = 1.959963984540054
+_MIN_SLICE_GROUPS = 4
 
 
 def _score_classification_subset(
@@ -251,6 +254,38 @@ def _score_subset_with_fast_path(
     return float(vals.mean())
 
 
+def _has_sufficient_slice_support(
+    sl: _CandidateSlice,
+    *,
+    problem_type: str,
+    metric_name: str,
+    y_true_arr: np.ndarray,
+    positive_class: Any | None,
+    min_required: int,
+    group_keys_arr: np.ndarray | None,
+) -> tuple[bool, str | None, int | None]:
+    """Verify minimum positive/minority-class and cluster support before evaluating a slice."""
+    n_slice_groups: int | None = None
+    if group_keys_arr is not None:
+        n_slice_groups = len(set(group_keys_arr[sl.mask].tolist()))
+        if n_slice_groups < _MIN_SLICE_GROUPS:
+            return False, "groups", n_slice_groups
+
+    if problem_type == "Classification":
+        y_sub = y_true_arr[sl.mask]
+        if metric_name in {"recall", "f1"} and positive_class is not None:
+            min_pos = min(8, max(3, min_required // 4))
+            n_pos = int(np.sum(y_sub == positive_class))
+            if n_pos < min_pos:
+                return False, "positives", n_slice_groups
+        elif metric_name in {"balanced_accuracy", "f1_macro"} and len(np.unique(y_true_arr)) >= 2:
+            min_cls = min(5, max(2, min_required // 6))
+            _, counts = np.unique(y_sub, return_counts=True)
+            if len(counts) < 2 or int(np.min(counts)) < min_cls:
+                return False, "minority_class", n_slice_groups
+    return True, None, n_slice_groups
+
+
 def _score_slice_candidate(
     sl: _CandidateSlice,
     *,
@@ -266,7 +301,8 @@ def _score_slice_candidate(
     residuals: np.ndarray | None,
     boot_draws: list[np.ndarray],
     boot_overall: list[float],
-) -> dict[str, Any]:
+    slice_n_groups: int | None,
+) -> tuple[dict[str, Any], np.ndarray, float, float]:
     support = int(sl.mask.sum())
     if problem_type == "Classification":
         slice_score = _score_classification_subset(
@@ -280,8 +316,8 @@ def _score_slice_candidate(
         slice_score = float(row_correct[sl.mask].mean())
         gap = (slice_score - overall_score) / max(overall_score, 1e-9)
 
-    boot_gaps: list[float] = []
-    for b_idx, b_overall in zip(boot_draws, boot_overall):
+    boot_gap_arr = np.full(len(boot_draws), np.nan, dtype=float)
+    for b_pos, (b_idx, b_overall) in enumerate(zip(boot_draws, boot_overall)):
         sub_rows = b_idx[sl.mask[b_idx]]
         if len(sub_rows) < 3:
             continue
@@ -294,16 +330,31 @@ def _score_slice_candidate(
             positive_class=positive_class,
             row_correct=row_correct,
         )
-        boot_gaps.append(
+        boot_gap_arr[b_pos] = (
             (b_overall - b_slice) if problem_type == "Classification" else (b_slice - b_overall) / max(b_overall, 1e-9)
         )
 
-    if len(boot_gaps) >= 5:
-        ci_low = float(np.percentile(boot_gaps, 2.5))
-        ci_high = float(np.percentile(boot_gaps, 97.5))
+    valid_gaps = boot_gap_arr[np.isfinite(boot_gap_arr)]
+    if len(valid_gaps) >= 5:
+        marginal_ci_low = float(np.percentile(valid_gaps, 2.5))
+        marginal_ci_high = float(np.percentile(valid_gaps, 97.5))
+        se_raw = float(np.std(valid_gaps, ddof=1))
     else:
-        ci_low = float(gap)
-        ci_high = float(gap)
+        marginal_ci_low = float(gap)
+        marginal_ci_high = float(gap)
+        se_raw = 0.0
+
+    # Apply small-cluster degrees-of-freedom inflation when cluster count in the slice is small.
+    cluster_scale = 1.0
+    if slice_n_groups is not None and slice_n_groups >= 2:
+        t_crit = float(student_t.ppf(0.975, df=max(slice_n_groups - 1, 1)))
+        cluster_scale = math.sqrt(slice_n_groups / (slice_n_groups - 1.0)) * (t_crit / _Z_975)
+
+    ci_low = marginal_ci_low
+    ci_high = marginal_ci_high
+    if slice_n_groups is not None and se_raw > 0.0 and cluster_scale > 1.0:
+        ci_low = float(gap - _Z_975 * se_raw * cluster_scale)
+        ci_high = float(gap + _Z_975 * se_raw * cluster_scale)
 
     entry: dict[str, Any] = {
         "slice": sl.name,
@@ -316,15 +367,65 @@ def _score_slice_candidate(
         "gap": round(float(gap), 6),
         "ci_low": round(ci_low, 6),
         "ci_high": round(ci_high, 6),
-        "ci_excludes_zero": bool(ci_low > 0.0),
+        "marginal_ci_low": round(marginal_ci_low, 6),
+        "marginal_ci_high": round(marginal_ci_high, 6),
+        "ci_excludes_zero": bool(len(valid_gaps) >= 5 and ci_low > 0.0),
     }
+    if slice_n_groups is not None:
+        entry["slice_groups"] = int(slice_n_groups)
     if pos_mask is not None:
         entry["prevalence"] = round(float(pos_mask[sl.mask].mean()), 6)
     if residuals is not None:
         sl_res = residuals[sl.mask]
         entry["mean_residual"] = round(float(sl_res.mean()), 6)
         entry["slice_rmse"] = round(float(np.sqrt(np.mean(sl_res**2))), 6)
-    return entry
+    return entry, boot_gap_arr, se_raw, cluster_scale
+
+
+def _apply_simultaneous_slice_inference(
+    scored: list[tuple[dict[str, Any], np.ndarray, float, float]],
+) -> tuple[list[dict[str, Any]], float | None]:
+    """Adjust slice CIs simultaneously across K > 1 slices via centered Studentized Westfall-Young max-T."""
+    if len(scored) <= 1:
+        entries = [item[0] for item in scored]
+        for entry in entries:
+            entry["fwer_adjusted"] = False
+        return entries, None
+
+    n_boot = len(scored[0][1])
+    max_z = np.zeros(n_boot, dtype=float)
+    any_valid = False
+    for entry, boot_arr, se_raw, _ in scored:
+        if se_raw <= 0.0:
+            continue
+        any_valid = True
+        centered_z = np.abs(boot_arr - float(entry["gap"])) / se_raw
+        centered_z = np.where(np.isfinite(centered_z), centered_z, 0.0)
+        max_z = np.maximum(max_z, centered_z)
+
+    if not any_valid:
+        entries = [item[0] for item in scored]
+        for entry in entries:
+            entry["fwer_adjusted"] = False
+        return entries, None
+
+    c_sim = max(float(np.quantile(max_z, 0.95)), _Z_975)
+    adjusted_entries: list[dict[str, Any]] = []
+    for entry, boot_arr, se_raw, cluster_scale in scored:
+        n_valid = int(np.isfinite(boot_arr).sum())
+        gap_val = float(entry["gap"])
+        if n_valid >= 5 and se_raw > 0.0:
+            half_width = c_sim * se_raw * cluster_scale
+            sim_low = float(gap_val - half_width)
+            sim_high = float(gap_val + half_width)
+            entry["ci_low"] = round(sim_low, 6)
+            entry["ci_high"] = round(sim_high, 6)
+            entry["ci_excludes_zero"] = bool(sim_low > 0.0)
+        else:
+            entry["ci_excludes_zero"] = False
+        entry["fwer_adjusted"] = True
+        adjusted_entries.append(entry)
+    return adjusted_entries, round(c_sim, 4)
 
 
 def _build_worst_slice_output(
@@ -334,9 +435,11 @@ def _build_worst_slice_output(
     overall_score: float,
     min_required: int,
     skipped_small: int,
+    skipped_insufficient_support: int,
     n_total: int,
     bootstrap_unit: str,
     n_bootstrap_groups: int | None,
+    simultaneous_critical_z: float | None,
     notes: list[str],
     policy: EvaluationPolicy,
     seed: int,
@@ -344,6 +447,7 @@ def _build_worst_slice_output(
     evaluated.sort(key=lambda item: (-float(item["gap"]), -int(item["support"]), str(item["slice"])))
     worst = evaluated[0]
     failing = [item for item in evaluated if item["gap"] > policy.max_worst_slice_gap and item["ci_excludes_zero"]]
+    ci_kind = "simultaneous max-T" if simultaneous_critical_z is not None else "95%"
 
     if failing:
         reported_worst = failing[0]
@@ -351,7 +455,7 @@ def _build_worst_slice_output(
         msg = (
             f"Worst slice {reported_worst['slice']} (n={reported_worst['support']}, {metric_name}={reported_worst['slice_score']:.4f}) "
             f"shows gap={reported_worst['gap']:.4f} "
-            f"(95% {bootstrap_unit}-bootstrap CI [{reported_worst['ci_low']:.4f}, {reported_worst['ci_high']:.4f}]) > "
+            f"({ci_kind} {bootstrap_unit}-bootstrap CI [{reported_worst['ci_low']:.4f}, {reported_worst['ci_high']:.4f}]) > "
             f"max_worst_slice_gap={policy.max_worst_slice_gap:.4f}."
         )
     elif worst["gap"] > policy.max_worst_slice_gap and not worst["ci_excludes_zero"]:
@@ -359,7 +463,7 @@ def _build_worst_slice_output(
         status = CheckStatus.PASS
         msg = (
             f"Worst slice {worst['slice']} (n={worst['support']}, {metric_name}={worst['slice_score']:.4f}) "
-            f"has point gap={worst['gap']:.4f}, but 95% {bootstrap_unit}-bootstrap CI [{worst['ci_low']:.4f}, {worst['ci_high']:.4f}] includes 0 "
+            f"has point gap={worst['gap']:.4f}, but {ci_kind} {bootstrap_unit}-bootstrap CI [{worst['ci_low']:.4f}, {worst['ci_high']:.4f}] includes 0 "
             f"(evaluated {len(evaluated)} slices)."
         )
     else:
@@ -368,7 +472,7 @@ def _build_worst_slice_output(
         msg = (
             f"Worst slice {worst['slice']} (n={worst['support']}, {metric_name}={worst['slice_score']:.4f}) "
             f"gap={worst['gap']:.4f} "
-            f"(95% {bootstrap_unit}-bootstrap CI [{worst['ci_low']:.4f}, {worst['ci_high']:.4f}]) <= "
+            f"({ci_kind} {bootstrap_unit}-bootstrap CI [{worst['ci_low']:.4f}, {worst['ci_high']:.4f}]) <= "
             f"max_worst_slice_gap={policy.max_worst_slice_gap:.4f}."
         )
 
@@ -377,11 +481,15 @@ def _build_worst_slice_output(
         "n_holdout_rows": n_total,
         "slices_evaluated": len(evaluated),
         "skipped_small_slices": skipped_small,
+        "skipped_insufficient_support": skipped_insufficient_support,
         "effective_min_slice_rows": min_required,
         "bootstrap_samples": policy.slice_bootstrap_samples,
         "bootstrap_unit": bootstrap_unit,
+        "fwer_adjusted": simultaneous_critical_z is not None,
         "seed": seed,
     }
+    if simultaneous_critical_z is not None:
+        evidence_payload["simultaneous_critical_z"] = simultaneous_critical_z
     if n_bootstrap_groups is not None:
         evidence_payload["n_holdout_groups"] = n_bootstrap_groups
 
@@ -389,6 +497,7 @@ def _build_worst_slice_output(
         "worst_slice": reported_worst,
         "failing_slices_count": len(failing),
         "bootstrap_unit": bootstrap_unit,
+        "fwer_adjusted": simultaneous_critical_z is not None,
     }
     if notes:
         details_payload["notes"] = notes
@@ -410,11 +519,15 @@ def _build_worst_slice_output(
         "overall_score": round(overall_score, 6),
         "effective_min_slice_rows": min_required,
         "skipped_small_slices": skipped_small,
+        "skipped_insufficient_support": skipped_insufficient_support,
         "slices_evaluated": len(evaluated),
         "bootstrap_unit": bootstrap_unit,
+        "fwer_adjusted": simultaneous_critical_z is not None,
         "worst_slice": reported_worst,
         "slices": evaluated,
     }
+    if simultaneous_critical_z is not None:
+        summary["simultaneous_critical_z"] = simultaneous_critical_z
     if n_bootstrap_groups is not None:
         summary["n_holdout_groups"] = n_bootstrap_groups
     if notes:
@@ -547,6 +660,72 @@ def evaluate_slices(
         groups,
         rng,
     )
+    group_keys_arr = (
+        np.asarray([str(g) for g in groups], dtype=object) if bootstrap_unit == "group" and groups is not None else None
+    )
+
+    supported_slices: list[tuple[_CandidateSlice, int | None]] = []
+    skipped_insufficient_support = 0
+    for sl in candidates:
+        ok, _, n_slice_grp = _has_sufficient_slice_support(
+            sl,
+            problem_type=problem_type,
+            metric_name=metric_name,
+            y_true_arr=y_true_arr,
+            positive_class=positive_class,
+            min_required=min_required,
+            group_keys_arr=group_keys_arr,
+        )
+        if ok:
+            supported_slices.append((sl, n_slice_grp))
+        else:
+            skipped_insufficient_support += 1
+
+    if not supported_slices:
+        reason_suffix = (
+            f"clusters (>= {_MIN_SLICE_GROUPS} distinct groups)"
+            if bootstrap_unit == "group"
+            else f"{metric_name} class support"
+        )
+        notes.append(
+            f"All {len(candidates)} candidate slices lacked sufficient {reason_suffix} for reliable inference."
+        )
+        res = CheckResult(
+            check_id="worst_slice",
+            status=CheckStatus.SKIPPED,
+            message=(
+                f"Worst-slice evaluation skipped: {len(candidates)} candidate slice(s) met min row support "
+                f"but lacked sufficient {reason_suffix}."
+            ),
+            threshold=policy.max_worst_slice_gap,
+            check_version="1",
+            sufficient_evidence=False,
+            evidence={
+                "metric": metric_name,
+                "n_holdout_rows": n_total,
+                "effective_min_slice_rows": min_required,
+                "skipped_small_slices": skipped_small,
+                "skipped_insufficient_support": skipped_insufficient_support,
+                "bootstrap_unit": bootstrap_unit,
+            },
+        )
+        return res, {
+            "status": "SKIPPED",
+            "metric": metric_name,
+            "overall_score": round(overall_score, 6),
+            "effective_min_slice_rows": min_required,
+            "skipped_small_slices": skipped_small,
+            "skipped_insufficient_support": skipped_insufficient_support,
+            "bootstrap_unit": bootstrap_unit,
+            "slices": [],
+            "notes": notes,
+        }
+
+    if skipped_insufficient_support > 0:
+        notes.append(
+            f"Skipped {skipped_insufficient_support} candidate slice(s) due to insufficient positive/minority class or cluster support."
+        )
+
     boot_overall = [
         _score_subset_with_fast_path(
             y_true_arr,
@@ -559,7 +738,7 @@ def evaluate_slices(
         )
         for idx in boot_draws
     ]
-    evaluated = [
+    scored_raw = [
         _score_slice_candidate(
             sl,
             n_total=n_total,
@@ -574,9 +753,11 @@ def evaluate_slices(
             residuals=residuals,
             boot_draws=boot_draws,
             boot_overall=boot_overall,
+            slice_n_groups=n_slice_grp,
         )
-        for sl in candidates
+        for sl, n_slice_grp in supported_slices
     ]
+    evaluated, simultaneous_critical_z = _apply_simultaneous_slice_inference(scored_raw)
 
     return _build_worst_slice_output(
         evaluated=evaluated,
@@ -584,9 +765,11 @@ def evaluate_slices(
         overall_score=overall_score,
         min_required=min_required,
         skipped_small=skipped_small,
+        skipped_insufficient_support=skipped_insufficient_support,
         n_total=n_total,
         bootstrap_unit=bootstrap_unit,
         n_bootstrap_groups=n_bootstrap_groups,
+        simultaneous_critical_z=simultaneous_critical_z,
         notes=notes,
         policy=policy,
         seed=seed,

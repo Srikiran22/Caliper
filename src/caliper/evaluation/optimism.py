@@ -108,23 +108,21 @@ def _paired_ci(
         margin = float(student_t.ppf(0.975, df=n - 1) * (std / math.sqrt(n)))
         return mean - margin, mean + margin, ci_method, float(n)
 
+    f_ov = min(max(window_overlap_fraction, 0.0), 0.99)
     centered = values - mean
     gamma_0 = float(np.dot(centered, centered) / n)
-    max_lag = min(n - 2, max(1, math.ceil(1.0 / max(1.0 - window_overlap_fraction, 0.05)) - 1))
-    vif_emp = 1.0
-    if gamma_0 > 0.0 and max_lag >= 1:
-        for lag in range(1, max_lag + 1):
-            gamma_lag = float(np.dot(centered[lag:], centered[:-lag]) / n)
-            weight = 1.0 - (lag / (max_lag + 1.0))
-            acf_pos = max(0.0, gamma_lag / gamma_0)
-            vif_emp += 2.0 * weight * acf_pos
+    max_lag = min(n - 1, max(1, math.ceil(1.0 / max(1.0 - f_ov, 0.05)) - 1))
+    vif = 1.0
+    for lag in range(1, max_lag + 1):
+        overlap_k = max(0.0, 1.0 - lag * (1.0 - f_ov))
+        acf_emp = (float(np.dot(centered[lag:], centered[:-lag]) / n) / gamma_0) if gamma_0 > 0.0 else 0.0
+        weight = 1.0 - (lag / (max_lag + 1.0))
+        vif += 2.0 * weight * max(acf_emp, overlap_k)
 
-    # Account for shared observations across consecutive sliding test windows even on short series.
-    overlap_floor = 1.0 / max(1.0 - 0.5 * min(max(window_overlap_fraction, 0.0), 0.99), 0.25)
-    vif = max(vif_emp, overlap_floor)
-    n_eff = max(2.0, float(n) / vif)
-    df_eff = max(1.0, n_eff - 1.0)
-    margin = float(student_t.ppf(0.975, df=df_eff) * (std / math.sqrt(n_eff)))
+    # Correct finite-sample downward bias of sample variance s^2 under positive overlap correlation.
+    s_corr = std * math.sqrt((n - 1.0) / max(float(n) - min(vif, float(n) - 1.5), 1.5))
+    n_eff = max(1.5, float(n) / vif)
+    margin = float(student_t.ppf(0.975, df=max(1.0, float(n) - 1.0)) * s_corr * math.sqrt(vif / float(n)))
     return mean - margin, mean + margin, ci_method, round(n_eff, 4)
 
 

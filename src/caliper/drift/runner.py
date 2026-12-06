@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,6 +11,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
@@ -323,15 +325,46 @@ def _evaluate_numeric_feature_drift(
     return fields, ks_pair
 
 
+def _missingness_two_proportion_pvalue(
+    ref_miss_rate: float,
+    n_ref_rows: int,
+    cur_miss_rate: float,
+    n_cur_rows: int,
+) -> float | None:
+    if n_ref_rows <= 0 or n_cur_rows <= 0:
+        return None
+    n1 = float(n_ref_rows)
+    n2 = float(n_cur_rows)
+    k1 = max(0.0, min(n1, ref_miss_rate * n1))
+    k2 = max(0.0, min(n2, cur_miss_rate * n2))
+    p_pool = (k1 + k2) / (n1 + n2)
+    if p_pool <= 0.0 or p_pool >= 1.0:
+        return 1.0
+    se = math.sqrt(p_pool * (1.0 - p_pool) * (1.0 / n1 + 1.0 / n2))
+    if se <= 0.0:
+        return 1.0
+    z = abs(cur_miss_rate - ref_miss_rate) / se
+    return float(math.erfc(z / math.sqrt(2.0)))
+
+
 def _evaluate_feature_record(
     col: str,
     prof_col: dict[str, Any],
     cur_s: pd.Series,
     ref_sampled: pd.DataFrame | None,
     *,
+    ref_sample_rows: int,
     critical_set: set[str],
     drift_policy: DriftPolicy,
-) -> tuple[dict[str, Any], tuple[float, float] | None, float | None, bool, bool]:
+) -> tuple[
+    dict[str, Any],
+    tuple[float, float] | None,
+    tuple[float, float] | None,
+    float | None,
+    tuple[float, bool] | None,
+    bool,
+    bool,
+]:
     ref_dtype = str(prof_col["dtype"])
     cur_dtype = str(cur_s.dtype)
     dtype_match = ref_dtype == cur_dtype
@@ -339,12 +372,18 @@ def _evaluate_feature_record(
     ref_miss = float(prof_col["missing_rate"])
     cur_miss = float(cur_s.isna().mean())
     miss_shift = round(cur_miss - ref_miss, 6)
+    n_cur_rows = int(len(cur_s))
 
     reasons: list[str] = []
     if not dtype_match:
         reasons.append(f"dtype shifted {ref_dtype} -> {cur_dtype}")
-    if abs(miss_shift) >= drift_policy.max_missingness_shift:
-        reasons.append(f"missingness shift {miss_shift:+.3f}")
+
+    miss_too_small = min(ref_sample_rows, n_cur_rows) < drift_policy.min_samples_for_significance
+    miss_pval = (
+        _missingness_two_proportion_pvalue(ref_miss, ref_sample_rows, cur_miss, n_cur_rows)
+        if not miss_too_small
+        else None
+    )
 
     is_num = prof_col["kind"] == "numeric" and is_numeric_series(cur_s)
     n_ref_col = int(prof_col.get("non_null_count", 0))
@@ -364,10 +403,13 @@ def _evaluate_feature_record(
         "missing_rate_reference": round(ref_miss, 6),
         "missing_rate_current": round(cur_miss, 6),
         "missingness_shift": miss_shift,
+        "missingness_pvalue": round(miss_pval, 6) if miss_pval is not None else None,
+        "missingness_qvalue": None,
     }
 
     ks_pair: tuple[float, float] | None = None
-    unseen_rate: float | None = None
+    tvd_pair: tuple[float, float] | None = None
+    unseen_entry: tuple[float, bool] | None = None
     if is_num:
         num_fields, ks_pair = _evaluate_numeric_feature_drift(
             col,
@@ -388,38 +430,82 @@ def _evaluate_feature_record(
                 prof_col.get("category_frequencies", {}),
                 cur_s,
                 ref_probs_already=True,
+                ref_count=n_ref_col,
             )
         )
         tvd = cat_info["tvd"]
-        unseen_rate = float(cat_info["unseen_category_rate"])
-        if tvd is not None and float(tvd) >= drift_policy.max_tvd and not too_small:
+        tvd_pval = cat_info.get("tvd_pvalue")
+        if tvd is not None and tvd_pval is not None and not too_small:
+            tvd_pair = (float(tvd), float(tvd_pval))
+        elif tvd is not None and float(tvd) >= drift_policy.max_tvd and not too_small:
             reasons.append(f"tvd={tvd:.3f} >= {drift_policy.max_tvd:.3f}")
+
+        unseen_rate = float(cat_info["unseen_category_rate"])
+        unseen_rows = int(cat_info.get("unseen_category_rows", 0))
+        unseen_flagged = False
+        unseen_pval: float | None = None
         if unseen_rate > drift_policy.max_unseen_category_rate:
+            if drift_policy.max_unseen_category_rate <= 0.0:
+                unseen_flagged = True
+            elif n_cur_col > 0:
+                unseen_pval = float(
+                    stats.binomtest(
+                        unseen_rows,
+                        n_cur_col,
+                        drift_policy.max_unseen_category_rate,
+                        alternative="greater",
+                    ).pvalue
+                )
+                unseen_flagged = unseen_pval < drift_policy.fdr_alpha
+        cat_info["unseen_pvalue"] = round(unseen_pval, 6) if unseen_pval is not None else None
+        cat_info["tvd_qvalue"] = None
+        if unseen_flagged:
             reasons.append(f"unseen_category_rate={unseen_rate:.4f} > {drift_policy.max_unseen_category_rate:.4f}")
+        unseen_entry = (unseen_rate, unseen_flagged)
         rec.update(cat_info)
     else:
         rec["kind"] = "type_mismatch"
 
     rec["reasons"] = reasons
     rec["drifted"] = bool(reasons)
-    return rec, ks_pair, unseen_rate, not dtype_match, too_small
+    return rec, ks_pair, tvd_pair, miss_pval, unseen_entry, not dtype_match, too_small
 
 
 def _apply_bh_fdr(
     feature_records: list[dict[str, Any]],
     ks_queue: list[tuple[int, float, float]],
-    fdr_alpha: float,
+    tvd_queue: list[tuple[int, float, float]],
+    miss_queue: list[tuple[int, float, float]],
+    drift_policy: DriftPolicy,
 ) -> None:
-    if not ks_queue:
-        return
-    adj_qvals = benjamini_hochberg_correction([item[2] for item in ks_queue])
-    for (idx_rec, ks_stat, _), q_val in zip(ks_queue, adj_qvals):
-        feature_records[idx_rec]["ks_qvalue"] = round(q_val, 6)
-        if q_val < fdr_alpha:
-            feature_records[idx_rec]["reasons"].append(
-                f"ks_qvalue={q_val:.4f} < {fdr_alpha:.3f} (ks_stat={ks_stat:.3f})"
-            )
-            feature_records[idx_rec]["drifted"] = True
+    fdr_alpha = drift_policy.fdr_alpha
+    if ks_queue:
+        adj_qvals = benjamini_hochberg_correction([item[2] for item in ks_queue])
+        for (idx_rec, ks_stat, _), q_val in zip(ks_queue, adj_qvals):
+            feature_records[idx_rec]["ks_qvalue"] = round(q_val, 6)
+            if q_val < fdr_alpha:
+                feature_records[idx_rec]["reasons"].append(
+                    f"ks_qvalue={q_val:.4f} < {fdr_alpha:.3f} (ks_stat={ks_stat:.3f})"
+                )
+                feature_records[idx_rec]["drifted"] = True
+
+    if tvd_queue:
+        adj_tvd_qvals = benjamini_hochberg_correction([item[2] for item in tvd_queue])
+        for (idx_rec, tvd_val, _), q_val in zip(tvd_queue, adj_tvd_qvals):
+            feature_records[idx_rec]["tvd_qvalue"] = round(q_val, 6)
+            if tvd_val >= drift_policy.max_tvd and q_val < fdr_alpha:
+                feature_records[idx_rec]["reasons"].append(
+                    f"tvd={tvd_val:.3f} >= {drift_policy.max_tvd:.3f} (q={q_val:.4f})"
+                )
+                feature_records[idx_rec]["drifted"] = True
+
+    if miss_queue:
+        adj_miss_qvals = benjamini_hochberg_correction([item[2] for item in miss_queue])
+        for (idx_rec, miss_shift, _), q_val in zip(miss_queue, adj_miss_qvals):
+            feature_records[idx_rec]["missingness_qvalue"] = round(q_val, 6)
+            if abs(miss_shift) >= drift_policy.max_missingness_shift and q_val < fdr_alpha:
+                feature_records[idx_rec]["reasons"].append(f"missingness shift {miss_shift:+.3f} (q={q_val:.4f})")
+                feature_records[idx_rec]["drifted"] = True
 
 
 def _build_drift_checks(
@@ -432,7 +518,7 @@ def _build_drift_checks(
     drifted_features: list[str],
     critical_drifted: list[str],
     small_sample_features: list[str],
-    categorical_unseen_rates: list[tuple[str, float]],
+    categorical_unseen_rates: list[tuple[str, float, bool]],
     critical_set: set[str],
     sample_note: str | None,
     ref_total_rows: int,
@@ -508,8 +594,8 @@ def _build_drift_checks(
             check_version="1",
         )
     else:
-        worst_cat_col, worst_unseen_rate = max(categorical_unseen_rates, key=lambda x: x[1])
-        offending_unseen = [c for c, r in categorical_unseen_rates if r > drift_policy.max_unseen_category_rate]
+        worst_cat_col, worst_unseen_rate, _ = max(categorical_unseen_rates, key=lambda x: x[1])
+        offending_unseen = [c for c, _, flag in categorical_unseen_rates if flag]
         if offending_unseen:
             crit_unseen = sorted(set(offending_unseen) & critical_set)
             should_fail_unseen = drift_policy.fail_on_drift or bool(crit_unseen)
@@ -699,31 +785,39 @@ def run_drift(
 
     feature_records: list[dict[str, Any]] = []
     ks_queue: list[tuple[int, float, float]] = []
-    categorical_unseen_rates: list[tuple[str, float]] = []
+    tvd_queue: list[tuple[int, float, float]] = []
+    miss_queue: list[tuple[int, float, float]] = []
+    categorical_unseen_rates: list[tuple[str, float, bool]] = []
     dtype_shifts: list[str] = []
     small_sample_features: list[str] = []
     critical_set = set(drift_policy.critical_features)
 
     for col in common_cols:
-        rec, ks_pair, unseen_rate, has_dtype_shift, too_small = _evaluate_feature_record(
+        rec, ks_pair, tvd_pair, miss_pval, unseen_entry, has_dtype_shift, too_small = _evaluate_feature_record(
             col,
             active_profile.columns[col],
             cur_sampled[col],
             ref_sampled,
+            ref_sample_rows=ref_sample_rows,
             critical_set=critical_set,
             drift_policy=drift_policy,
         )
+        idx_rec = len(feature_records)
         if has_dtype_shift:
             dtype_shifts.append(col)
         if too_small:
             small_sample_features.append(col)
         if ks_pair is not None:
-            ks_queue.append((len(feature_records), ks_pair[0], ks_pair[1]))
-        if unseen_rate is not None:
-            categorical_unseen_rates.append((col, unseen_rate))
+            ks_queue.append((idx_rec, ks_pair[0], ks_pair[1]))
+        if tvd_pair is not None:
+            tvd_queue.append((idx_rec, tvd_pair[0], tvd_pair[1]))
+        if miss_pval is not None:
+            miss_queue.append((idx_rec, float(rec["missingness_shift"]), miss_pval))
+        if unseen_entry is not None:
+            categorical_unseen_rates.append((col, unseen_entry[0], unseen_entry[1]))
         feature_records.append(rec)
 
-    _apply_bh_fdr(feature_records, ks_queue, drift_policy.fdr_alpha)
+    _apply_bh_fdr(feature_records, ks_queue, tvd_queue, miss_queue, drift_policy)
     drifted_features = [r["feature"] for r in feature_records if r["drifted"]]
     critical_drifted = sorted((set(drifted_features) | set(missing_in_current)) & critical_set)
     sample_note = (

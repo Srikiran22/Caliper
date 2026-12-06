@@ -637,3 +637,101 @@ class Phase3EvaluationTests(unittest.TestCase):
             self.assertEqual(sum_sm["metric"], sm)
             self.assertIn("worst_slice", sum_sm)
             self.assertIsNotNone(chk_sm.metric)
+
+    def test_simultaneous_slice_inference_and_support_guards(self) -> None:
+        from caliper.evaluation.optimism import _paired_ci
+
+        rng = np.random.default_rng(2026)
+        n = 300
+        X = pd.DataFrame(
+            {
+                "c1": rng.choice(["a", "b", "c"], size=n),
+                "c2": rng.choice(["x", "y"], size=n),
+                "n1": rng.normal(size=n),
+            }
+        )
+        # 5% imbalance null with recall slice metric: tiny-positive slices skipped, K>1 FWER adjusted
+        y_true = (rng.uniform(size=n) < 0.05).astype(int)
+        y_pred = y_true.copy()
+        chk_k1, sum_k1 = evaluate_slices(
+            X[["c2"]],
+            y_true,
+            y_pred,
+            problem_type="Classification",
+            policy=EvaluationPolicy(min_slice_rows=40, max_slices=1, slice_cols=("c2",)),
+            positive_class=1,
+            seed=11,
+        )
+        self.assertFalse(sum_k1["fwer_adjusted"])
+        self.assertEqual(chk_k1.evidence["fwer_adjusted"], False)
+
+        _, sum_k = evaluate_slices(
+            X,
+            y_true,
+            y_pred,
+            problem_type="Classification",
+            policy=EvaluationPolicy(min_slice_rows=40, max_slices=10, slice_metric="recall"),
+            positive_class=1,
+            seed=11,
+        )
+        self.assertIn("skipped_insufficient_support", sum_k)
+        self.assertGreater(sum_k["skipped_insufficient_support"], 0)
+
+        # Simultaneous max-T widening when K > 1 slices are evaluated
+        y_bal = rng.integers(0, 2, size=n)
+        p_bal = np.where(rng.uniform(size=n) < 0.80, y_bal, 1 - y_bal)
+        chk_bal, sum_bal = evaluate_slices(
+            X,
+            y_bal,
+            p_bal,
+            problem_type="Classification",
+            policy=EvaluationPolicy(min_slice_rows=40, max_slices=10),
+            seed=11,
+        )
+        self.assertTrue(sum_bal["fwer_adjusted"])
+        self.assertGreaterEqual(float(chk_bal.evidence["simultaneous_critical_z"]), 1.95)
+        worst = sum_bal["worst_slice"]
+        self.assertLessEqual(float(worst["ci_low"]), float(worst["marginal_ci_low"]) + 1e-6)
+        self.assertGreaterEqual(float(worst["ci_high"]), float(worst["marginal_ci_high"]) - 1e-6)
+
+        # Overlapping window HAC reduces effective sample size strictly below nominal repeats
+        vals = np.array([0.02, -0.01, 0.03, 0.00, 0.01, -0.02, 0.02, 0.01], dtype=float)
+        lo_iid, hi_iid, m_iid, neff_iid = _paired_ci(vals, window_overlap_fraction=0.0)
+        lo_hac, hi_hac, m_hac, neff_hac = _paired_ci(vals, window_overlap_fraction=0.80)
+        self.assertEqual(m_iid, "student_t")
+        self.assertEqual(m_hac, "overlap_hac_t")
+        self.assertEqual(neff_iid, 8.0)
+        self.assertLess(neff_hac, 4.0)
+        self.assertGreater(hi_hac - lo_hac, hi_iid - lo_iid)
+
+    def test_calibration_debiased_metrics_and_small_holdout_inconclusive(self) -> None:
+        from caliper.evaluation.calibration import evaluate_calibration_gate
+
+        rng = np.random.default_rng(314)
+        n = 100
+        eta = rng.normal(size=n)
+        probs = 1.0 / (1.0 + np.exp(-eta))
+        y = (rng.uniform(size=n) < probs).astype(int)
+        cal = compute_calibration_metrics(y, probs, positive_class=1, n_bins=10, binning="uniform")
+        self.assertIn("debiased_rms_ce", cal)
+        self.assertIn("expected_null_ece_noise", cal)
+        self.assertFalse(cal["finite_sample_reliable"])
+
+        proba_2d = np.column_stack([1.0 - probs, probs])
+        chk, summ = evaluate_calibration_gate(
+            problem_type="Classification",
+            classes=[0, 1],
+            has_predict_proba=True,
+            policy=EvaluationPolicy(max_ece=0.08, calibration_bins=10, min_calibration_positives=5),
+            positive_class=1,
+            y_oof_true=y,
+            calibrated_oof_proba=proba_2d,
+            y_test_true=y,
+            calibrated_test_proba=proba_2d,
+            calibration_applied=True,
+            calibration_skipped_reason=None,
+            min_fold_train_positives=int(y.sum()),
+        )
+        self.assertEqual(chk.status, CheckStatus.SKIPPED)
+        self.assertFalse(chk.sufficient_evidence)
+        self.assertEqual(summ["status"], "SKIPPED")
