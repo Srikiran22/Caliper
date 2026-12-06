@@ -4,23 +4,23 @@ This report evaluates **Caliper `3.0.0`** side-by-side against **Evidently `0.7.
 
 > **Scope & methodology fairness:** Caliper, Evidently, and Deepchecks solve overlapping but non-identical parts of the tabular ML lifecycle. Deepchecks requires explicit suite/condition wrappers and environment pins (`scikit-learn == 1.5.2`, `setuptools < 81`); Evidently `0.7.23` uses `Report([DataDriftPreset()])` (requiring `pandas < 2.3`). Fault checks without an equivalent API in a competitor are recorded as `Not Supported` rather than zero-recall misses.
 
-## 1. Fault-Detection, Negative Controls & Resource Usage (`parkinsons`, `bank_marketing_temporal`, `uci_bike_sharing`)
+## 1. Fault-Detection, Negative Controls & Resource Usage (`parkinsons`, `bank_marketing_temporal`, `uci_bike_sharing`, `uci_diabetes_hospitals`)
 
-Measured across comparable seeded splits (`parkinsons` `195 x 22`, `bank_marketing_temporal` `600 x 10`, `uci_bike_sharing` `17,379 x 12`):
+Measured across comparable seeded splits (`parkinsons` `195 x 22`, `bank_marketing_temporal` `600 x 10`, `uci_bike_sharing` `17,379 x 12`, `uci_diabetes_hospitals` `15,000 x 47`):
 
 | Scenario | Trials | Caliper | Deepchecks | Evidently (`Col / Preset`) | Time (s): Cal / DC / Ev | Peak MB: Cal / DC / Ev |
 |---|---:|---:|---:|---:|---:|---:|
-| `F1_exact_duplicate_overlap` | 5 | `5/5` (`1.00`) | `5/5` (`1.00`*) | Not Supported | `4.99 / 3.65 / —` | `15.08 / 33.36 / —` |
-| `F2_type_normalized_duplicate` | 5 | `5/5` (`1.00`) | `5/5` (`1.00`*) | Not Supported | `6.30 / 3.65 / —` | `14.88 / 33.34 / —` |
-| `F3_group_leakage` | 4 | `4/4` (`1.00`) | Not Native** | Not Supported | `1.03 / — / —` | `0.45 / — / —` |
-| `F4_temporal_lookahead` | 5 | `5/5` (`1.00`) | `5/5` (`1.00`) | Not Supported | `5.23 / 0.79 / —` | `17.16 / 5.77 / —` |
-| `F6_target_proxy_feature` | 5 | `5/5` (`1.00`) | `5/5` (`1.00`) | Not Supported | `5.27 / 9.54 / —` | `16.39 / 4.86 / —` |
-| `F7_near_duplicate_noise` ($10^{-3}\sigma$) | 5 | `0/5` (`0.00`) | `0/5` (`0.00`) | Not Supported | `6.24 / 3.67 / —` | `15.09 / 34.22 / —` |
-| `F8_renamed_group_ids` | 4 | `0/4` (`0.00`) | Not Native** | Not Supported | `1.01 / — / —` | `0.45 / — / —` |
-| `F10_covariate_drift_1.5sd` | 5 | `5/5` (`1.00`) | `5/5` (`1.00`) | `1.00 / 0.00` | `3.39 / 13.89 / 28.49` | `5.20 / 5.62 / 8.45` |
-| `F10b_covariate_drift_0.5sd` | 5 | `4/5` (`0.80`) | `4/5` (`0.80`) | `1.00 / 0.00` | `3.38 / 14.10 / 29.20` | `5.20 / 5.30 / 7.81` |
-| `F11_unseen_categorical_15pct` | 2 | `2/2` (`1.00`) | `2/2` (`1.00`) | `1.00 / 0.00` | `0.24 / 0.08 / 4.23` | `0.19 / 0.15 / 2.27` |
-| `N1_iid_no_shift` (Null FPR) | 5 | `0/5` (`0.00`) | `1/5` (`0.20`) | `0.20 / 0.00` | `3.37 / 14.16 / 29.05` | `5.20 / 5.60 / 8.23` |
+| `F1_exact_duplicate_overlap` | 8 | `8/8` (`1.00`) | `8/8` (`1.00`*) | Not Supported | `44.12 / 7.91 / —` | `44.79 / 54.88 / —` |
+| `F2_type_normalized_duplicate` | 8 | `8/8` (`1.00`) | `8/8` (`1.00`*) | Not Supported | `46.89 / 7.87 / —` | `44.66 / 54.89 / —` |
+| `F3_group_leakage` | 7 | `7/7` (`1.00`) | Not Native** | Not Supported | `36.28 / — / —` | `50.63 / — / —` |
+| `F4_temporal_lookahead` | 7 | `7/7` (`1.00`) | `7/7` (`1.00`) | Not Supported | `5.73 / 0.90 / —` | `17.15 / 5.77 / —` |
+| `F6_target_proxy_feature` | 8 | `8/8` (`1.00`) | `8/8` (`1.00`) | Not Supported | `41.99 / 21.95 / —` | `45.68 / 13.75 / —` |
+| `F7_near_duplicate_noise` ($10^{-3}\sigma$) | 8 | `0/8` (`0.00`) | `0/8` (`0.00`) | Not Supported | `44.03 / 7.92 / —` | `44.80 / 55.70 / —` |
+| `F8_renamed_group_ids` | 7 | `0/7` (`0.00`) | Not Native** | Not Supported | `38.04 / — / —` | `50.66 / — / —` |
+| `F10_covariate_drift_1.5sd` | 8 | `8/8` (`1.00`) | `8/8` (`1.00`) | `1.00 / 0.00` | `22.82 / 32.73 / 65.00` | `15.69 / 15.38 / 21.14` |
+| `F10b_covariate_drift_0.5sd` | 8 | `7/8` (`0.88`) | `7/8` (`0.88`) | `1.00 / 0.00` | `22.42 / 30.03 / 72.47` | `15.69 / 15.43 / 21.46` |
+| `F11_unseen_categorical_15pct` | 4 | `4/4` (`1.00`) | `4/4` (`1.00`) | `1.00 / 0.00` | `18.49 / 0.57 / 28.23` | `15.68 / 15.89 / 21.78` |
+| `N1_iid_no_shift` (Null FPR) | 8 | `0/8` (`0.00`) | `2/8` (`0.25`) | `0.38 / 0.00` | `21.61 / 29.54 / 62.71` | `15.68 / 15.40 / 21.58` |
 
 \* `TrainTestSamplesMix` in Deepchecks defaults to `max_ratio = 0.05`, which silently passes `~2%` overlap unless explicitly overridden to `max_ratio = 0.0` (used here for parity).
 \** Deepchecks checks `IndexTrainTestLeakage` on a single `index_name`; when datasets carry both row `id_col` and entity `group_col`, `IndexTrainTestLeakage` cannot protect `group_col` simultaneously without custom preprocessing.
@@ -35,18 +35,19 @@ Tested on [`benchmarks/data/uci_diabetes_hospitals.csv`](../../benchmarks/data/u
 
 ## 3. Controlled Statistical False-Positive Experiments
 
-### 3.1 Multi-Column IID Drift Null (`10` Gaussian + `3` Zipf-12 categoricals, `N = 200`, `20` trials)
+### 3.1 Multi-Column IID Drift Null (`10` Gaussian + `3` Zipf-12 categoricals, `N = 200`, `100` trials)
 
-- **Caliper `run_drift` (BH-FDR + $\chi^2$ + binomial):** `0.05` (`1 / 20`) false-alarm rate.
-- **Deepchecks `FeatureDrift` (`KS/Cramer's V >= 0.20`):** `0.00` (`0 / 20`) under large-effect cutoff (`0.20` suppresses small-N sampling noise alongside subtle shifts).
-- **Evidently `DataDriftPreset`:** **`1.00` (`20 / 20`)** at the unadjusted column level (`ValueDrift p < 0.05`), **`0.00` (`0 / 20`)** at preset level (`drift_share = 0.5`).
+- **Caliper `run_drift` (joint BH-FDR + Good-Turing unseen allowance):** `0.01` (`1 / 100`, 95% Wilson CI `[0.0018, 0.0545]`).
+- **Deepchecks `FeatureDrift` (`KS/Cramer's V >= 0.20`):** `0.01` (`1 / 100`, 95% Wilson CI `[0.0018, 0.0545]`) under large-effect cutoff (`0.20` suppresses small-N sampling noise alongside subtle shifts).
+- **Evidently `DataDriftPreset`:** **`0.99` (`99 / 100`, CI `[0.9455, 0.9982]`)** at the unadjusted column level (`ValueDrift p < 0.05`), **`0.00` (`0 / 100`, CI `[0.0000, 0.0370]`)** at preset level (`drift_share = 0.5`).
 
-### 3.2 Subgroup / Slice Performance Evaluation (`N = 600`, `25` trials)
+### 3.2 Subgroup / Slice Performance Evaluation (`N = 600` & `N = 300`)
 
-Comparing `caliper.evaluation.evaluate_slices` against Deepchecks `WeakSegmentsPerformance(score_per_sample=..., max_ratio_change=0.15)`:
+Comparing `caliper.evaluation.evaluate_slices` against Deepchecks `WeakSegmentsPerformance(score_per_sample=..., max_ratio_change=0.15)` (execution errors reported separately from completed outcomes):
 
-- **IID null (constant `18%` error, no subgroup defect):** Caliper **`0.00` (`0 / 25`)** false rejections via Westfall-Young max-T simultaneous CIs; Deepchecks `WeakSegmentsPerformance` raised **`DeepchecksProcessError` in `25 / 25` runs** ("unable to train an error model to find weak segments" when errors lack strong tree predictors).
-- **Planted subgroup defect (`cohort == 'c0'` error `36%` vs `10%`):** Caliper **`1.00` (`25 / 25`)**; Deepchecks **`0.92` (`23 / 25`)**.
+- **IID null (`N = 600`, `50` trials, constant `18%` error):** Caliper **`0.00` (`0 / 50`, CI `[0.0000, 0.0713]`)** via Westfall-Young max-T simultaneous CIs; Deepchecks raised `DeepchecksProcessError` in `48 / 50` runs ("unable to train an error model to find weak segments") and passed (`0 / 2`, CI `[0.0000, 0.6576]`) in the `2` completed runs.
+- **Planted subgroup defect (`N = 600`, `50` trials, `cat1 == 'c0'` error `36%` vs `10%`):** Caliper **`1.00` (`50 / 50`, CI `[0.9287, 1.0000]`)**; Deepchecks **`0.96` (`48 / 50`, CI `[0.8654, 0.9890]`, `0` errors)**.
+- **Small-N IID null (`N = 300`, `25` trials, constant `18%` error):** Caliper **`0.00` (`0 / 25`, CI `[0.0000, 0.1332]`)**; Deepchecks raised `DeepchecksProcessError` in `18 / 25` runs and falsely flagged weak segments in `6 / 7` completed runs (`0.8571`, CI `[0.4869, 0.9743]`).
 
 ## 4. Capability & Limitation Summary
 

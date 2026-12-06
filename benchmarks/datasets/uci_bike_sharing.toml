@@ -12,3 +12,5 @@ time_col = "timestamp"
 id_col = "instant"
 feature_source = "real_uci_hourly_demand"
 metadata_source = "real_hourly_timestamps_no_group"
+# 10/17,379 rows share identical quantized discrete calendar+weather states across distinct dates (<=0.0014/split)
+max_duplicate_overlap_rate = 0.002

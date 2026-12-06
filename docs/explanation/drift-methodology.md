@@ -10,9 +10,10 @@
 
 ## 2. Categorical shifts, novelty & missingness (`caliper.drift.categorical`, `caliper.drift.runner`)
 
-- **Categorical TVD + $\chi^2$ BH-FDR:** Categorical columns compute Total Variation Distance ($\text{TVD} = \frac{1}{2}\sum |p_{\text{ref}}(x) - p_{\text{cur}}(x)| \in [0, 1]$) paired with a two-sample Pearson $\chi^2$ homogeneity test adjusted via Benjamini-Hochberg FDR (`tvd_qvalue < fdr_alpha`, `max_tvd = 0.20`).
-- **Unseen categories:** Tracks the non-null fraction of unseen current categories against `max_unseen_category_rate` (`0.02`), requiring statistical evidence (`unseen_pvalue < fdr_alpha` via exact one-sided binomial excess test) unless `max_unseen_category_rate == 0.0` enforces strict zero-tolerance.
-- **Missingness shift:** Two-proportion $z$-tests across all common columns are BH-FDR adjusted (`missingness_qvalue < fdr_alpha`) alongside magnitude (`|miss_shift| >= max_missingness_shift`).
+- **Joint cross-family BH-FDR:** Rather than adjusting KS, categorical TVD, unseen-category excess, and missingness $p$-values in separate independent queues (which inflates experiment-wide null alarm rates across multiple families to $\approx 1 - (1 - \alpha)^F$), `run_drift()` pools all eligible column-level hypothesis $p$-values across families into a single joint Benjamini-Hochberg FDR adjustment (`fdr_alpha = 0.05`).
+- **Categorical TVD + $\chi^2$:** Categorical columns compute Total Variation Distance ($\text{TVD} = \frac{1}{2}\sum |p_{\text{ref}}(x) - p_{\text{cur}}(x)| \in [0, 1]$) paired with a two-sample Pearson $\chi^2$ homogeneity test (`tvd_qvalue < fdr_alpha` and `tvd >= max_tvd`, `max_tvd = 0.20`).
+- **Unseen categories:** Tracks the non-null fraction of unseen current categories against `max_unseen_category_rate` (`0.02`) plus the finite-reference Good-Turing unseen-mass allowance ($f_1 / N_{\text{ref}}$), requiring statistical significance (`unseen_qvalue < fdr_alpha`) unless `max_unseen_category_rate == 0.0` enforces strict zero-tolerance.
+- **Missingness shift:** Two-proportion $z$-tests across all common columns are jointly BH-FDR adjusted (`missingness_qvalue < fdr_alpha`) alongside practical magnitude (`|miss_shift| >= max_missingness_shift`).
 
 ## 3. Multivariate domain classifier (`--multivariate`)
 

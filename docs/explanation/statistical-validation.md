@@ -46,38 +46,43 @@ Three distinct baseline failure modes appeared at `1,000` trials (`K <= 20` dept
 | `imbalance_p05_recall_k8_n400` (`5%` pos) | Null | 1000 | `0.1420` `[0.1217, 0.1650]` | **`0.0060`** `[0.0028, 0.0130]` (`46` skipped) | `0.4884` |
 | `iid_power_k10_n400_gap10` (`-0.22` drop) | **Power** | 1000 | `0.9930` `[0.9856, 0.9966]` | **`0.9930`** `[0.9856, 0.9966]` | `0.1703` |
 | `cluster_power_g30_group_boot` (`-0.25` drop) | **Power** | 1000 | `0.9720` `[0.9598, 0.9806]` | **`0.7940`** `[0.7678, 0.8179]` | `0.3091` |
+| `cluster_null_g4_group_boot` (`G=4`, 2 cohorts) | Null | 1000 | — | **`0.0000`** `[0.0000, 0.0038]` (`1000` skipped) | — |
+| `cluster_null_g8_unequal_high_het` (`G=8`, `[60..10]`) | Null | 1000 | — | **`0.0000`** `[0.0000, 0.0038]` (`9` skipped) | `0.5590` |
+| `cluster_heavy_imbalance_g6_geff_lt4` ($G_{\text{eff}} < 4$) | Null | 1000 | — | **`0.0000`** `[0.0000, 0.0038]` (`1000` skipped) | — |
+| `partial_null_1bad_9null_k10_n400` (`1` bad + `9` null) | **Power** | 1000 | — | **`0.9770`** `[0.9657, 0.9846]` | `0.1711` |
+| `near_threshold_gap14_vs_10_n600` (`gap~0.14` vs `0.10`) | **Power** | 1000 | — | **`0.7880`** `[0.7616, 0.8122]` | `0.1251` |
 
 Note that `0.0000` observed failures over `1,000` trials carries a 95% Wilson upper bound of `0.0038`, not zero underlying risk, and omitting `groups` on clustered data still permits `15.6%` false rejections (`0.3%` once `groups` are passed).
 
-## 3. Calibration ECE Finite-Sample Bias & Sufficiency (`calibration.py`)
+## 3. Calibration ECE Finite-Sample Bias & Calibrated-Null Gate (`calibration.py`)
 
-Measured over `1,000` Monte Carlo trials per cell with oracle calibrated logistic draws (`true ECE = 0.0`) and miscalibrated alternative (`temperature = 2.5`):
+Measured over `1,000` Monte Carlo trials per cell with oracle calibrated logistic draws (`true ECE = 0.0`) and miscalibrated alternatives (`temperature = 1.8` and `2.5`). In Phase 5A.1, `compute_calibration_metrics()` adds a 500-draw exact binomial calibrated-null reference (`null_ece_p95`, `calibration_null_pvalue`) and bias-centered 95% CI, so `evaluate_calibration_gate()` emits `FAIL` only when `ece > max_ece` **and** `calibration_null_pvalue < 0.05` (otherwise `SKIPPED` / `INCONCLUSIVE`):
 
-| Scenario | $N_{\text{rows}}$ | Pos Rate | Uniform ECE Mean | Quantile ECE Mean | Uniform Sparse Bins | Baseline `> 0.08` Rate `[CI95]` | Debiased RMS CE (Post) | Noise Floor `expected_null_ece_noise` | Gate `PASS / FAIL / SKIP` (`max_ece=0.08`) |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `null_p50_n100_b10` | 100 | 0.50 | `0.1024` | `0.1147` | `2.33` | `0.7810` `[0.7543, 0.8055]` | `0.0337` | `0.1024` | `0 / 0 / 1000` (`INCONCLUSIVE`) |
-| `null_p50_n200_b10` | 200 | 0.50 | `0.0729` | `0.0806` | `1.73` | `0.3520` `[0.3230, 0.3821]` | `0.0244` | `0.0731` | `648 / 352 / 0` |
-| `null_p05_n200_b10` | 200 | 0.05 | `0.0221` | `0.0365` | `7.61` | `0.0000` `[0.0000, 0.0038]` | `0.0169` | `0.0216` | `984 / 0 / 16` |
-| `null_p50_n1000_b10` | 1000 | 0.50 | `0.0328` | `0.0361` | `0.00` | `0.0000` `[0.0000, 0.0038]` | `0.0110` | `0.0329` | `1000 / 0 / 0` |
-| `miscal_temp2.5_n500_b10` | 500 | 0.50 | `0.1435` | `0.1406` | `0.00` | `1.0000` `[0.9962, 1.0000]` | `0.1430` | `0.0405` | `0 / 1000 / 0` (**`100%` power**) |
+| Scenario | $N_{\text{rows}}$ | Pos Rate | Uniform ECE Mean | Quantile ECE Mean | Raw `> 0.08` Rate `[CI95]` | Hardened Gate `FAIL` Rate `[CI95]` | Gate `PASS / FAIL / SKIP` (`max_ece=0.08`) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `null_p50_n100_b10` | 100 | 0.50 | `0.1024` | `0.1147` | `0.7810` `[0.7543, 0.8055]` | **`0.0000`** `[0.0000, 0.0038]` | `0 / 0 / 1000` (`INCONCLUSIVE`) |
+| `null_p50_n200_b10` | 200 | 0.50 | `0.0729` | `0.0806` | `0.3520` `[0.3230, 0.3821]` | **`0.0420`** `[0.0312, 0.0563]` | `648 / 42 / 310` |
+| `null_p05_n200_b10` | 200 | 0.05 | `0.0221` | `0.0365` | `0.0000` `[0.0000, 0.0038]` | `0.0000` `[0.0000, 0.0038]` | `984 / 0 / 16` |
+| `null_p50_n1000_b10` | 1000 | 0.50 | `0.0328` | `0.0361` | `0.0000` `[0.0000, 0.0038]` | `0.0000` `[0.0000, 0.0038]` | `1000 / 0 / 0` |
+| `null_p50_n200_b5` | 200 | 0.50 | `0.0528` | `0.0581` | `0.0830` `[0.0675, 0.1017]` | **`0.0490`** `[0.0373, 0.0642]` | `917 / 49 / 34` |
+| `miscal_temp1.8_p50_n500_b10` | 500 | 0.50 | `0.0972` | `0.0951` | `0.8340` `[0.8097, 0.8558]` | **`0.8340`** `[0.8097, 0.8558]` | `166 / 834 / 0` (**`83.4%` power**) |
+| `miscal_temp2.5_p50_n500_b10` | 500 | 0.50 | `0.1435` | `0.1406` | `1.0000` `[0.9962, 1.0000]` | **`1.0000`** `[0.9962, 1.0000]` | `0 / 1000 / 0` (**`100%` power**) |
 
-**Interpretation & limitation:** Because binned $L_1$ ECE has a strict non-negative finite-sample expectation ($\sum_b w_b \sqrt{\frac{2}{\pi} p_b(1-p_b)/n_b}$), at `N=100` (`noise floor = 0.1024 > 0.08`) `evaluate_calibration_gate()` now fails closed as `SKIPPED` (`sufficient_evidence = false`, yielding `INCONCLUSIVE` in release gates rather than spurious rejections). At `N=200` (`noise floor = 0.0731 < 0.08`), Caliper preserves strict release thresholds (`352/1000` excess under raw L1 ECE `0.08`) while explicitly reporting `debiased_rms_ce = 0.0244`, `expected_null_ece_noise = 0.0731`, and `finite_sample_reliable = False` so operators can widen holdout size or reduce `calibration_bins`.
+**Interpretation:** On balanced `N=200` holdouts (`max_ece=0.08`), false rejections drop from `35.2%` (`352/1000`) under naive raw L1 ECE comparison to **`4.2%` (`42/1000`)**, with `310/1000` borderline noise runs routed to `SKIPPED` (`INCONCLUSIVE`) rather than silent false failures, while retaining `83.4%–100%` power on genuine miscalibration.
 
 ## 4. Distribution Drift False-Positive & Power Rates (`run_drift`)
 
-Phase 5A fixed an inspection bug in the Phase 4 script (which previously read non-existent dictionary keys and masked real alarms) and uncovered two true null over-triggering regimes at `1,000` trials:
+Phase 5A.1 replaces separate per-family BH-FDR queues with **joint cross-family BH-FDR** across all column-level hypothesis tests (`ks`, `tvd`, `missingness`, `unseen`) plus a **Good-Turing finite-reference unseen-mass allowance** ($f_1 / N_{\text{ref}}$):
 
-- **`null_p10_n200_miss40` (`N=200`, 40% MCAR missingness across 13 cols):** Baseline raw missingness thresholding (`|diff| >= 0.10` without hypothesis testing) caused **`42.4%` (`424/1000`)** false drift alarms. Adding two-proportion z-tests adjusted across columns via BH-FDR (`missingness_qvalue < fdr_alpha`) cut total null alarms to **`9.8%` (`[0.0811, 0.1180]`)** (reflecting 5% numeric KS FDR + 5% missingness FDR).
-- **`null_p10_n100_zipf12` (`N=100`, 10 numeric + 3 Zipf-12 heavy-tail categoricals):** Baseline unadjusted TVD and unseen checks triggered **`72.9%` (`729/1000`)** null false alarms (`14.9%` per-column TVD, `24.7%` per-column unseen). Adding Pearson $\chi^2$ + BH-FDR (`tvd_qvalue < fdr_alpha`) reduced per-column TVD alarms 18x (`0.1493 -> 0.0083`), and exact one-sided binomial excess testing reduced per-column unseen alarms 4.4x (`0.2473 -> 0.0563`; total trial alarm `0.729 -> 0.1990`) while preserving strict zero-tolerance when `max_unseen_category_rate == 0.0`.
+- **`null_p10_n200_miss40` (`N=200`, 40% MCAR missingness across 13 cols):** Baseline raw missingness thresholding caused `42.4%` (`424/1000`) false alarms; separate per-family BH-FDR dropped this to `9.8%`; joint cross-family BH-FDR reduces total null alarms to **`4.3%` (`[0.0321, 0.0574]`)**.
+- **`null_p10_n100_zipf12` (`N=100`, 10 numeric + 3 Zipf-12 heavy-tail categoricals):** Baseline unadjusted TVD and unseen checks triggered `72.9%` (`729/1000`); joint cross-family BH-FDR + Good-Turing unseen allowance reduces total null alarms to **`3.9%` (`[0.0287, 0.0529]`)**.
 
-| Scenario (`1,000` trials) | Baseline KS FDR (Trial) | Baseline Any Drift `[CI95]` | Post-Fix Any Drift `[CI95]` | Post-Fix Per-Col TVD | Post-Fix Per-Col Unseen |
-|---|---:|---:|---:|---:|---:|
-| `null_p1_n300` | `0.0490` | `0.0490` `[0.0373, 0.0642]` | `0.0490` `[0.0373, 0.0642]` | `0.0000` | `0.0000` |
-| `null_p10_n300` | `0.0440` | `0.0440` `[0.0329, 0.0586]` | `0.0440` `[0.0329, 0.0586]` | `0.0000` | `0.0000` |
-| `null_p25_n300` | `0.0500` | `0.0500` `[0.0381, 0.0653]` | `0.0500` `[0.0381, 0.0653]` | `0.0000` | `0.0000` |
-| `null_p10_n1500` | `0.0480` | `0.0480` `[0.0364, 0.0631]` | `0.0480` `[0.0364, 0.0631]` | `0.0000` | `0.0000` |
-| `null_p10_n100_zipf12` | `0.0330` | `0.7290` `[0.7006, 0.7556]` | **`0.1990`** `[0.1754, 0.2249]` | **`0.0083`** | **`0.0563`** |
-| `null_p10_n200_miss40` | `0.0570` | `0.4240` `[0.3937, 0.4549]` | **`0.0980`** `[0.0811, 0.1180]` | `0.0003` | `0.0000` |
-| `power_1col_0.5sd_n300` (`+0.50 SD`) | `0.9930` | `0.9930` `[0.9856, 0.9966]` | **`0.9930`** `[0.9856, 0.9966]` | `0.0000` | `0.0000` |
-
-**Honest residual limitation:** Under heavy-tailed Zipf-12 vocabularies at $N=100$, the true expected unseen-category mass still exceeds `max_unseen_category_rate = 0.02`, so `19.9%` of null runs still flag at least one unseen tail token above $2\%$; applications with high-cardinality open vocabularies should calibrate `max_unseen_category_rate` or sample sizes accordingly.
+| Scenario (`1,000` trials) | Baseline Any Drift `[CI95]` | Phase 5A Per-Family `[CI95]` | Phase 5A.1 Joint FDR `[CI95]` | Post-Fix Trial KS |
+|---|---:|---:|---:|---:|
+| `null_p1_n300` | `0.0490` `[0.0373, 0.0642]` | `0.0490` `[0.0373, 0.0642]` | **`0.0070`** `[0.0034, 0.0144]` | `0.0070` |
+| `null_p10_n300` | `0.0440` `[0.0329, 0.0586]` | `0.0440` `[0.0329, 0.0586]` | **`0.0200`** `[0.0130, 0.0307]` | `0.0200` |
+| `null_p25_n300` | `0.0500` `[0.0381, 0.0653]` | `0.0500` `[0.0381, 0.0653]` | **`0.0160`** `[0.0099, 0.0258]` | `0.0160` |
+| `null_p10_n1500` | `0.0480` `[0.0364, 0.0631]` | `0.0480` `[0.0364, 0.0631]` | **`0.0140`** `[0.0084, 0.0234]` | `0.0140` |
+| `null_p10_n100_zipf12` | `0.7290` `[0.7006, 0.7556]` | `0.1990` `[0.1754, 0.2249]` | **`0.0390`** `[0.0287, 0.0529]` | `0.0080` |
+| `null_p10_n200_miss40` | `0.4240` `[0.3937, 0.4549]` | `0.0980` `[0.0811, 0.1180]` | **`0.0430`** `[0.0321, 0.0574]` | `0.0170` |
+| `power_1col_0.5sd_n300` (`+0.50 SD`) | `0.9930` `[0.9856, 0.9966]` | `0.9930` `[0.9856, 0.9966]` | **`0.9790`** `[0.9681, 0.9862]` | `0.9790` |

@@ -168,6 +168,7 @@ def evaluate_fault_trial(ds: BenchmarkDataset, fault: FaultSpec, *, seed: int) -
             target_col=ds.target_col,
             id_col=ds.id_col,
             feature_cols=feats,
+            policy=AuditPolicy(max_duplicate_overlap_rate=ds.max_duplicate_overlap_rate),
         )
         hard_fail = compute_exit_code(dup_res) != 0
         drift_rep = run_drift(
@@ -193,6 +194,7 @@ def evaluate_fault_trial(ds: BenchmarkDataset, fault: FaultSpec, *, seed: int) -
             time_col=ds.time_col,
             id_col=ds.id_col,
             feature_cols=feats,
+            policy=AuditPolicy(max_duplicate_overlap_rate=ds.max_duplicate_overlap_rate),
         )
         hard_fail = compute_exit_code(results) != 0
         # Reported separately from IID false-positive rate as grouped/chronological split warning rate.
@@ -211,7 +213,8 @@ def evaluate_fault_trial(ds: BenchmarkDataset, fault: FaultSpec, *, seed: int) -
 
     if fid in {"F1_exact_duplicate_overlap", "F2_type_normalized_duplicate", "F7_near_duplicate_noise"}:
         tr, te = _clean_disjoint_split(ds, seed)
-        sample_idx = rng.choice(len(tr), size=min(4, len(tr)), replace=False)
+        n_inject = min(len(tr), max(4, min(50, int(0.01 * len(te)))))
+        sample_idx = rng.choice(len(tr), size=n_inject, replace=False)
         copied = tr.iloc[sample_idx].copy()
         if fid == "F2_type_normalized_duplicate":
             for col in feats:
@@ -233,6 +236,7 @@ def evaluate_fault_trial(ds: BenchmarkDataset, fault: FaultSpec, *, seed: int) -
                 target_col=ds.target_col,
                 id_col=ds.id_col,
                 feature_cols=feats,
+                policy=AuditPolicy(max_duplicate_overlap_rate=ds.max_duplicate_overlap_rate),
             )
         }
         return {"triggered": res["exact_duplicate_overlap"].status == CheckStatus.FAIL}

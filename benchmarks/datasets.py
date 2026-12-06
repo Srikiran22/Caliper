@@ -36,6 +36,7 @@ class BenchmarkDataset:
     feature_cols: tuple[str, ...]
     feature_source: str = "unknown"
     metadata_source: str = "unknown"
+    max_duplicate_overlap_rate: float = 0.0
 
 
 def _verify_expected_sha256(spec: dict[str, Any], actual_sha: str, *, label: str) -> str:
@@ -116,6 +117,7 @@ def load_benchmark_dataset(name: str) -> BenchmarkDataset:
         feature_cols=feature_cols,
         feature_source=str(spec.get("feature_source", "unknown")),
         metadata_source=str(spec.get("metadata_source", "unknown")),
+        max_duplicate_overlap_rate=float(spec.get("max_duplicate_overlap_rate", 0.0)),
     )
 
 

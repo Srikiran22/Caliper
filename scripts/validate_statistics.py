@@ -184,17 +184,28 @@ def _slice_worker(cfg: dict[str, Any]) -> tuple[str, float, float | None, float 
     slice_metric = cfg.get("slice_metric")
     slice_cols = tuple(cfg.get("slice_cols", ()))
 
-    if kind in ("cluster_null", "cluster_power"):
+    if kind in ("cluster_null", "cluster_power", "cluster_unequal"):
         n_groups = int(cfg["n_groups"])
-        rows_per_grp = int(cfg["rows_per_grp"])
         p_shock = float(cfg.get("p_shock", 0.25))
         n_cohorts = int(cfg.get("n_cohorts", 3))
         cohorts = [f"C{i}" for i in range(n_cohorts)]
-        grp_ids = np.repeat([f"g_{g}" for g in range(n_groups)], rows_per_grp)
-        grp_cohorts = np.repeat(rng.choice(cohorts, size=n_groups), rows_per_grp)
-        grp_shock = np.repeat(rng.choice([0, 1], size=n_groups, p=[1.0 - p_shock, p_shock]), rows_per_grp)
+        if "group_sizes" in cfg:
+            grp_sizes = [int(sz) for sz in cfg["group_sizes"]]
+            n_groups = len(grp_sizes)
+            grp_ids = np.concatenate([np.full(sz, f"g_{g}") for g, sz in enumerate(grp_sizes)])
+            grp_cohort_choices = rng.choice(cohorts, size=n_groups)
+            grp_cohorts = np.concatenate([np.full(sz, grp_cohort_choices[g]) for g, sz in enumerate(grp_sizes)])
+            grp_shock_choices = rng.choice([0, 1], size=n_groups, p=[1.0 - p_shock, p_shock])
+            grp_shock = np.concatenate([np.full(sz, grp_shock_choices[g]) for g, sz in enumerate(grp_sizes)])
+        else:
+            rows_per_grp = int(cfg["rows_per_grp"])
+            grp_ids = np.repeat([f"g_{g}" for g in range(n_groups)], rows_per_grp)
+            grp_cohorts = np.repeat(rng.choice(cohorts, size=n_groups), rows_per_grp)
+            grp_shock = np.repeat(rng.choice([0, 1], size=n_groups, p=[1.0 - p_shock, p_shock]), rows_per_grp)
         y_true = rng.integers(0, 2, size=len(grp_ids))
-        err_prob = np.where(grp_shock == 1, 0.45, 0.12)
+        high_err = float(cfg.get("shock_err", 0.45))
+        low_err = float(cfg.get("base_err", 0.12))
+        err_prob = np.where(grp_shock == 1, high_err, low_err)
         if kind == "cluster_power":
             err_prob = np.where(grp_cohorts == "C0", err_prob + 0.28, err_prob)
         corr_flip = rng.uniform(size=len(grp_ids)) < np.clip(err_prob, 0.0, 0.95)
@@ -237,6 +248,13 @@ def _slice_worker(cfg: dict[str, Any]) -> tuple[str, float, float | None, float 
             flip_prob = np.full(n_holdout, 1.0 - acc)
             if kind == "iid_power":
                 flip_prob = np.where(X["cat1"] == "c0", 0.36, 0.10)
+            elif kind == "partial_null":
+                # 1 bad slice (cat1=='c0') among ~10+ screened slices
+                bad_err = float(cfg.get("bad_err", 0.36))
+                flip_prob = np.where(X["cat1"] == "c0", bad_err, 0.12)
+            elif kind == "near_threshold":
+                # True deficit ~ 0.14 vs max_gap = 0.10
+                flip_prob = np.where(X["cat1"] == "c0", 0.28, 0.10)
             y_pred = np.where(rng.uniform(size=n_holdout) < flip_prob, 1 - y_true, y_true)
         else:
             y_true = (rng.uniform(size=n_holdout) < pos_rate).astype(int)
@@ -433,6 +451,76 @@ def simulate_group_and_slice_fdr(
             "slice_cols": ("cat1",),
             "expect": "alt",
         },
+        # 5. Expanded Phase 5A.1 scenarios: G=4, G=6 unequal, high heterogeneity, heavy imbalance (G_eff<4), partial null, near-threshold
+        {
+            "scenario": "cluster_null_g4_group_boot",
+            "kind": "cluster_null",
+            "base_seed": 2400,
+            "n_holdout": 120,
+            "n_groups": 4,
+            "rows_per_grp": 30,
+            "p_shock": 0.25,
+            "n_cohorts": 2,
+            "use_groups": True,
+            "max_gap": 0.10,
+            "min_rows": 20,
+            "max_slices": 5,
+            "expect": "null",
+        },
+        {
+            "scenario": "cluster_null_g8_unequal_high_het",
+            "kind": "cluster_unequal",
+            "base_seed": 2500,
+            "n_holdout": 240,
+            "n_groups": 8,
+            "group_sizes": [60, 45, 35, 30, 25, 20, 15, 10],
+            "p_shock": 0.30,
+            "shock_err": 0.60,
+            "base_err": 0.05,
+            "n_cohorts": 2,
+            "use_groups": True,
+            "max_gap": 0.10,
+            "min_rows": 20,
+            "max_slices": 6,
+            "expect": "null",
+        },
+        {
+            "scenario": "cluster_heavy_imbalance_g6_geff_lt4",
+            "kind": "cluster_unequal",
+            "base_seed": 2600,
+            "n_holdout": 240,
+            "n_groups": 6,
+            "group_sizes": [190, 10, 10, 10, 10, 10],
+            "p_shock": 0.25,
+            "n_cohorts": 2,
+            "use_groups": True,
+            "max_gap": 0.10,
+            "min_rows": 20,
+            "max_slices": 5,
+            "expect": "null",
+        },
+        {
+            "scenario": "partial_null_1bad_9null_k10_n400",
+            "kind": "partial_null",
+            "base_seed": 3950,
+            "n_holdout": 400,
+            "max_gap": 0.10,
+            "min_rows": 30,
+            "max_slices": 10,
+            "extra_cols": True,
+            "expect": "alt",
+        },
+        {
+            "scenario": "near_threshold_gap14_vs_10_n600",
+            "kind": "near_threshold",
+            "base_seed": 3980,
+            "n_holdout": 600,
+            "max_gap": 0.10,
+            "min_rows": 30,
+            "max_slices": 8,
+            "slice_cols": ("cat1",),
+            "expect": "alt",
+        },
     ]
 
     results: list[dict[str, Any]] = []
@@ -462,7 +550,9 @@ def simulate_group_and_slice_fdr(
     return results
 
 
-def _cal_worker(cfg: dict[str, Any]) -> tuple[float, float, int, int]:
+def _cal_worker(cfg: dict[str, Any]) -> tuple[float, float, int, int, str]:
+    from caliper.evaluation.calibration import evaluate_calibration_gate
+
     s = int(cfg["seed"])
     n_rows = int(cfg["n_rows"])
     intercept = float(cfg["intercept"])
@@ -476,7 +566,28 @@ def _cal_worker(cfg: dict[str, Any]) -> tuple[float, float, int, int]:
     p_pred = 1.0 / (1.0 + np.exp(-(eta * temp)))
     u_res = compute_calibration_metrics(y, p_pred, positive_class=1, n_bins=n_bins, binning="uniform")
     q_res = compute_calibration_metrics(y, p_pred, positive_class=1, n_bins=n_bins, binning="quantile")
-    return float(u_res["ece"]), float(q_res["ece"]), int(u_res["sparse_bins"]), int(q_res["sparse_bins"])
+    proba_2d = np.column_stack([1.0 - p_pred, p_pred])
+    chk, _ = evaluate_calibration_gate(
+        problem_type="Classification",
+        classes=[0, 1],
+        has_predict_proba=True,
+        policy=EvaluationPolicy(max_ece=0.08, calibration_bins=n_bins, min_calibration_positives=5),
+        positive_class=1,
+        y_oof_true=y,
+        calibrated_oof_proba=proba_2d,
+        y_test_true=y,
+        calibrated_test_proba=proba_2d,
+        calibration_applied=True,
+        calibration_skipped_reason=None,
+        min_fold_train_positives=max(5, int(y.sum())),
+    )
+    return (
+        float(u_res["ece"]),
+        float(q_res["ece"]),
+        int(u_res["sparse_bins"]),
+        int(q_res["sparse_bins"]),
+        chk.status.value,
+    )
 
 
 def simulate_calibration_binning(
@@ -485,7 +596,7 @@ def simulate_calibration_binning(
     workers: int = 1,
     pool: ProcessPoolExecutor | None = None,
 ) -> list[dict[str, Any]]:
-    """Measure uniform vs quantile ECE bias, sparse bins, null fail rates (>0.08), and miscalibration power."""
+    """Measure uniform vs quantile ECE bias, sparse bins, null fail rates (>0.08), and gate PASS/FAIL/SKIPPED."""
     configs: list[tuple[str, float, float, int, int, float]] = [
         ("null_p50_n100_b10", 0.50, 0.0, 100, 10, 1.0),
         ("null_p50_n200_b10", 0.50, 0.0, 200, 10, 1.0),
@@ -494,6 +605,7 @@ def simulate_calibration_binning(
         ("null_p05_n1000_b10", 0.05, -3.3, 1000, 10, 1.0),
         ("null_p50_n1000_b10", 0.50, 0.0, 1000, 10, 1.0),
         ("null_p50_n200_b5", 0.50, 0.0, 200, 5, 1.0),
+        ("miscal_temp1.8_p50_n500_b10", 0.50, 0.0, 500, 10, 1.8),
         ("miscal_temp2.5_p50_n500_b10", 0.50, 0.0, 500, 10, 2.5),
     ]
     out: list[dict[str, Any]] = []
@@ -515,10 +627,15 @@ def simulate_calibration_binning(
         q_eces = [r[1] for r in res]
         u_sp = [r[2] for r in res]
         q_sp = [r[3] for r in res]
+        gate_statuses = [r[4] for r in res]
+        g_fail = sum(1 for st in gate_statuses if st == "FAIL")
+        g_skip = sum(1 for st in gate_statuses if st == "SKIPPED")
+        g_pass = sum(1 for st in gate_statuses if st == "PASS")
         u_over = sum(1 for e in u_eces if e > 0.08)
         q_over = sum(1 for e in q_eces if e > 0.08)
         u_rate, u_lo, u_hi = wilson_ci(u_over, trials)
         q_rate, q_lo, q_hi = wilson_ci(q_over, trials)
+        gf_rate, gf_lo, gf_hi = wilson_ci(g_fail, trials)
         out.append(
             {
                 "scenario": name,
@@ -537,6 +654,11 @@ def simulate_calibration_binning(
                 "uniform_gt_0.08_ci95": [u_lo, u_hi],
                 "quantile_gt_0.08_rate": q_rate,
                 "quantile_gt_0.08_ci95": [q_lo, q_hi],
+                "gate_fail_rate": gf_rate,
+                "gate_fail_ci95": [gf_lo, gf_hi],
+                "gate_pass_count": g_pass,
+                "gate_skip_count": g_skip,
+                "gate_fail_count": g_fail,
             }
         )
     return out

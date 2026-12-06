@@ -489,12 +489,23 @@ def _run_fault_comparison(
     ]
 
 
+def _wilson_ci(successes: int, total: int, z: float = 1.959963984540054) -> list[float]:
+    if total <= 0:
+        return [0.0, 0.0]
+    p = successes / total
+    z2 = z * z
+    denom = 1.0 + z2 / total
+    center = (p + z2 / (2.0 * total)) / denom
+    half = (z * float(np.sqrt((p * (1.0 - p)) / total + z2 / (4.0 * total * total)))) / denom
+    return [round(max(0.0, center - half), 4), round(min(1.0, center + half), 4)]
+
+
 def _run_controlled_fp_experiments() -> dict[str, Any]:
     from deepchecks.tabular import Dataset
     from deepchecks.tabular import checks as dc_checks
 
-    # 1. Multi-column IID drift null (10 numeric + 3 Zipf-12 categoricals, N=200, 20 trials)
-    drift_trials = 20
+    # 1. Multi-column IID drift null (10 numeric + 3 Zipf-12 categoricals, N=200, 100 trials)
+    drift_trials = 100
     cal_drift_fp = 0
     dc_drift_fp = 0
     ev_col_fp = 0
@@ -530,17 +541,21 @@ def _run_controlled_fp_experiments() -> dict[str, Any]:
         if ev["preset_drifted"]:
             ev_preset_fp += 1
 
-    # 2. Multi-slice subgroup null vs planted subgroup defect (25 trials, N=600)
-    slice_trials = 25
+    # 2. Multi-slice subgroup null vs planted subgroup defect (50 trials N=600, plus 25 small-N N=300)
     slice_res: dict[str, Any] = {}
-    for kind, base_seed in (("iid_null", 9000), ("planted_subgroup_defect", 9500)):
+    slice_specs = (
+        ("iid_null", 9000, 600, 50),
+        ("planted_subgroup_defect", 9500, 600, 50),
+        ("small_n_iid_null_n300", 9800, 300, 25),
+    )
+    for kind, base_seed, n_rows, slice_trials in slice_specs:
         cal_fail = 0
         dc_fail = 0
         dc_errors = 0
         pol = EvaluationPolicy(max_worst_slice_gap=0.10, min_slice_rows=40, max_slices=10, slice_bootstrap_samples=150)
         for s in range(slice_trials):
             rng = np.random.default_rng(base_seed + s)
-            n = 600
+            n = n_rows
             X = pd.DataFrame(
                 {
                     "cat1": rng.choice(["c0", "c1", "c2"], size=n),
@@ -575,20 +590,30 @@ def _run_controlled_fp_experiments() -> dict[str, Any]:
                         dc_fail += 1
                 except Exception:
                     dc_errors += 1
+        dc_completed = slice_trials - dc_errors
         slice_res[kind] = {
             "trials": slice_trials,
+            "n_rows": n_rows,
+            "caliper_fail_count": cal_fail,
             "caliper_rate": round(cal_fail / slice_trials, 4),
-            "deepchecks_weak_segments_rate": round(dc_fail / max(slice_trials - dc_errors, 1), 4),
+            "caliper_ci95": _wilson_ci(cal_fail, slice_trials),
+            "deepchecks_completed": dc_completed,
             "deepchecks_errors": dc_errors,
+            "deepchecks_weak_segments_rate": round(dc_fail / dc_completed, 4) if dc_completed > 0 else None,
+            "deepchecks_ci95": _wilson_ci(dc_fail, dc_completed) if dc_completed > 0 else None,
         }
 
     return {
         "multi_col_iid_null_drift": {
             "trials": drift_trials,
             "caliper_rate": round(cal_drift_fp / drift_trials, 4),
+            "caliper_ci95": _wilson_ci(cal_drift_fp, drift_trials),
             "deepchecks_feature_drift_rate": round(dc_drift_fp / drift_trials, 4),
+            "deepchecks_ci95": _wilson_ci(dc_drift_fp, drift_trials),
             "evidently_any_column_p05_rate": round(ev_col_fp / drift_trials, 4),
+            "evidently_col_ci95": _wilson_ci(ev_col_fp, drift_trials),
             "evidently_preset_share50_rate": round(ev_preset_fp / drift_trials, 4),
+            "evidently_preset_ci95": _wilson_ci(ev_preset_fp, drift_trials),
         },
         "subgroup_slice_evaluation": slice_res,
     }
