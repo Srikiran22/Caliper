@@ -6,7 +6,7 @@ All empirical rates below were measured directly by [`scripts/validate_statistic
 
 Controlled DGPs compare `roc_auc` across overlapping rolling windows vs. matched-pool naive random splits (`student_t` vs. `overlap_hac_t`):
 
-- **Baseline defect (`<= 3a8b92f`):** Using a single-parameter `overlap_floor` left `n_eff ~ 4.72–5.31` on `n = 8..10` rolling splits (`window_overlap_fraction = 0.80–0.84`), causing systematic empirical 95% CI under-coverage (`0.9210` on IID null, `0.9140` on stationary AR(1), and **`0.7990`** under AR(1) $\rho=0.9$ with temporal drift).
+- **Baseline defect (`<= 332f89c`):** Using a single-parameter `overlap_floor` left `n_eff ~ 4.72–5.31` on `n = 8..10` rolling splits (`window_overlap_fraction = 0.80–0.84`), causing systematic empirical 95% CI under-coverage (`0.9210` on IID null, `0.9140` on stationary AR(1), and **`0.7990`** under AR(1) $\rho=0.9$ with temporal drift).
 - **Correction (`src/caliper/evaluation/optimism.py`):** Replaced scalar floor with lag-wise moving-average overlap covariance lower bounds $\text{overlap}_k = \max(0, 1 - k(1 - f))$ inside the Bartlett sum, paired with finite-sample correlated sample-variance bias adjustment (`s_corr`, `df = n - 1`).
 
 | Scenario ($N$, $\rho$, Repeats) | Trials | Baseline 95% Cov `[Wilson CI]` | Post-Fix 95% Cov `[Wilson CI]` | Post-Fix Mean Width | Post-Fix Mean $n_{\text{eff}}$ | Reject (`ci_low > 0`) |

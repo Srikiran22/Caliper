@@ -37,6 +37,7 @@
 | `tests/test_parser_bounds.py` | Delimited sniffing, JSON streaming, XML DTD/entity guards, Parquet row bounding, HTML extraction, `.xlsx` ZIP bomb rejection |
 | `tests/test_path_and_sqlite_isolation.py` | Path containment, Windows ADS/reserved names, CSV formula escaping, read-only SQLite authorizer |
 | `tests/test_policy_and_fault_injection.py` | Fault injection checks and `caliper.toml` policy validation |
+| `tests/test_property_based.py` | Hypothesis property tests for audit invariants, canonical hashing, splits, and calibration bounds |
 | `tests/test_release_bundle.py` | Ed25519 keypairs/revocation/expiry, RFC 8785 manifests, single-read TOCTOU defense, duplicate/spoof fail-closed release checks |
 | `tests/test_theme_and_boundaries.py` | Theme tokens, path redaction (`sanitize_error_message`), Plotly styling |
 | `tests/test_ui_hardening.py` | `.streamlit/config.toml` error-detail suppression and path redaction |

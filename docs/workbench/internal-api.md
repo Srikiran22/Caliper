@@ -23,7 +23,7 @@
 
 - `workbench/data/readers.py`: `read_tabular`, `read_dataset`, `list_sqlite_tables`, `read_sqlite_query` (`?mode=ro` + read-only `set_authorizer`), delegating delimited/JSON/Parquet parsing cleanly to `caliper.io.*`.
 - `workbench/data/markup.py`: XML SAX DTD/entity rejection (`_reject_dtd`, nesting guard) and largest-table HTML extraction.
-- `workbench/data/batch.py`: `merge_frames`, `combine_uploaded_files`.
+- `workbench/data/batch.py`: `merge_frames`.
 - `workbench/data/quality.py`: `quality_metrics(df)` and `quality_index(df)` (`hygiene_metrics` / `hygiene_index`).
 - `workbench/data/preprocessing.py`: `remove_duplicates`, `fill_missing_values`, `drop_missing_values`.
 - `workbench/data/eda.py`: `calculate_vif`, `detect_tukey_outliers`, `compute_outlier_summary`, `calculate_anova`.
@@ -33,10 +33,10 @@
 
 ## 4. Workbench Machine Learning (`workbench/ml/`)
 
-- `workbench/ml/contracts.py`: `TrainedModelResult` / model-bundle metadata contracts.
+- `workbench/ml/contracts.py`: `ModelEvaluationMetrics`, `ModelArtifactBundle`, `MODEL_BUNDLE_VERSION`, `ML_MAX_TRAIN_CELLS`, `MAX_MODEL_FILE_SIZE`.
 - `workbench/ml/features.py`: `detect_problem_type`, `is_likely_id_column`, `coerce_and_validate_inference_features`.
 - `workbench/ml/training.py`: `train_and_evaluate_model(...)`.
-- `workbench/ml/evaluation.py`: `run_cross_validation`, `_collect_expanding_oof_proba`, and baseline comparisons.
+- `workbench/ml/evaluation.py`: `evaluate_classification`, `evaluate_regression`, `_run_cv_metrics`, `_collect_expanding_oof_proba`.
 - `workbench/ml/thresholds.py`: `evaluate_threshold_metrics`, `apply_binary_threshold`, `infer_default_positive_class`, `resolve_positive_class`.
 - `workbench/ml/importances.py`: permutation and model feature-importance helpers.
 - `workbench/ml/inference.py`: `predict_with_model`, `detect_inference_category_drift`.

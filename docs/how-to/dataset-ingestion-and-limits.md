@@ -32,7 +32,7 @@ Install the `[data]` optional extra before ingesting `.parquet`, `.xlsx`, or `.x
 pip install "caliper[data]"
 ```
 
-Missing optional dependencies raise `MissingOptionalDependencyError` (CLI exit code `2`). Unstructured `.txt`/`.pdf`/non-tabular `.html` files raise `UnstructuredInputError` carrying a `.raw_text` preview.
+Missing optional dependencies raise `MissingOptionalDependencyError` (CLI exit code `2`). Unsupported suffixes in `caliper.io.read_tabular` raise `UnstructuredInputError`, while the optional Streamlit workbench reader (`workbench.data.readers`) adds `.xml`/`.html` table extraction and `.raw_text` previews for unstructured `.txt`/`.pdf`/non-tabular `.html` files.
 
 ## CSV formula injection defense
 

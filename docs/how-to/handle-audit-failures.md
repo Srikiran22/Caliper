@@ -15,7 +15,7 @@ Run any command with `--json` and inspect `checks[].details`:
 
 | Decision | Cause | Remediation |
 |---|---|---|
-| `REJECTED` | Hard check returned `FAIL` (or `WARN` promoted under policy), OR cryptographic `verify` failed (`exit 4`). | Fix the underlying data split, re-retrain without post-outcome columns, or re-sign bundle with trusted keyring. |
+| `REJECTED` | Hard check returned `FAIL` (or `WARN` promoted under policy), OR cryptographic `verify` failed (`exit 4`). | Fix the underlying data split, retrain without post-outcome columns, or re-sign bundle with trusted keyring. |
 | `INCONCLUSIVE` | A required check in `[release].required_checks` was missing, `SKIPPED`, or `ERROR` (`sufficient_evidence = false`), OR `< 2` paired repeats completed in `compare-splits`. | Supply the missing column (`--group-col`, `--time-col`), increase positive counts (`min_calibration_positives`), or remove inapplicable checks from `required_checks`. |
 
 ## 3. Justified threshold adjustments (domain repeats)

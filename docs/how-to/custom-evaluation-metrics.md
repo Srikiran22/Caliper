@@ -18,7 +18,7 @@ calibration_binning = "quantile"
 
 Supported values:
 - `metric`: `accuracy`, `f1`, `f1_macro`, `roc_auc`, `pr_auc`, `mcc`, `rmse`, `mae`, `r2`
-- `threshold_metric`: `f1`, `f1_macro`, `accuracy`, `mcc`
+- `threshold_metric`: `f1`, `f1_macro`, `mcc`, `youden`
 - `slice_metric`: `accuracy`, `f1`, `f1_macro`, `recall`, `precision`, `balanced_accuracy`
 
 ## 2. Pass a custom scikit-learn estimator or factory in Python SDK

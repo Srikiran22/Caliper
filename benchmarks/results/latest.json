@@ -82,7 +82,7 @@
     "os": "Windows 11",
     "architecture": "AMD64",
     "cpu_count_logical": 12,
-    "git_commit": "628cd99",
+    "git_commit": "5215412",
     "git_dirty": false,
     "caliper_source_version": "3.0.0",
     "caliper_installed_version": "3.0.0",

@@ -19,7 +19,7 @@ caliper evaluate \
 
 What `caliper evaluate` executes internally:
 
-1. Outer split (`group_holdout_split` when `strategy="group"`, keeping `subject_id` disjoint).
+1. Outer split (`GroupShuffleSplit` when `strategy="group"`, keeping `subject_id` disjoint).
 2. Outer CV on training partition via `caliper.splitting.collect_oof_predictions`, keeping preprocessing (`SimpleImputer`, `StandardScaler`, `OneHotEncoder`) inside fold-isolated scikit-learn `Pipeline` objects.
 3. Cross-fitted probability calibration (`sigmoid` or `isotonic`) on training folds only, emitting `SKIPPED` if positive examples per fold fall below `[evaluation].min_calibration_positives` (default `50`).
 4. Binary threshold selection (`threshold_metric = "f1"`) tuned solely on training OOF probabilities and frozen before holdout scoring.

@@ -150,6 +150,65 @@ class TestRepositoryDocumentation(unittest.TestCase):
         for schema_path in sorted((ROOT / "src" / "caliper" / "schemas").glob("*.json")):
             self.assertIn(schema_path.name, schemas_doc)
 
+    def test_testing_doc_lists_all_test_modules_and_policy_metrics_match_code(self):
+        import importlib
+
+        from caliper import policy as policy_mod
+
+        testing_doc = (ROOT / "docs" / "developer" / "testing.md").read_text(encoding="utf-8")
+        for test_file in sorted((ROOT / "tests").glob("test_*.py")):
+            self.assertIn(f"tests/{test_file.name}", testing_doc)
+
+        config_doc = (ROOT / "docs" / "reference" / "configuration.md").read_text(encoding="utf-8")
+        metrics_doc = (ROOT / "docs" / "how-to" / "custom-evaluation-metrics.md").read_text(encoding="utf-8")
+        for metric_set in (
+            policy_mod._ALLOWED_EVAL_METRICS,
+            policy_mod._ALLOWED_SLICE_METRICS,
+            policy_mod._ALLOWED_THRESHOLD_METRICS,
+        ):
+            for metric_name in metric_set:
+                pattern = rf'(?:`|"){re.escape(metric_name)}(?:`|")'
+                self.assertRegex(config_doc, pattern)
+                self.assertRegex(metrics_doc, pattern)
+
+        wb_checks = {
+            "workbench.data.batch": ("merge_frames",),
+            "workbench.ml.contracts": (
+                "ModelEvaluationMetrics",
+                "ModelArtifactBundle",
+                "MODEL_BUNDLE_VERSION",
+                "ML_MAX_TRAIN_CELLS",
+                "MAX_MODEL_FILE_SIZE",
+            ),
+            "workbench.ml.evaluation": (
+                "evaluate_classification",
+                "evaluate_regression",
+                "_run_cv_metrics",
+                "_collect_expanding_oof_proba",
+            ),
+            "workbench.ml.features": (
+                "detect_problem_type",
+                "is_likely_id_column",
+                "coerce_and_validate_inference_features",
+            ),
+            "workbench.ml.thresholds": (
+                "evaluate_threshold_metrics",
+                "apply_binary_threshold",
+                "infer_default_positive_class",
+                "resolve_positive_class",
+            ),
+            "workbench.ml.training": ("train_and_evaluate_model",),
+            "workbench.ml.inference": ("predict_with_model", "detect_inference_category_drift"),
+            "workbench.ml.export": ("generate_standalone_inference_code",),
+            "workbench.data.drift": ("benjamini_hochberg_correction", "schema_diff", "column_drift_rows"),
+        }
+        wb_api = (ROOT / "docs" / "workbench" / "internal-api.md").read_text(encoding="utf-8")
+        for mod_name, symbols in wb_checks.items():
+            mod = importlib.import_module(mod_name)
+            for sym in symbols:
+                self.assertIn(sym, wb_api)
+                self.assertTrue(hasattr(mod, sym), f"{mod_name}.{sym} missing from module")
+
     def test_mkdocs_strict_build_passes_when_installed(self):
         if importlib.util.find_spec("mkdocs") is None:
             self.skipTest("mkdocs not installed in environment")

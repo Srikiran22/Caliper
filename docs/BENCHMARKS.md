@@ -11,7 +11,7 @@ python benchmarks/run.py --tier full --update-docs
 ## 1. Execution Environment
 
 - **Tier:** `full` (`20` seeds for `<10k`-row datasets, `8` seeds for `>=10k`-row datasets when unoverridden; optimism seed=`42`, throughput seed=`7`)
-- **Source revision:** `caliper 3.0.0` (`git 628cd99`, dirty=`False`)
+- **Source revision:** `caliper 3.0.0` (`git 5215412`, dirty=`False`)
 - **Installed package metadata:** `caliper 3.0.0` (note: source checkout imports `src/caliper/` directly via `sys.path`)
 - **Runtime:** Python `3.15.2` on `Windows 11` (`AMD64`, `12` logical CPUs) (CI matrix verifies Python `3.11`, `3.12`, and `3.13`)
 - **Core Libraries:** `numpy 2.5.4`, `pandas 3.1.1`, `scikit-learn 1.9.1`, `scipy 1.18.1`

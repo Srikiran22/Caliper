@@ -83,21 +83,21 @@ inconclusive_exit_code = 1
 | `min_holdout_metric` | `float \| null` | `null` | Finite float lower bound on maximization `metric`. |
 | `max_holdout_rmse` | `float \| null` | `null` | Non-negative finite float upper bound for regression RMSE. |
 | `max_holdout_mae` | `float \| null` | `null` | Non-negative finite float upper bound for regression MAE. |
-| `min_holdout_r2` | `float \| null` | `null` | Finite float lower bound for regression $R^2$. |
+| `min_holdout_r2` | `float \| null` | `null` | Finite float `<= 1.0` lower bound for regression $R^2$. |
 | `max_ece` | `float` | `0.08` | In `[0.0, 1.0]`. Maximum holdout ECE after cross-fitted calibration. |
 | `calibration_method` | `str` | `"sigmoid"` | One of `"sigmoid"`, `"isotonic"`, `"none"`. |
 | `calibration_binning` | `str` | `"uniform"` | Primary reliability binning (`"uniform"` or equal-mass `"quantile"`). |
-| `calibration_bins` | `int` | `10` | In `[2, 100]`. Number of probability bins for ECE/MCE. |
+| `calibration_bins` | `int` | `10` | `>= 2`. Number of probability bins for ECE/MCE. |
 | `min_calibration_positives` | `int` | `50` | `>= 1`. Minimum positives per training fold before emitting `SKIPPED`. |
 | `max_worst_slice_gap` | `float` | `0.15` | `>= 0.0`. Maximum tolerated slice performance deficit (fails only when 95% CI excludes `0`). |
-| `min_slice_rows` | `int` | `50` | `>= 1`. Minimum holdout slice row support. |
-| `min_slice_fraction` | `float` | `0.01` | In `[0.0, 1.0]`. Minimum fraction of holdout rows required per slice. |
+| `min_slice_rows` | `int` | `50` | `>= 5`. Minimum holdout slice row support. |
+| `min_slice_fraction` | `float` | `0.01` | In `(0.0, 1.0]`. Minimum fraction of holdout rows required per slice. |
 | `max_slices` | `int` | `20` | `>= 1`. Cap on candidate depth <= 2 slices evaluated. |
 | `slice_cols` | `list[str]` | `[]` | Priority cohort columns inspected first during slicing. |
 | `slice_metric` | `str \| null` | `null` | Allowed classification metrics: `accuracy`, `f1`, `f1_macro`, `recall`, `precision`, `balanced_accuracy`. |
-| `slice_bootstrap_samples` | `int` | `200` | `>= 50`. Bootstrap iterations (cluster-resampled when groups supplied). |
+| `slice_bootstrap_samples` | `int` | `200` | `>= 20`. Bootstrap iterations (cluster-resampled when groups supplied). |
 | `min_lift_over_baseline` | `float` | `0.0` | Required improvement over `DummyClassifier` / `DummyRegressor`. |
-| `threshold_metric` | `str` | `"f1"` | One of `"f1"`, `"f1_macro"`, `"accuracy"`, `"mcc"`. Tuned strictly on OOF probabilities. |
+| `threshold_metric` | `str` | `"f1"` | One of `"f1"`, `"f1_macro"`, `"mcc"`, `"youden"`. Tuned strictly on OOF probabilities. |
 | `positive_class` | `str \| int \| null` | `null` | Explicit positive class label for binary classification. |
 
 ### `[drift]` (`DriftPolicy`)
@@ -108,7 +108,7 @@ inconclusive_exit_code = 1
 | `max_tvd` | `float` | `0.20` | In `[0.0, 1.0]`. Total Variation Distance cutoff for categorical columns. |
 | `max_wasserstein_iqr` | `float` | `0.50` | `>= 0.0`. Reference-IQR-normalized Wasserstein-1 distance cutoff. |
 | `max_missingness_shift` | `float` | `0.10` | In `[0.0, 1.0]`. Absolute null-rate shift threshold. |
-| `fdr_alpha` | `float` | `0.05` | In `(0.0, 1.0]`. Benjamini-Hochberg adjusted $q$-value threshold for KS tests. |
+| `fdr_alpha` | `float` | `0.05` | In `(0.0, 1.0]`. Joint Benjamini-Hochberg adjusted $q$-value threshold across KS, TVD, missingness, and unseen-category tests. |
 | `min_samples_for_significance` | `int` | `30` | `>= 10`. Minimum non-null observations per split for significance testing. |
 | `fail_on_drift` | `bool` | `false` | Promote statistical/categorical drift warnings to `FAIL`. |
 | `critical_features` | `list[str]` | `[]` | Specific features whose shift fails the drift gate immediately. |

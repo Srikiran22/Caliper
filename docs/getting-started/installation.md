@@ -10,7 +10,7 @@ Caliper requires **Python >= 3.11** (see `pyproject.toml`). Automated CI tests t
 ## Install the headless SDK & CLI
 
 ```bash
-# Minimal core CLI (CSV, TSV, JSON, JSONL, XML, HTML)
+# Minimal core CLI (CSV, TSV, JSON, JSONL)
 pip install .
 
 # Recommended for CI pipelines using Ed25519 release bundles

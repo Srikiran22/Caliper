@@ -57,4 +57,4 @@ safe_report = caliper.audit(
 assert safe_report.passed
 ```
 
-Notice `schema_novelty` may still emit a non-blocking `WARN` on `name` or unseen categories unless excluded via `--id-col name`; hard gates (`exact_duplicate_overlap`, `group_leakage`, `conflicting_labels`, `target_proxy`) determine pass/fail. See [Checks Catalog](../reference/checks.md) to interpret each `CheckResult`.
+Notice `schema_novelty`, `conflicting_labels`, and `target_proxy` emit `WARN` by default unless promoted under policy (excluding `name` via `--id-col name` removes ID column noise); hard gates (`exact_duplicate_overlap`, `group_leakage`, `temporal_leakage`, `feature_contract`) determine pass/fail by default. See [Checks Catalog](../reference/checks.md) to interpret each `CheckResult`.
