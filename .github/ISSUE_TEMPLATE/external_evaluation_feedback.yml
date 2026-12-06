@@ -1,0 +1,58 @@
+name: External Evaluation Feedback
+description: Share hands-on evaluation results, setup friction, false positives, or bugs from trying Caliper on real data
+title: "[External Eval]: "
+labels: ["external-evaluation", "feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for independently evaluating Caliper! Please include exact command outputs and environment details so maintainers can reproduce and improve the SDK.
+  - type: dropdown
+    id: role
+    attributes:
+      label: Evaluator role
+      options:
+        - ML Engineer
+        - Data Scientist
+        - ML Platform / MLOps Engineer
+        - Researcher / Academic
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment & installation method
+      description: Paste `environment` JSON from `run_independent_eval.py` or `caliper --version`, Python version, OS, and how you installed Caliper (`pip`, wheel, source).
+      placeholder: |
+        - caliper: 3.0.0
+        - Python: 3.12.x
+        - OS: Linux / macOS / Windows
+        - Install method: clean venv + pip install caliper[security]
+    validations:
+      required: true
+  - type: textarea
+    id: dataset_context
+    attributes:
+      label: Dataset / workflow evaluated
+      description: Describe the bundled kit (`patient_cohort_sample.csv`) or anonymized schema properties of your own dataset (row count, grouped/temporal columns, missingness, imbalance). Do not paste proprietary data.
+    validations:
+      required: true
+  - type: checkboxes
+    id: findings
+    attributes:
+      label: What worked vs. where you hit friction
+      options:
+        - label: Clean installation succeeded without dependency conflicts
+        - label: Audit caught a real leakage bug or validated cleanly
+        - label: Evaluation calibration / worst-slice output was clear
+        - label: Drift checks gave helpful signal with reasonable false-alarm rate
+        - label: Ed25519 bundle packaging & verification worked smoothly
+        - label: Hit an unexpected error, schema crash, or confusing diagnostic
+  - type: textarea
+    id: details
+    attributes:
+      label: Specific feedback, unexpected errors, or false positives/misses
+      description: Please share exact CLI commands, exit codes, tracebacks, or concrete improvement suggestions.
+    validations:
+      required: true

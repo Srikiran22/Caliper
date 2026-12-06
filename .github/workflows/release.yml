@@ -1,0 +1,232 @@
+name: Release & Trusted Publishing
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+  workflow_dispatch:
+    inputs:
+      publish_target:
+        description: "Publish target for manual test runs (production PyPI requires a stable git tag)"
+        required: true
+        default: "dry-run"
+        type: choice
+        options:
+          - dry-run
+          - testpypi
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-verify:
+    name: Build, Verify & Attest Distributions
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      pkg_name: ${{ steps.meta.outputs.pkg_name }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Check package metadata and tag alignment
+        id: meta
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, pathlib, tomllib
+          data = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))
+          ver = data["project"]["version"]
+          pkg = data["project"]["name"]
+          ref = os.environ.get("GITHUB_REF", "")
+          ref_name = os.environ.get("GITHUB_REF_NAME", "")
+          if ref.startswith("refs/tags/v"):
+              tag_ver = ref_name[1:]
+              if tag_ver != ver:
+                  raise SystemExit(f"Tag version {tag_ver!r} != pyproject.toml version {ver!r}")
+          gh_out = pathlib.Path(os.environ["GITHUB_OUTPUT"])
+          with gh_out.open("a", encoding="utf-8") as f:
+              f.write(f"version={ver}\n")
+              f.write(f"pkg_name={pkg}\n")
+              f.write(f"is_prerelease={'true' if '-' in ver else 'false'}\n")
+          PY
+
+      - name: Run release-gate static checks & core SDK tests
+        run: |
+          python -m pip install --upgrade pip build twine
+          pip install -e ".[all,dev]"
+          ruff check .
+          ruff format --check .
+          mypy workbench pages app.py scripts src/caliper benchmarks
+          python scripts/verify_pipeline.py --check-only
+          pytest -q tests/test_architecture_boundaries.py tests/test_release_bundle.py tests/test_deployment_config.py tests/test_documentation.py
+
+      - name: Build clean wheel & sdist and verify metadata
+        run: |
+          rm -rf dist build
+          python -m build --wheel --sdist --outdir dist
+          twine check --strict dist/*
+          python - <<'PY'
+          import pathlib, tarfile, zipfile
+          dist = pathlib.Path("dist")
+          whl = next(dist.glob("*.whl"))
+          sdist = next(dist.glob("*.tar.gz"))
+          with zipfile.ZipFile(whl) as zf:
+              tops = {n.split("/")[0] for n in zf.namelist()}
+              expected_meta = f"{whl.name.split('-')[0]}-{whl.name.split('-')[1]}.dist-info"
+              assert tops == {"caliper", expected_meta}, f"Unexpected wheel tops: {tops}"
+          with tarfile.open(sdist, "r:gz") as tf:
+              members = [m.name for m in tf.getmembers() if m.isfile()]
+              forbidden = ("/workbench/", "/pages/", "/Datasets/", "/Models/", "/Reports/", ".env", ".model_signing_key", "/benchmarks/data/")
+              bad = [m for m in members if any(tok in m for tok in forbidden)]
+              assert not bad, f"Unexpected non-SDK files in sdist: {bad}"
+          PY
+          (cd dist && sha256sum *.whl *.tar.gz > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Test clean non-editable wheel & sdist installs
+        run: |
+          python -m venv /tmp/venv-whl
+          /tmp/venv-whl/bin/pip install dist/*.whl
+          /tmp/venv-whl/bin/caliper --version
+          /tmp/venv-whl/bin/python -I -c "import importlib.util, caliper; assert importlib.util.find_spec('workbench') is None; print(caliper.__version__)"
+          /tmp/venv-whl/bin/python examples/hero_demo.py
+
+          python -m venv /tmp/venv-sdist
+          /tmp/venv-sdist/bin/pip install "dist/*.tar.gz[security]"
+          /tmp/venv-sdist/bin/caliper --version
+          /tmp/venv-sdist/bin/python examples/drift_and_bundle_workflow.py
+
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dist-artifacts
+          path: dist/
+          if-no-files-found: error
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: |
+            dist/*.whl
+            dist/*.tar.gz
+
+  publish-testpypi:
+    name: Publish to TestPyPI (Trusted Publishing)
+    needs: build-and-verify
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.publish_target == 'testpypi') ||
+      (startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/${{ needs.build-and-verify.outputs.pkg_name }}
+    permissions:
+      id-token: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dist-artifacts
+          path: dist/
+
+      - name: Publish package distributions to TestPyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          packages-dir: dist/
+
+  verify-testpypi-install:
+    name: Verify Clean Install from TestPyPI
+    needs: [build-and-verify, publish-testpypi]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install from TestPyPI and verify SDK/CLI
+        env:
+          PKG_NAME: ${{ needs.build-and-verify.outputs.pkg_name }}
+          PKG_VER: ${{ needs.build-and-verify.outputs.version }}
+        run: |
+          python -m venv /tmp/venv-testpypi
+          for attempt in 1 2 3 4 5; do
+            if /tmp/venv-testpypi/bin/pip install --no-cache-dir \
+              --index-url https://test.pypi.org/simple/ \
+              --extra-index-url https://pypi.org/simple/ \
+              "${PKG_NAME}==${PKG_VER}"; then
+              break
+            fi
+            sleep 15
+          done
+          /tmp/venv-testpypi/bin/caliper --version
+          /tmp/venv-testpypi/bin/python -I -c "import caliper; assert caliper.__version__ == '${PKG_VER}'"
+
+  publish-pypi:
+    name: Publish Stable Release to PyPI (Trusted Publishing)
+    needs: build-and-verify
+    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/p/${{ needs.build-and-verify.outputs.pkg_name }}
+    permissions:
+      id-token: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dist-artifacts
+          path: dist/
+
+      - name: Publish package distributions to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: dist/
+
+  github-release:
+    name: Create GitHub Release
+    needs: [build-and-verify, publish-pypi]
+    if: always() && needs.build-and-verify.result == 'success' && startsWith(github.ref, 'refs/tags/v') && (needs.publish-pypi.result == 'success' || needs.publish-pypi.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download build artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: dist-artifacts
+          path: dist/
+
+      - name: Create GitHub Release with SHA256SUMS
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
+            dist/SHA256SUMS.txt
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

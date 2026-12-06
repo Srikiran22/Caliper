@@ -72,9 +72,36 @@ class TestDeploymentConfig(unittest.TestCase):
         self.assertTrue((self.root / ".github" / "PULL_REQUEST_TEMPLATE.md").is_file())
         self.assertTrue((self.root / ".github" / "ISSUE_TEMPLATE" / "bug_report.yml").is_file())
         self.assertTrue((self.root / ".github" / "ISSUE_TEMPLATE" / "audit_false_positive.yml").is_file())
+        self.assertTrue((self.root / ".github" / "ISSUE_TEMPLATE" / "external_evaluation_feedback.yml").is_file())
+        self.assertTrue((self.root / "MANIFEST.in").is_file())
         self.assertTrue((self.root / "CITATION.cff").is_file(), "CITATION.cff should exist")
         self.assertTrue((self.root / ".env.example").is_file(), ".env.example should exist")
         self.assertTrue((self.root / "Makefile").is_file(), "Makefile should exist")
+
+    def test_release_and_docs_workflows_are_trusted_publishing_and_pinned(self):
+        rel_path = self.root / ".github" / "workflows" / "release.yml"
+        docs_path = self.root / ".github" / "workflows" / "docs.yml"
+        self.assertTrue(rel_path.is_file(), "release.yml must exist")
+        self.assertTrue(docs_path.is_file(), "docs.yml must exist")
+
+        rel = rel_path.read_text(encoding="utf-8")
+        docs = docs_path.read_text(encoding="utf-8")
+        for txt in (rel, docs):
+            uses_lines = [line.strip() for line in txt.splitlines() if line.strip().startswith("uses:")]
+            self.assertGreaterEqual(len(uses_lines), 2)
+            for line in uses_lines:
+                self.assertRegex(line, r"@[0-9a-f]{40}(\s+#.*)?$", f"Action must be SHA-pinned: {line}")
+            self.assertNotIn("PYPI_API_TOKEN", txt)
+            self.assertNotIn("TEST_PYPI_API_TOKEN", txt)
+
+        self.assertIn("id-token: write", rel)
+        self.assertIn("attest-build-provenance", rel)
+        self.assertIn("gh-action-pypi-publish", rel)
+        self.assertIn("startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')", rel)
+        self.assertIn("twine check --strict", rel)
+
+        self.assertIn("mkdocs build --strict", docs)
+        self.assertIn("mike deploy --push", docs)
 
     def test_start_script_moved_to_scripts(self):
         self.assertFalse((self.root / "start.bat").exists(), "root start.bat should be moved to scripts/start.bat")
