@@ -40,7 +40,7 @@ class BenchmarkHarnessTests(unittest.TestCase):
         self.assertLessEqual(hi, 1.0)
 
         names = list_benchmark_datasets()
-        self.assertGreaterEqual(len(names), 4)
+        self.assertGreaterEqual(len(names), 6)
         for name in names:
             ds = load_benchmark_dataset(name)
             self.assertGreater(len(ds.df), 100)
@@ -49,6 +49,18 @@ class BenchmarkHarnessTests(unittest.TestCase):
             self.assertEqual(ds.sha256_actual, ds.sha256_expected)
             self.assertNotEqual(ds.feature_source, "unknown")
             self.assertNotEqual(ds.metadata_source, "unknown")
+
+        diab_h = load_benchmark_dataset("uci_diabetes_hospitals")
+        self.assertGreaterEqual(len(diab_h.df), 10_000)
+        self.assertEqual(diab_h.group_col, "patient_nbr")
+        self.assertIsNone(diab_h.time_col)
+        self.assertIn("no_timestamp", diab_h.metadata_source)
+
+        bike = load_benchmark_dataset("uci_bike_sharing")
+        self.assertGreaterEqual(len(bike.df), 10_000)
+        self.assertEqual(bike.time_col, "timestamp")
+        self.assertIsNone(bike.group_col)
+        self.assertIn("no_group", bike.metadata_source)
 
         from benchmarks.datasets import _verify_expected_sha256
 

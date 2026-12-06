@@ -30,8 +30,8 @@ class BenchmarkDataset:
     sha256_actual: str
     df: pd.DataFrame
     target_col: str
-    group_col: str
-    time_col: str
+    group_col: str | None
+    time_col: str | None
     id_col: str | None
     feature_cols: tuple[str, ...]
     feature_source: str = "unknown"
@@ -60,13 +60,16 @@ def _load_frozen_csv(spec: dict[str, Any]) -> tuple[pd.DataFrame, str]:
     if not csv_path.is_file():
         raise FileNotFoundError(f"Benchmark dataset file missing: {csv_path}")
     actual_sha = sha256_file(csv_path)
-    df = pd.read_csv(csv_path)
+    df = pd.read_csv(csv_path, low_memory=False)
 
-    time_col = str(spec["time_col"])
-    if time_col in df.columns:
+    raw_time = spec.get("time_col")
+    time_col = str(raw_time).strip() if isinstance(raw_time, str) and raw_time.strip() else None
+    raw_group = spec.get("group_col")
+    group_col = str(raw_group).strip() if isinstance(raw_group, str) and raw_group.strip() else None
+    if time_col and time_col in df.columns:
         df[time_col] = pd.to_datetime(df[time_col], errors="raise")
-    elif str(spec.get("name", "")) == "parkinsons":
-        subj_codes = pd.factorize(df[str(spec["group_col"])])[0]
+    elif time_col and group_col and str(spec.get("name", "")) == "parkinsons":
+        subj_codes = pd.factorize(df[group_col])[0]
         df[time_col] = pd.Timestamp("2025-01-01") + pd.to_timedelta(subj_codes * 24 + np.arange(len(df)), unit="h")
     return df, actual_sha
 
@@ -82,10 +85,16 @@ def load_benchmark_dataset(name: str) -> BenchmarkDataset:
     expected_sha = _verify_expected_sha256(spec, actual_sha, label=name)
 
     target_col = str(spec["target_col"])
-    group_col = str(spec["group_col"])
-    time_col = str(spec["time_col"])
+    raw_group = spec.get("group_col")
+    group_col = str(raw_group).strip() if isinstance(raw_group, str) and raw_group.strip() else None
+    raw_time = spec.get("time_col")
+    time_col = str(raw_time).strip() if isinstance(raw_time, str) and raw_time.strip() else None
     id_col = str(spec["id_col"]) if spec.get("id_col") else None
-    meta_cols = {target_col, group_col, time_col}
+    meta_cols = {target_col}
+    if group_col:
+        meta_cols.add(group_col)
+    if time_col:
+        meta_cols.add(time_col)
     if id_col:
         meta_cols.add(id_col)
     feature_cols = tuple(str(c) for c in df.columns if str(c) not in meta_cols)

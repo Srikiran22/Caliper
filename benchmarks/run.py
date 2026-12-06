@@ -146,49 +146,64 @@ def run_benchmark_suite(
         for f in FAULT_CATALOGUE
     }
 
-    loaded_datasets: list[BenchmarkDataset] = []
+    loaded_datasets: list[tuple[BenchmarkDataset, int]] = []
     for ds_name in dataset_names:
         ds: BenchmarkDataset = load_benchmark_dataset(ds_name)
-        loaded_datasets.append(ds)
+        ds_seeds = min(n_seeds, 8) if (seeds is None and len(ds.df) >= 10_000) else n_seeds
+        loaded_datasets.append((ds, ds_seeds))
         t0 = time.perf_counter()
 
         ds_fault_results: dict[str, dict[str, Any]] = {}
         for fault in FAULT_CATALOGUE:
             trig = 0
+            applicable_trials = 0
             warns = 0
             drift_hits = 0
-            for seed in range(n_seeds):
+            for seed in range(ds_seeds):
                 res = evaluate_fault_trial(ds, fault, seed=seed)
+                if not res.get("applicable", True):
+                    continue
+                applicable_trials += 1
                 if res["triggered"]:
                     trig += 1
                 warns += int(res.get("warn_count", 0))
                 if res.get("drift_flagged"):
                     drift_hits += 1
 
-            rate, ci_lo, ci_hi = wilson_ci(trig, n_seeds)
-            ds_entry: dict[str, Any] = {
-                "triggered": trig,
-                "trials": n_seeds,
-                "rate": rate,
-                "ci_95": [ci_lo, ci_hi],
-            }
-            if fault.expected_outcome.startswith("negative_control"):
-                d_rate, d_lo, d_hi = wilson_ci(drift_hits, n_seeds)
-                ds_entry["drift_flagged"] = drift_hits
-                ds_entry["drift_fpr"] = d_rate
-                ds_entry["drift_ci_95"] = [d_lo, d_hi]
+            if applicable_trials == 0:
+                ds_entry: dict[str, Any] = {
+                    "applicable": False,
+                    "triggered": 0,
+                    "trials": 0,
+                    "rate": None,
+                    "ci_95": None,
+                }
+            else:
+                rate, ci_lo, ci_hi = wilson_ci(trig, applicable_trials)
+                ds_entry = {
+                    "applicable": True,
+                    "triggered": trig,
+                    "trials": applicable_trials,
+                    "rate": rate,
+                    "ci_95": [ci_lo, ci_hi],
+                }
+                if fault.expected_outcome.startswith("negative_control"):
+                    d_rate, d_lo, d_hi = wilson_ci(drift_hits, applicable_trials)
+                    ds_entry["drift_flagged"] = drift_hits
+                    ds_entry["drift_fpr"] = d_rate
+                    ds_entry["drift_ci_95"] = [d_lo, d_hi]
 
             ds_fault_results[fault.fault_id] = ds_entry
             agg = fault_totals[fault.fault_id]
             agg["triggered"] += trig
-            agg["trials"] += n_seeds
+            agg["trials"] += applicable_trials
             agg["warn_events"] += warns
             agg["drift_flagged"] += drift_hits
             agg["per_dataset"][ds_name] = ds_entry
 
         elapsed = time.perf_counter() - t0
         tracemalloc.start()
-        evaluate_fault_trial(ds, FAULT_CATALOGUE[-1], seed=0)
+        evaluate_fault_trial(ds, FAULT_CATALOGUE[0], seed=0)
         _, peak_bytes = tracemalloc.get_traced_memory()
         tracemalloc.stop()
 
@@ -205,6 +220,7 @@ def run_benchmark_suite(
                 "dataset_kind": dataset_kind,
                 "rows": int(len(ds.df)),
                 "cols": int(ds.df.shape[1]),
+                "seeds": ds_seeds,
                 "source_url": ds.source_url,
                 "licence": ds.licence,
                 "retrieval_note": ds.retrieval_note,
@@ -248,11 +264,11 @@ def run_benchmark_suite(
         ref_sizes: list[int] = []
         cur_sizes: list[int] = []
         per_ds_sweep: dict[str, Any] = {}
-        for ds in loaded_datasets:
+        for ds, ds_seeds in loaded_datasets:
             det_ds = 0
             ref_n = 0
             cur_n = 0
-            for seed in range(n_seeds):
+            for seed in range(ds_seeds):
                 sweep_res = evaluate_drift_effect_trial(ds, effect_sd=effect_sd, seed=seed)
                 if sweep_res["detected"]:
                     det_ds += 1
@@ -260,17 +276,17 @@ def run_benchmark_suite(
                 cur_n = int(sweep_res["current_rows"])
             ref_sizes.append(ref_n)
             cur_sizes.append(cur_n)
-            s_rate, s_lo, s_hi = wilson_ci(det_ds, n_seeds)
+            s_rate, s_lo, s_hi = wilson_ci(det_ds, ds_seeds)
             per_ds_sweep[ds.name] = {
                 "detected": det_ds,
-                "trials": n_seeds,
+                "trials": ds_seeds,
                 "rate": s_rate,
                 "ci_95": [s_lo, s_hi],
                 "ref_rows": ref_n,
                 "current_rows": cur_n,
             }
             det_total += det_ds
-            trials_total += n_seeds
+            trials_total += ds_seeds
         agg_rate, agg_lo, agg_hi = wilson_ci(det_total, trials_total)
         drift_effect_sweep.append(
             {
@@ -299,6 +315,83 @@ def run_benchmark_suite(
         seed=42,
         include_timestamp=False,
     )
+
+    real_optimism_cases: list[dict[str, Any]] = [
+        {
+            "dataset": "parkinsons",
+            "strategy": cmp_rep.safe_strategy,
+            "model": cmp_rep.model,
+            "metric": cmp_rep.metric,
+            "naive_mean": cmp_rep.naive_mean,
+            "safe_mean": cmp_rep.safe_mean,
+            "gap_mean": cmp_rep.optimism_gap_mean,
+            "ci_95": [cmp_rep.ci_low, cmp_rep.ci_high],
+            "ci_method": cmp_rep.ci_method,
+            "repeats_completed": cmp_rep.n_repeats_completed,
+            "repeats_requested": cmp_rep.n_repeats_requested,
+        }
+    ]
+    if tier == "full":
+        if "uci_bike_sharing" in dataset_names:
+            bike_ds = load_benchmark_dataset("uci_bike_sharing")
+            bike_cmp = compare_splits(
+                bike_ds.df,
+                target_col=bike_ds.target_col,
+                time_col=bike_ds.time_col,
+                id_col=bike_ds.id_col,
+                feature_cols=list(bike_ds.feature_cols),
+                model="ridge",
+                problem_type="regression",
+                metric="r2",
+                n_repeats=6,
+                seed=42,
+                include_timestamp=False,
+            )
+            real_optimism_cases.append(
+                {
+                    "dataset": "uci_bike_sharing",
+                    "strategy": bike_cmp.safe_strategy,
+                    "model": bike_cmp.model,
+                    "metric": bike_cmp.metric,
+                    "naive_mean": bike_cmp.naive_mean,
+                    "safe_mean": bike_cmp.safe_mean,
+                    "gap_mean": bike_cmp.optimism_gap_mean,
+                    "ci_95": [bike_cmp.ci_low, bike_cmp.ci_high],
+                    "ci_method": bike_cmp.ci_method,
+                    "repeats_completed": bike_cmp.n_repeats_completed,
+                    "repeats_requested": bike_cmp.n_repeats_requested,
+                }
+            )
+        if "uci_diabetes_hospitals" in dataset_names:
+            diab_ds = load_benchmark_dataset("uci_diabetes_hospitals")
+            diab_cmp = compare_splits(
+                diab_ds.df,
+                target_col=diab_ds.target_col,
+                group_col=diab_ds.group_col,
+                id_col=diab_ds.id_col,
+                feature_cols=list(diab_ds.feature_cols),
+                model="logistic_regression",
+                problem_type="classification",
+                metric="roc_auc",
+                n_repeats=5,
+                seed=42,
+                include_timestamp=False,
+            )
+            real_optimism_cases.append(
+                {
+                    "dataset": "uci_diabetes_hospitals",
+                    "strategy": diab_cmp.safe_strategy,
+                    "model": diab_cmp.model,
+                    "metric": diab_cmp.metric,
+                    "naive_mean": diab_cmp.naive_mean,
+                    "safe_mean": diab_cmp.safe_mean,
+                    "gap_mean": diab_cmp.optimism_gap_mean,
+                    "ci_95": [diab_cmp.ci_low, diab_cmp.ci_high],
+                    "ci_method": diab_cmp.ci_method,
+                    "repeats_completed": diab_cmp.n_repeats_completed,
+                    "repeats_requested": diab_cmp.n_repeats_requested,
+                }
+            )
 
     # Small live micro-scale audit throughput check (10k rows x 15 cols for quick tier portability)
     rng_t = np.random.default_rng(7)
@@ -344,6 +437,7 @@ def run_benchmark_suite(
             "repeats_completed": cmp_rep.n_repeats_completed,
             "repeats_requested": cmp_rep.n_repeats_requested,
         },
+        "real_optimism_cases": real_optimism_cases,
         "audit_throughput_probe": {
             "train_rows": len(bench_tr),
             "test_rows": len(bench_te),
@@ -475,10 +569,34 @@ def render_benchmarks_markdown(
             f"Measured on [`examples/data/parkinsons.csv`](../examples/data/parkinsons.csv) (`195` recordings across `32` subjects; "
             f"`{opt['repeats_completed']}/{opt['repeats_requested']}` paired two-class repeats):",
             "",
-            "| Metric | Naive Random Mean | Subject-Grouped Mean | Optimism Gap (`naive - safe`) | 95% Student-t CI |",
-            "|---|---:|---:|---:|---:|",
-            f"| `{opt['metric']}` | `{opt['naive_mean']:.4f}` | `{opt['safe_mean']:.4f}` | "
-            f"`+{opt['gap_mean']:.4f}` | `[{opt['ci_95'][0]:.4f}, {opt['ci_95'][1]:.4f}]` |",
+            "| Dataset | Strategy | Metric | Naive Mean | Safe Mean | Optimism Gap (`naive - safe`) | 95% CI (Method) | Repeats |",
+            "|---|---|---|---:|---:|---:|---|---:|",
+        ]
+    )
+    opt_rows = results.get("real_optimism_cases") or [
+        {
+            "dataset": "parkinsons",
+            "strategy": "group",
+            "metric": opt["metric"],
+            "naive_mean": opt["naive_mean"],
+            "safe_mean": opt["safe_mean"],
+            "gap_mean": opt["gap_mean"],
+            "ci_95": opt["ci_95"],
+            "ci_method": "student_t",
+            "repeats_completed": opt["repeats_completed"],
+            "repeats_requested": opt["repeats_requested"],
+        }
+    ]
+    for case in opt_rows:
+        sign = "+" if float(case["gap_mean"]) >= 0 else ""
+        lines.append(
+            f"| `{case['dataset']}` | `{case['strategy']}` | `{case['metric']}` | `{case['naive_mean']:.4f}` | "
+            f"`{case['safe_mean']:.4f}` | `{sign}{case['gap_mean']:.4f}` | "
+            f"`[{case['ci_95'][0]:.4f}, {case['ci_95'][1]:.4f}]` (`{case['ci_method']}`) | "
+            f"`{case['repeats_completed']}/{case['repeats_requested']}` |"
+        )
+    lines.extend(
+        [
             "",
             "## 6. Audit Micro-Throughput Probe",
             "",

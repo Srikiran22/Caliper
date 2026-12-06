@@ -123,14 +123,34 @@ def _iid_clean_split(ds: BenchmarkDataset, seed: int) -> tuple[pd.DataFrame, pd.
 
 def _clean_disjoint_split(ds: BenchmarkDataset, seed: int) -> tuple[pd.DataFrame, pd.DataFrame]:
     df = ds.df.copy().reset_index(drop=True)
-    gss = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=seed)
-    tr_idx, te_idx = next(gss.split(df, df[ds.target_col], df[ds.group_col]))
-    train_df = df.iloc[tr_idx].copy().reset_index(drop=True)
-    test_df = df.iloc[te_idx].copy().reset_index(drop=True)
-    # Assign strictly clean non-overlapping timestamps per partition for paired temporal checks
-    train_df[ds.time_col] = pd.date_range("2025-01-01", periods=len(train_df), freq="h")
-    test_df[ds.time_col] = pd.date_range("2025-08-01", periods=len(test_df), freq="h")
-    return train_df, test_df
+    if ds.group_col:
+        gss = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=seed)
+        tr_idx, te_idx = next(gss.split(df, df[ds.target_col], df[ds.group_col]))
+        train_df = df.iloc[tr_idx].copy().reset_index(drop=True)
+        test_df = df.iloc[te_idx].copy().reset_index(drop=True)
+        if ds.time_col:
+            # Preserve existing partition separation for fixtures carrying time_col metadata
+            train_df[ds.time_col] = pd.date_range("2025-01-01", periods=len(train_df), freq="h")
+            test_df[ds.time_col] = pd.date_range("2025-08-01", periods=len(test_df), freq="h")
+        return train_df, test_df
+    if ds.time_col:
+        ts_df = df.sort_values(by=ds.time_col, kind="mergesort").reset_index(drop=True)
+        # Deterministic varying chronological boundary per seed in [0.65, 0.80]
+        cut_frac = 0.65 + 0.15 * ((seed % 20) / 19.0)
+        split_at = max(10, min(len(ts_df) - 10, int(len(ts_df) * cut_frac)))
+        return ts_df.iloc[:split_at].copy().reset_index(drop=True), ts_df.iloc[split_at:].copy().reset_index(drop=True)
+    return _iid_clean_split(ds, seed)
+
+
+def _select_drift_feature(tr: pd.DataFrame, ds: BenchmarkDataset) -> str:
+    num_feats = [
+        c for c in ds.feature_cols if pd.api.types.is_numeric_dtype(tr[c]) and not pd.api.types.is_bool_dtype(tr[c])
+    ]
+    if ds.name in {"bank_marketing_temporal", "breast_cancer", "diabetes", "parkinsons"}:
+        return num_feats[0]
+    non_const = [c for c in num_feats if int(tr[c].nunique(dropna=True)) >= 5]
+    candidates = non_const or num_feats
+    return max(candidates, key=lambda c: int(tr[c].nunique(dropna=True)))
 
 
 def evaluate_fault_trial(ds: BenchmarkDataset, fault: FaultSpec, *, seed: int) -> dict[str, Any]:
@@ -218,6 +238,9 @@ def evaluate_fault_trial(ds: BenchmarkDataset, fault: FaultSpec, *, seed: int) -
         return {"triggered": res["exact_duplicate_overlap"].status == CheckStatus.FAIL}
 
     if fid in {"F3_group_leakage", "F8_renamed_group_ids", "F9_group_case_whitespace"}:
+        if not ds.group_col:
+            return {"applicable": False, "triggered": False}
+        group_col = ds.group_col
         if fid == "F3_group_leakage":
             if ds.problem_type == "Classification" and int(ds.df[ds.target_col].value_counts().min()) >= 2:
                 tr, te = train_test_split(ds.df, test_size=0.25, stratify=ds.df[ds.target_col], random_state=seed)
@@ -228,15 +251,15 @@ def evaluate_fault_trial(ds: BenchmarkDataset, fault: FaultSpec, *, seed: int) -
             tr, te = train_test_split(ds.df, test_size=0.25, random_state=seed)
             te = te.copy()
             if fid == "F8_renamed_group_ids":
-                te[ds.group_col] = [f"opaque_{v}" for v in te[ds.group_col]]
+                te[group_col] = [f"opaque_{v}" for v in te[group_col]]
             else:
-                te[ds.group_col] = [f" {str(v).upper()} " for v in te[ds.group_col]]
+                te[group_col] = [f" {str(v).upper()} " for v in te[group_col]]
         res = {
             r.check_id: r
             for r in run_audit(
                 tr.reset_index(drop=True),
                 te.reset_index(drop=True),
-                group_col=ds.group_col,
+                group_col=group_col,
                 target_col=ds.target_col,
                 id_col=ds.id_col,
                 feature_cols=feats,
@@ -245,6 +268,8 @@ def evaluate_fault_trial(ds: BenchmarkDataset, fault: FaultSpec, *, seed: int) -
         return {"triggered": res["group_leakage"].status == CheckStatus.FAIL}
 
     if fid == "F4_temporal_lookahead":
+        if not ds.time_col:
+            return {"applicable": False, "triggered": False}
         ts_df = ds.df.sort_values(by=ds.time_col, kind="mergesort").reset_index(drop=True)
         split_at = int(len(ts_df) * 0.75)
         tr = ts_df.iloc[:split_at].copy().reset_index(drop=True)
@@ -267,6 +292,8 @@ def evaluate_fault_trial(ds: BenchmarkDataset, fault: FaultSpec, *, seed: int) -
         return {"triggered": res["temporal_leakage"].status == CheckStatus.FAIL}
 
     if fid == "F5_label_window_overlap":
+        if not ds.time_col:
+            return {"applicable": False, "triggered": False}
         tr, te = _clean_disjoint_split(ds, seed)
         tr = tr.copy()
         tr["label_end_at"] = tr[ds.time_col] + pd.Timedelta(days=10)
@@ -313,8 +340,7 @@ def evaluate_fault_trial(ds: BenchmarkDataset, fault: FaultSpec, *, seed: int) -
 
     if fid == "F10_covariate_drift_shift":
         tr, te = _clean_disjoint_split(ds, seed)
-        num_feats = [c for c in feats if pd.api.types.is_numeric_dtype(tr[c]) and not pd.api.types.is_bool_dtype(tr[c])]
-        target_feat = num_feats[0]
+        target_feat = _select_drift_feature(tr, ds)
         std = max(float(tr[target_feat].std()), 1e-3)
         te_shift = te.copy()
         te_shift[target_feat] = te_shift[target_feat].astype(float) + 1.5 * std
@@ -337,8 +363,7 @@ def evaluate_drift_effect_trial(
     """Run one IID-baseline drift power trial shifting the primary numeric feature by ``effect_sd`` SD."""
     feats = list(ds.feature_cols)
     tr, te = _iid_clean_split(ds, seed)
-    num_feats = [c for c in feats if pd.api.types.is_numeric_dtype(tr[c]) and not pd.api.types.is_bool_dtype(tr[c])]
-    target_feat = num_feats[0]
+    target_feat = _select_drift_feature(tr, ds)
     std = max(float(tr[target_feat].std()), 1e-3)
     te_shift = te.copy()
     te_shift[target_feat] = te_shift[target_feat].astype(float) + float(effect_sd) * std
