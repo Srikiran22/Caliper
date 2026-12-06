@@ -50,14 +50,12 @@ def _score_classification_subset(
         fn = int(np.sum(yt_pos & ~yp_pos))
         denom = (2 * tp) + fp + fn
         return float((2 * tp) / denom) if denom > 0 else 0.0
-    if metric == "f1_macro":
+    if metric in {"f1", "f1_macro"}:
         return float(f1_score(y_true, y_pred, average="macro", zero_division=0))
     if metric == "recall":
         return float(recall_score(y_true, y_pred, average="macro", zero_division=0))
     if metric == "precision":
         return float(precision_score(y_true, y_pred, average="macro", zero_division=0))
-    if metric == "f1":
-        return float(f1_score(y_true, y_pred, average="macro", zero_division=0))
     return float(balanced_accuracy_score(y_true, y_pred))
 
 

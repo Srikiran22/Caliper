@@ -167,10 +167,7 @@ def non_finite_columns(frame: pd.DataFrame, columns: list[str]) -> list[str]:
 def build_preprocessor(numeric_features: list[str], categorical_features: list[str]) -> ColumnTransformer:
     """Build fold-isolated preprocessing for numeric and categorical predictors."""
     num_tf = Pipeline(steps=[("imputer", SimpleImputer(strategy="median")), ("scaler", StandardScaler())])
-    try:
-        encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
-    except TypeError:  # scikit-learn < 1.2
-        encoder = OneHotEncoder(handle_unknown="ignore", sparse=False)
+    encoder = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
     cat_tf = Pipeline(steps=[("imputer", SimpleImputer(strategy="most_frequent")), ("encoder", encoder)])
 
     transformers: list[tuple[str, Any, list[str]]] = []

@@ -90,7 +90,7 @@ def run_audit(
         max_shared_groups: Override for ``policy.max_shared_groups``.
         max_future_leak_rows: Override for ``policy.max_future_leak_rows``.
         min_time_gap: Override embargo duration (e.g. ``"7d"``) or numeric gap.
-        normalize_strings: Strip whitespace and lowercase string cells during duplicate hashing.
+        normalize_strings: Strip leading and trailing whitespace from string cells during duplicate hashing.
         policy: Optional :class:`~caliper.policy.AuditPolicy` thresholds.
 
     Returns:

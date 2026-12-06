@@ -246,7 +246,7 @@ def check_exact_duplicate_overlap(
         target_col: Optional target column excluded from feature hashing.
         id_col: Optional row ID column excluded from hashing and sampled in diagnostics.
         max_overlap_rate: Allowed overlapping fraction in ``[0.0, 1.0]``.
-        normalize_strings: Strip whitespace and lowercase strings prior to hashing.
+        normalize_strings: Strip leading and trailing whitespace from string cells prior to hashing.
 
     Returns:
         :class:`~caliper.results.CheckResult` with ``check_id="exact_duplicate_overlap"``.

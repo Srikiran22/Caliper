@@ -179,43 +179,44 @@ class AuditPolicy:
     forbidden_columns: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        if (
-            isinstance(self.max_duplicate_overlap_rate, bool)
-            or not isinstance(self.max_duplicate_overlap_rate, (int, float))
-            or not math.isfinite(float(self.max_duplicate_overlap_rate))
-            or not (0.0 <= float(self.max_duplicate_overlap_rate) <= 1.0)
-        ):
-            raise ValueError("audit.max_duplicate_overlap_rate must be a finite float in [0.0, 1.0].")
-        if self.max_conflicting_label_rows is not None and (
-            isinstance(self.max_conflicting_label_rows, bool)
-            or not isinstance(self.max_conflicting_label_rows, int)
-            or self.max_conflicting_label_rows < 0
-        ):
-            raise ValueError("audit.max_conflicting_label_rows must be a non-negative integer or null.")
-        if (
-            isinstance(self.max_shared_groups, bool)
-            or not isinstance(self.max_shared_groups, int)
-            or self.max_shared_groups < 0
-        ):
-            raise ValueError("audit.max_shared_groups must be a non-negative integer.")
-        if (
-            isinstance(self.max_future_leak_rows, bool)
-            or not isinstance(self.max_future_leak_rows, int)
-            or self.max_future_leak_rows < 0
-        ):
-            raise ValueError("audit.max_future_leak_rows must be a non-negative integer.")
-        if (
-            isinstance(self.max_null_rate, bool)
-            or not isinstance(self.max_null_rate, (int, float))
-            or not math.isfinite(float(self.max_null_rate))
-            or not (0.0 <= float(self.max_null_rate) <= 1.0)
-        ):
-            raise ValueError("audit.max_null_rate must be a finite float in [0.0, 1.0].")
+        object.__setattr__(
+            self,
+            "max_duplicate_overlap_rate",
+            _validate_finite_float(
+                self.max_duplicate_overlap_rate,
+                "audit.max_duplicate_overlap_rate",
+                min_value=0.0,
+                max_value=1.0,
+            ),
+        )
+        if self.max_conflicting_label_rows is not None:
+            object.__setattr__(
+                self,
+                "max_conflicting_label_rows",
+                _validate_int_min(
+                    self.max_conflicting_label_rows,
+                    "audit.max_conflicting_label_rows",
+                    min_value=0,
+                ),
+            )
+        object.__setattr__(
+            self,
+            "max_shared_groups",
+            _validate_int_min(self.max_shared_groups, "audit.max_shared_groups", min_value=0),
+        )
+        object.__setattr__(
+            self,
+            "max_future_leak_rows",
+            _validate_int_min(self.max_future_leak_rows, "audit.max_future_leak_rows", min_value=0),
+        )
+        object.__setattr__(
+            self,
+            "max_null_rate",
+            _validate_finite_float(self.max_null_rate, "audit.max_null_rate", min_value=0.0, max_value=1.0),
+        )
         if not isinstance(self.allow_boundary_ties, bool):
             raise ValueError("audit.allow_boundary_ties must be a boolean.")
         parse_min_time_gap(self.min_time_gap)
-        object.__setattr__(self, "max_duplicate_overlap_rate", float(self.max_duplicate_overlap_rate))
-        object.__setattr__(self, "max_null_rate", float(self.max_null_rate))
         object.__setattr__(self, "promote_warnings", tuple(self.promote_warnings))
         object.__setattr__(self, "forbidden_columns", tuple(self.forbidden_columns))
 

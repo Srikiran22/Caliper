@@ -125,10 +125,7 @@ def _run_domain_classifier_drift(
             ("num", Pipeline([("imp", SimpleImputer(strategy="median")), ("sc", StandardScaler())]), num_cols)
         )
     if cat_cols:
-        try:
-            ohe = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
-        except TypeError:
-            ohe = OneHotEncoder(handle_unknown="ignore", sparse=False)
+        ohe = OneHotEncoder(handle_unknown="ignore", sparse_output=False)
         transformers.append(
             ("cat", Pipeline([("imp", SimpleImputer(strategy="most_frequent")), ("ohe", ohe)]), cat_cols)
         )

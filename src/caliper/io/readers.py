@@ -159,8 +159,9 @@ def read_tabular(
 ) -> pd.DataFrame:
     """Read a tabular dataset safely under centralized byte, row, column, and RAM bounds.
 
-    Supports CSV, TSV, JSON, JSONL, NDJSON, Parquet (``caliper[data]``), Excel
-    (``caliper[data]``), XML, and HTML tables.
+    Supports CSV, TSV, JSON, JSONL, NDJSON, Parquet (``caliper[data]``), and Excel
+    (``caliper[data]``). XML, HTML, TXT, PDF, and SQLite handling lives in the
+    optional Streamlit workbench reader.
 
     Args:
         source: Filesystem path, binary/text file-like stream, or ``bytes``.
@@ -176,8 +177,8 @@ def read_tabular(
     Raises:
         FileNotFoundError: If a path ``source`` does not exist.
         IsADirectoryError: If a path ``source`` points to a directory.
-        ValueError: If size, dimension, memory, ZIP-bomb, or XML DTD/depth guards are exceeded.
-        UnstructuredInputError: If text/HTML contains no parseable tabular structure.
+        ValueError: If size, dimension, memory, or ZIP-bomb guards are exceeded.
+        UnstructuredInputError: If the file format is unsupported by the headless reader.
         MissingOptionalDependencyError: If Parquet or Excel extras are not installed.
     """
     active_limits = limits_mod or default_limits
