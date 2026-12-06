@@ -62,7 +62,7 @@ caliper audit --train train.csv --test test.csv --group-col subject_id --target-
 
 Exit codes: `0` (pass / approved), `1` (gate failed or inconclusive by default), `2` (invalid input / policy / missing optional extra), `3` (unexpected runtime error), `4` (bundle verification or signature error).
 
-See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for measured multi-dataset fault recall (`1.0000` across overlap, group, temporal, label-window, target-proxy, and `1.0 SD` drift faults) and clean-split audit hard FPR (`0/80 = 0.0000` on both IID `N1` and grouped/temporal `N2` controls), reported strictly separately from drift warning rates (`5/80 = 0.0625` statistical false alarms on IID `N1`; `29/80 = 0.3625` cohort/window variance warnings on clean grouped/temporal `N2` splits) and documented misses (`F7` near-duplicate noise, `F8` opaque group renames, `F9` whitespace/case variants).
+See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for measured multi-dataset fault recall (`1.0000` across overlap, group, temporal, label-window, target-proxy, and `1.0 SD` drift faults) and clean-split audit hard FPR (`0/96 = 0.0000` on both IID `N1` and grouped/temporal `N2` controls), reported strictly separately from drift warning rates (`6/96 = 0.0625` statistical false alarms on IID `N1`; `35/96 = 0.3646` cohort/window variance warnings on clean grouped/temporal `N2` splits) and documented misses (`F7` near-duplicate noise, `F8` opaque group renames, `F9` whitespace/case variants).
 
 ---
 

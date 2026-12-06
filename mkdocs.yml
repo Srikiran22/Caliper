@@ -135,6 +135,7 @@ nav:
       - Limitations & Benchmark Methodology: explanation/limitations-and-benchmarks.md
       - Measured Benchmarks: BENCHMARKS.md
       - External Comparison (Evidently & Deepchecks): benchmarks/external-comparison.md
+      - Independent Evaluation Kit: benchmarks/independent-evaluation.md
       - Glossary: GLOSSARY.md
   - Developer:
       - Development Setup: developer/setup.md
