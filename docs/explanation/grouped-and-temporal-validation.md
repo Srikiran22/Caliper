@@ -4,7 +4,7 @@ Standard independent and identically distributed (`iid`) random row splits silen
 
 ## 1. Entity grouping (`group_col` / `folds_col`)
 
-When a dataset contains repeated observations per entity—multiple clinical recordings per patient, multiple transactions per account, or telemetry windows per device—a random split places observations from the **same** entity in both training and evaluation sets. Models then exploit entity-level idiosyncrasies rather than transferable signal.
+When a dataset contains repeated observations per entity (multiple clinical recordings per patient, multiple transactions per account, or telemetry windows per device), a random split places observations from the **same** entity in both training and evaluation sets. Models then exploit entity-level idiosyncrasies rather than transferable signal.
 
 - **Detection:** `check_group_leakage()` canonicalizes identifiers across numeric and string dtypes (`"101"`, `101`, `101.0`) and fails whenever entities intersect across splits or across precomputed CV folds (`--folds`).
 - **Remediation:** Use `caliper.group_holdout_split()`, `group_kfold_split()`, or `stratified_group_kfold_split()` (and `caliper evaluate --strategy group`).

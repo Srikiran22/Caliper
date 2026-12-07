@@ -24,4 +24,4 @@ Private keys (`*.pem`) are never copied into bundles; `load_private_signing_key(
 
 ## 3. Provenance vs. deserialization safety
 
-As summarized in [Security Model Summary](../SECURITY_MODEL.md), Ed25519 guarantees byte integrity and trusted-signer identity—not harmless execution of arbitrary `pickle` opcodes if an attacker compromises a trusted signing key.
+As summarized in [Security Model Summary](../SECURITY_MODEL.md), Ed25519 guarantees byte integrity and trusted-signer identity, not harmless execution of arbitrary `pickle` opcodes if an attacker compromises a trusted signing key.

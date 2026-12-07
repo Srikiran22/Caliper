@@ -4,7 +4,7 @@ Keep changes small, tested, offline, and within existing module boundaries.
 
 ## Development setup
 
-1. Follow [docs/developer/setup.md](docs/developer/setup.md) to create `.venv` and install canonical dependencies (`pip install -e ".[all,dev,docs]"`).
+1. Follow [docs/developer/setup.md](docs/developer/setup.md) to create `.venv` and install canonical dependencies (`pip install -e ".[all,dev,docs]"`). Optionally install the local hooks with `pre-commit install`.
 2. Run lint, typecheck, static checks, strict docs build, and tests before pushing:
    ```bash
    ruff check .

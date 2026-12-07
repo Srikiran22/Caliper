@@ -21,7 +21,7 @@ One unified view covering both the wheel-distributed headless SDK/CLI (`src/cali
 ```mermaid
 flowchart LR
     Inputs["Untrusted Inputs\n(CSV, TSV, JSON/L, Parquet, XLSX, XML, SQLite)"]
-    subgraph SDK ["Standalone Headless SDK & CLI (src/caliper/ — shipped in wheel/sdist)"]
+    subgraph SDK ["Standalone Headless SDK & CLI (src/caliper/, shipped in wheel/sdist)"]
         IO["caliper.io\n(canonical limits.py: 200 MB / 1M rows / 400 MB RAM)"]
         Audit["caliper.audit & splitting\n(duplicates, groups, time, proxies, schema)"]
         Eval["caliper.evaluation\n(OOF, calibration, slices, compare-splits)"]

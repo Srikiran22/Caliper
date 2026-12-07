@@ -28,7 +28,7 @@ def load_model(
 
     For a release bundle directory, atomically captures ``model.joblib`` bytes in the exact
     pass that verifies resource limits, the Ed25519 signature against ``keyring``, and
-    manifest SHA-256 digests, then loads directly from ``io.BytesIO``—preventing
+    manifest SHA-256 digests, then loads directly from ``io.BytesIO``, preventing
     verify-to-load TOCTOU swaps.
 
     Security caveat:
