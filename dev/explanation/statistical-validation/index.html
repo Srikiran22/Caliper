@@ -2794,7 +2794,7 @@
 <h2 id="1-temporal-optimism-overlapping-window-hac-compare_splits">1. Temporal Optimism &amp; Overlapping-Window HAC (<code>compare_splits</code>)<a class="headerlink" href="#1-temporal-optimism-overlapping-window-hac-compare_splits" title="Permanent link">&para;</a></h2>
 <p>Controlled DGPs compare <code>roc_auc</code> across overlapping rolling windows vs. matched-pool naive random splits (<code>student_t</code> vs. <code>overlap_hac_t</code>):</p>
 <ul>
-<li><strong>Baseline defect (<code>&lt;= 3a8b92f</code>):</strong> Using a single-parameter <code>overlap_floor</code> left <code>n_eff ~ 4.72–5.31</code> on <code>n = 8..10</code> rolling splits (<code>window_overlap_fraction = 0.80–0.84</code>), causing systematic empirical 95% CI under-coverage (<code>0.9210</code> on IID null, <code>0.9140</code> on stationary AR(1), and <strong><code>0.7990</code></strong> under AR(1) $\rho=0.9$ with temporal drift).</li>
+<li><strong>Baseline defect (<code>&lt;= 332f89c</code>):</strong> Using a single-parameter <code>overlap_floor</code> left <code>n_eff ~ 4.72–5.31</code> on <code>n = 8..10</code> rolling splits (<code>window_overlap_fraction = 0.80–0.84</code>), causing systematic empirical 95% CI under-coverage (<code>0.9210</code> on IID null, <code>0.9140</code> on stationary AR(1), and <strong><code>0.7990</code></strong> under AR(1) $\rho=0.9$ with temporal drift).</li>
 <li><strong>Correction (<code>src/caliper/evaluation/optimism.py</code>):</strong> Replaced scalar floor with lag-wise moving-average overlap covariance lower bounds $\text{overlap}_k = \max(0, 1 - k(1 - f))$ inside the Bartlett sum, paired with finite-sample correlated sample-variance bias adjustment (<code>s_corr</code>, <code>df = n - 1</code>).</li>
 </ul>
 <table>

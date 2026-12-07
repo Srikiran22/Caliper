@@ -2098,6 +2098,72 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#checkresult" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CheckResult
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Policy
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#drift-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Drift Profile
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cross-fitting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cross-Fitting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slice-evaluation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice Evaluation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fingerprint" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fingerprint
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2835,6 +2901,72 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#checkresult" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        CheckResult
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#policy" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Policy
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#drift-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Drift Profile
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cross-fitting" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cross-Fitting
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#slice-evaluation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Slice Evaluation
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#fingerprint" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fingerprint
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2881,7 +3013,24 @@
 <h2 id="release-bundle-vs-local-model-artifact">Release Bundle vs. Local Model Artifact<a class="headerlink" href="#release-bundle-vs-local-model-artifact" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Release Bundle:</strong> a portable directory carrying <code>model.joblib</code>, audit/evaluation/drift evidence JSONs, policy snapshot, canonical manifest, and detached <code>Ed25519</code> signature verified against a pinned public keyring.</li>
-<li><strong>Local Model Artifact:</strong> a standalone <code>.joblib</code> file and <code>.joblib.sig</code> <code>HMAC-SHA256</code> sidecar generated on one machine for single-host integrity checking in the Streamlit workbench.</li>
+<li><strong>Local Model Artifact:</strong> a standalone <code>.joblib</code> file and <code>.joblib.sig</code> <code>HMAC-SHA256</code> sidecar generated on one machine for single-host integrity checking in the Streamlit workbench (stored under the internal <code>ModelArtifactBundle</code> contract).</li>
+</ul>
+<h2 id="checkresult">CheckResult<a class="headerlink" href="#checkresult" title="Permanent link">&para;</a></h2>
+<p>Structured outcome emitted by every check, pairing a <code>CheckStatus</code> with <code>sufficient_evidence</code>, numeric <code>metric</code> and <code>threshold</code> values, and remediation <code>details</code>.</p>
+<h2 id="policy">Policy<a class="headerlink" href="#policy" title="Permanent link">&para;</a></h2>
+<p>Declarative threshold and rule configuration loaded from <code>caliper.toml</code> for <code>[audit]</code>, <code>[features]</code>, <code>[evaluation]</code>, <code>[drift]</code>, and <code>[release]</code>. Distinct from ingestion and memory bounds (<code>ResourcePolicy</code>).</p>
+<h2 id="drift-profile">Drift Profile<a class="headerlink" href="#drift-profile" title="Permanent link">&para;</a></h2>
+<p>Baseline reference summary (<code>schema</code> and feature statistics) saved from a reference dataset so subsequent production checks can run without re-reading raw reference rows.</p>
+<h2 id="cross-fitting">Cross-Fitting<a class="headerlink" href="#cross-fitting" title="Permanent link">&para;</a></h2>
+<p>Out-of-fold validation procedure where preprocessing, probability calibration, and binary decision thresholds are fitted strictly inside training folds and frozen before scoring held-out partitions.</p>
+<h2 id="slice-evaluation">Slice Evaluation<a class="headerlink" href="#slice-evaluation" title="Permanent link">&para;</a></h2>
+<p>Subgroup performance audit over bounded feature conjunctions (up to depth 2) comparing subgroup error against overall holdout performance with simultaneous family-wise error control and row or entity-cluster bootstrap intervals.</p>
+<h2 id="fingerprint">Fingerprint<a class="headerlink" href="#fingerprint" title="Permanent link">&para;</a></h2>
+<p>Deterministic content digest used at three distinct scopes:</p>
+<ul>
+<li><strong>Canonical Row Feature Fingerprint:</strong> per-row normalized digest used to detect exact duplicate covariates across splits without storing raw row payloads.</li>
+<li><strong>Dataset &amp; Schema Fingerprint:</strong> cross-platform SHA-256 digest of column schema or normalized tabular values for provenance tracking.</li>
+<li><strong>Workbench Session Fingerprint:</strong> local UI cache key used to invalidate stale EDA or modeling state when the active dataset changes.</li>
 </ul>
 
 

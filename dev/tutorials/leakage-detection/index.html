@@ -2811,7 +2811,7 @@
 <a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a><span class="p">)</span>
 <a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="k">assert</span> <span class="n">safe_report</span><span class="o">.</span><span class="n">passed</span>
 </code></pre></div>
-<p>Notice <code>schema_novelty</code> may still emit a non-blocking <code>WARN</code> on <code>name</code> or unseen categories unless excluded via <code>--id-col name</code>; hard gates (<code>exact_duplicate_overlap</code>, <code>group_leakage</code>, <code>conflicting_labels</code>, <code>target_proxy</code>) determine pass/fail. See <a href="../../reference/checks/">Checks Catalog</a> to interpret each <code>CheckResult</code>.</p>
+<p>Notice <code>schema_novelty</code>, <code>conflicting_labels</code>, and <code>target_proxy</code> emit <code>WARN</code> by default unless promoted under policy (excluding <code>name</code> via <code>--id-col name</code> removes ID column noise); hard gates (<code>exact_duplicate_overlap</code>, <code>group_leakage</code>, <code>temporal_leakage</code>, <code>feature_contract</code>) determine pass/fail by default. See <a href="../../reference/checks/">Checks Catalog</a> to interpret each <code>CheckResult</code>.</p>
 
 
 

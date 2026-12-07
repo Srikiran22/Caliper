@@ -3017,7 +3017,7 @@
 <td><code>min_holdout_r2</code></td>
 <td><code>float \| null</code></td>
 <td><code>null</code></td>
-<td>Finite float lower bound for regression $R^2$.</td>
+<td>Finite float <code>&lt;= 1.0</code> lower bound for regression $R^2$.</td>
 </tr>
 <tr>
 <td><code>max_ece</code></td>
@@ -3041,7 +3041,7 @@
 <td><code>calibration_bins</code></td>
 <td><code>int</code></td>
 <td><code>10</code></td>
-<td>In <code>[2, 100]</code>. Number of probability bins for ECE/MCE.</td>
+<td><code>&gt;= 2</code>. Number of probability bins for ECE/MCE.</td>
 </tr>
 <tr>
 <td><code>min_calibration_positives</code></td>
@@ -3059,13 +3059,13 @@
 <td><code>min_slice_rows</code></td>
 <td><code>int</code></td>
 <td><code>50</code></td>
-<td><code>&gt;= 1</code>. Minimum holdout slice row support.</td>
+<td><code>&gt;= 5</code>. Minimum holdout slice row support.</td>
 </tr>
 <tr>
 <td><code>min_slice_fraction</code></td>
 <td><code>float</code></td>
 <td><code>0.01</code></td>
-<td>In <code>[0.0, 1.0]</code>. Minimum fraction of holdout rows required per slice.</td>
+<td>In <code>(0.0, 1.0]</code>. Minimum fraction of holdout rows required per slice.</td>
 </tr>
 <tr>
 <td><code>max_slices</code></td>
@@ -3089,7 +3089,7 @@
 <td><code>slice_bootstrap_samples</code></td>
 <td><code>int</code></td>
 <td><code>200</code></td>
-<td><code>&gt;= 50</code>. Bootstrap iterations (cluster-resampled when groups supplied).</td>
+<td><code>&gt;= 20</code>. Bootstrap iterations (cluster-resampled when groups supplied).</td>
 </tr>
 <tr>
 <td><code>min_lift_over_baseline</code></td>
@@ -3101,7 +3101,7 @@
 <td><code>threshold_metric</code></td>
 <td><code>str</code></td>
 <td><code>"f1"</code></td>
-<td>One of <code>"f1"</code>, <code>"f1_macro"</code>, <code>"accuracy"</code>, <code>"mcc"</code>. Tuned strictly on OOF probabilities.</td>
+<td>One of <code>"f1"</code>, <code>"f1_macro"</code>, <code>"mcc"</code>, <code>"youden"</code>. Tuned strictly on OOF probabilities.</td>
 </tr>
 <tr>
 <td><code>positive_class</code></td>
@@ -3150,7 +3150,7 @@
 <td><code>fdr_alpha</code></td>
 <td><code>float</code></td>
 <td><code>0.05</code></td>
-<td>In <code>(0.0, 1.0]</code>. Benjamini-Hochberg adjusted $q$-value threshold for KS tests.</td>
+<td>In <code>(0.0, 1.0]</code>. Joint Benjamini-Hochberg adjusted $q$-value threshold across KS, TVD, missingness, and unseen-category tests.</td>
 </tr>
 <tr>
 <td><code>min_samples_for_significance</code></td>

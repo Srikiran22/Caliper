@@ -7822,8 +7822,9 @@ match canonical training feature hashes.</p>
     <div class="doc doc-contents ">
 
         <p>Read a tabular dataset safely under centralized byte, row, column, and RAM bounds.</p>
-<p>Supports CSV, TSV, JSON, JSONL, NDJSON, Parquet (<code>caliper[data]</code>), Excel
-(<code>caliper[data]</code>), XML, and HTML tables.</p>
+<p>Supports CSV, TSV, JSON, JSONL, NDJSON, Parquet (<code>caliper[data]</code>), and Excel
+(<code>caliper[data]</code>). XML, HTML, TXT, PDF, and SQLite handling lives in the
+optional Streamlit workbench reader.</p>
 
 
 <p><span class="doc-section-title">Parameters:</span></p>
@@ -7980,7 +7981,7 @@ match canonical training feature hashes.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If size, dimension, memory, ZIP-bomb, or XML DTD/depth guards are exceeded.</p>
+                <p>If size, dimension, memory, or ZIP-bomb guards are exceeded.</p>
               </div>
             </td>
           </tr>
@@ -7990,7 +7991,7 @@ match canonical training feature hashes.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>If text/HTML contains no parseable tabular structure.</p>
+                <p>If the file format is unsupported by the headless reader.</p>
               </div>
             </td>
           </tr>
@@ -8470,7 +8471,7 @@ feature-contract, target-proxy, and schema-novelty checks, then applies
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Strip whitespace and lowercase string cells during duplicate hashing.</p>
+                <p>Strip leading and trailing whitespace from string cells during duplicate hashing.</p>
               </div>
             </td>
             <td>
@@ -9522,7 +9523,7 @@ Does not detect noisy near-duplicates within continuous tolerances.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Strip whitespace and lowercase strings prior to hashing.</p>
+                <p>Strip leading and trailing whitespace from string cells prior to hashing.</p>
               </div>
             </td>
             <td>

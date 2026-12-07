@@ -2759,7 +2759,7 @@
 </code></pre></div>
 <p>Supported values:
 - <code>metric</code>: <code>accuracy</code>, <code>f1</code>, <code>f1_macro</code>, <code>roc_auc</code>, <code>pr_auc</code>, <code>mcc</code>, <code>rmse</code>, <code>mae</code>, <code>r2</code>
-- <code>threshold_metric</code>: <code>f1</code>, <code>f1_macro</code>, <code>accuracy</code>, <code>mcc</code>
+- <code>threshold_metric</code>: <code>f1</code>, <code>f1_macro</code>, <code>mcc</code>, <code>youden</code>
 - <code>slice_metric</code>: <code>accuracy</code>, <code>f1</code>, <code>f1_macro</code>, <code>recall</code>, <code>precision</code>, <code>balanced_accuracy</code></p>
 <h2 id="2-pass-a-custom-scikit-learn-estimator-or-factory-in-python-sdk">2. Pass a custom scikit-learn estimator or factory in Python SDK<a class="headerlink" href="#2-pass-a-custom-scikit-learn-estimator-or-factory-in-python-sdk" title="Permanent link">&para;</a></h2>
 <p>Pass any unfitted scikit-learn estimator instance (cloned per fold) or callable factory into <code>caliper.evaluate()</code> or <code>caliper.compare_splits()</code>:</p>

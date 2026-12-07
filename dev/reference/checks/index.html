@@ -2888,7 +2888,7 @@
 <tr>
 <td><code>calibration</code></td>
 <td>Cross-fitted <code>sigmoid</code>/<code>isotonic</code> Brier, log loss, <code>uniform</code>/<code>quantile</code> ECE, <code>adaptive_ece</code>, &amp; reliability bins.</td>
-<td><code>NOT_APPLICABLE</code> for regression, multiclass, or no-<code>predict_proba</code>; <code>SKIPPED</code> if positives per fold &lt; <code>min_calibration_positives</code>.</td>
+<td><code>NOT_APPLICABLE</code> for regression, multiclass, or no-<code>predict_proba</code>; <code>SKIPPED</code> if positives per fold &lt; <code>min_calibration_positives</code>, holdout has <code>&lt; 5</code> positives or <code>&lt; 5</code> negatives, or the calibrated-null noise floor is not exceeded (<code>expected_null_ece_noise &gt;= policy.max_ece</code> or <code>calibration_null_pvalue &gt;= 0.05</code> when ECE &gt; <code>max_ece</code>).</td>
 <td>Uniform bins on skewed probabilities leave sparse upper bins; configure <code>calibration_binning = "quantile"</code> or inspect <code>adaptive_ece</code>.</td>
 </tr>
 <tr>

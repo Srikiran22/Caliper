@@ -2860,7 +2860,7 @@
 <ul>
 <li><code>workbench/data/readers.py</code>: <code>read_tabular</code>, <code>read_dataset</code>, <code>list_sqlite_tables</code>, <code>read_sqlite_query</code> (<code>?mode=ro</code> + read-only <code>set_authorizer</code>), delegating delimited/JSON/Parquet parsing cleanly to <code>caliper.io.*</code>.</li>
 <li><code>workbench/data/markup.py</code>: XML SAX DTD/entity rejection (<code>_reject_dtd</code>, nesting guard) and largest-table HTML extraction.</li>
-<li><code>workbench/data/batch.py</code>: <code>merge_frames</code>, <code>combine_uploaded_files</code>.</li>
+<li><code>workbench/data/batch.py</code>: <code>merge_frames</code>.</li>
 <li><code>workbench/data/quality.py</code>: <code>quality_metrics(df)</code> and <code>quality_index(df)</code> (<code>hygiene_metrics</code> / <code>hygiene_index</code>).</li>
 <li><code>workbench/data/preprocessing.py</code>: <code>remove_duplicates</code>, <code>fill_missing_values</code>, <code>drop_missing_values</code>.</li>
 <li><code>workbench/data/eda.py</code>: <code>calculate_vif</code>, <code>detect_tukey_outliers</code>, <code>compute_outlier_summary</code>, <code>calculate_anova</code>.</li>
@@ -2870,10 +2870,10 @@
 </ul>
 <h2 id="4-workbench-machine-learning-workbenchml">4. Workbench Machine Learning (<code>workbench/ml/</code>)<a class="headerlink" href="#4-workbench-machine-learning-workbenchml" title="Permanent link">&para;</a></h2>
 <ul>
-<li><code>workbench/ml/contracts.py</code>: <code>TrainedModelResult</code> / model-bundle metadata contracts.</li>
+<li><code>workbench/ml/contracts.py</code>: <code>ModelEvaluationMetrics</code>, <code>ModelArtifactBundle</code>, <code>MODEL_BUNDLE_VERSION</code>, <code>ML_MAX_TRAIN_CELLS</code>, <code>MAX_MODEL_FILE_SIZE</code>.</li>
 <li><code>workbench/ml/features.py</code>: <code>detect_problem_type</code>, <code>is_likely_id_column</code>, <code>coerce_and_validate_inference_features</code>.</li>
 <li><code>workbench/ml/training.py</code>: <code>train_and_evaluate_model(...)</code>.</li>
-<li><code>workbench/ml/evaluation.py</code>: <code>run_cross_validation</code>, <code>_collect_expanding_oof_proba</code>, and baseline comparisons.</li>
+<li><code>workbench/ml/evaluation.py</code>: <code>evaluate_classification</code>, <code>evaluate_regression</code>, <code>_run_cv_metrics</code>, <code>_collect_expanding_oof_proba</code>.</li>
 <li><code>workbench/ml/thresholds.py</code>: <code>evaluate_threshold_metrics</code>, <code>apply_binary_threshold</code>, <code>infer_default_positive_class</code>, <code>resolve_positive_class</code>.</li>
 <li><code>workbench/ml/importances.py</code>: permutation and model feature-importance helpers.</li>
 <li><code>workbench/ml/inference.py</code>: <code>predict_with_model</code>, <code>detect_inference_category_drift</code>.</li>

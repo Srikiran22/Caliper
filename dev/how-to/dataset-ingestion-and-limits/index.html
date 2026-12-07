@@ -2848,7 +2848,7 @@
 <p>Install the <code>[data]</code> optional extra before ingesting <code>.parquet</code>, <code>.xlsx</code>, or <code>.xls</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"caliper[data]"</span>
 </code></pre></div>
-<p>Missing optional dependencies raise <code>MissingOptionalDependencyError</code> (CLI exit code <code>2</code>). Unstructured <code>.txt</code>/<code>.pdf</code>/non-tabular <code>.html</code> files raise <code>UnstructuredInputError</code> carrying a <code>.raw_text</code> preview.</p>
+<p>Missing optional dependencies raise <code>MissingOptionalDependencyError</code> (CLI exit code <code>2</code>). Unsupported suffixes in <code>caliper.io.read_tabular</code> raise <code>UnstructuredInputError</code>, while the optional Streamlit workbench reader (<code>workbench.data.readers</code>) adds <code>.xml</code>/<code>.html</code> table extraction and <code>.raw_text</code> previews for unstructured <code>.txt</code>/<code>.pdf</code>/non-tabular <code>.html</code> files.</p>
 <h2 id="csv-formula-injection-defense">CSV formula injection defense<a class="headerlink" href="#csv-formula-injection-defense" title="Permanent link">&para;</a></h2>
 <p>Sanitize untrusted string values before writing CSV/TSV exports opened in spreadsheets:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">caliper.io.frames</span><span class="w"> </span><span class="kn">import</span> <span class="n">sanitize_for_csv_export</span>
