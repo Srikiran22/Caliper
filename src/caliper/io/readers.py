@@ -23,7 +23,8 @@ from caliper.io.structured import (
 )
 
 
-def _coerce_source_buffer(source: Any, name: str, *, limits_mod: Any = None) -> Any:
+def coerce_source_buffer(source: Any, name: str, *, limits_mod: Any = None) -> Any:
+    """Normalize a path, string, bytes, or stream into a size-checked readable buffer."""
     if isinstance(source, str):
         payload_bytes = source.encode("utf-8")
         enforce_size_limit(len(payload_bytes), label=f"File '{name}'", limits_mod=limits_mod)
@@ -55,6 +56,9 @@ def _coerce_source_buffer(source: Any, name: str, *, limits_mod: Any = None) -> 
     return source
 
 
+_coerce_source_buffer = coerce_source_buffer
+
+
 def _read_delimited_with_width_guard(
     buffer: Any,
     delimiter: str,
@@ -78,7 +82,7 @@ def _read_delimited_with_width_guard(
     return reader_fn(buffer, nrows=effective_rows, **reader_kwargs)
 
 
-def _enforce_tabular_limits(
+def enforce_tabular_limits(
     *,
     row_count: int,
     col_count: int,
@@ -115,6 +119,9 @@ def _enforce_tabular_limits(
             f"the maximum allowed memory budget of {mem_limit // (1024 * 1024)} MB. "
             "Filter, sample, or downcast columns before ingestion."
         )
+
+
+_enforce_tabular_limits = enforce_tabular_limits
 
 
 def _read_excel_from_buffer(
@@ -264,3 +271,16 @@ def read_tabular(
         max_memory_bytes=active_limits.ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES,
     )
     return normalize_and_deduplicate_columns(df)
+
+
+def load_tabular_frame(data: pd.DataFrame | Path | str) -> tuple[pd.DataFrame, Path | None]:
+    """Load a DataFrame copy or bounded tabular file into memory alongside its resolved path."""
+    if isinstance(data, pd.DataFrame):
+        return data.copy(), None
+    path = Path(data)
+    if not path.exists():
+        raise FileNotFoundError(f"Dataset file not found: {path}")
+    if not path.is_file():
+        raise IsADirectoryError(f"Expected a file path, got directory: {path}")
+    with path.open("rb") as handle:
+        return read_tabular(handle, filename=path.name), path

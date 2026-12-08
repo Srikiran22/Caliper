@@ -12,7 +12,7 @@ from typing import Any
 import pandas as pd
 import streamlit as st
 
-from caliper.io.frames import _sanitize_unhashable_cells, sanitize_for_csv_export
+from caliper.io.frames import sanitize_for_csv_export, sanitize_unhashable_cells
 from workbench.config import limits
 from workbench.config.logging import get_logger
 from workbench.config.paths import get_unique_filename, list_dataset_files, resolve_dataset_path
@@ -126,7 +126,7 @@ def dataframe_fingerprint(df: pd.DataFrame | None) -> str:
         hasher.update(row_hashes.values.tobytes())
     except TypeError:
         try:
-            sanitized = _sanitize_unhashable_cells(df.copy(deep=False))
+            sanitized = sanitize_unhashable_cells(df.copy(deep=False))
             row_hashes = pd.util.hash_pandas_object(sanitized, index=False)
             hasher.update(row_hashes.values.tobytes())
         except Exception:

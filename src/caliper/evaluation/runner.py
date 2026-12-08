@@ -29,23 +29,11 @@ from caliper.fingerprint import (
     policy_metadata,
     tool_metadata,
 )
-from caliper.io.readers import read_tabular
-from caliper.policy import EvaluationPolicy, load_evaluation_policy, load_policy
+from caliper.io.readers import load_tabular_frame
+from caliper.policy import EvaluationPolicy, load_evaluation_policy, resolve_policy_with_forbidden
 from caliper.results import CheckResult
 
 _ALLOWED_STRATEGIES = frozenset({"stratified", "iid", "group", "time"})
-
-
-def _load_frame(data: pd.DataFrame | Path | str) -> tuple[pd.DataFrame, Path | None]:
-    if isinstance(data, pd.DataFrame):
-        return data.copy(), None
-    path = Path(data)
-    if not path.exists():
-        raise FileNotFoundError(f"Dataset file not found: {path}")
-    if not path.is_file():
-        raise IsADirectoryError(f"Expected a file path, got directory: {path}")
-    with path.open("rb") as handle:
-        return read_tabular(handle, filename=path.name), path
 
 
 def _resolve_features(
@@ -283,17 +271,11 @@ def evaluate(
     if isinstance(seed, bool) or not isinstance(seed, int):
         raise ValueError(f"seed must be an integer; got {seed!r}")
 
-    policy_path: Path | None = None
-    forbidden_from_policy: tuple[str, ...] = ()
-    if isinstance(policy, EvaluationPolicy):
-        eval_policy = policy
-    else:
-        policy_path = Path(policy) if isinstance(policy, (str, Path)) else None
-        eval_policy = load_evaluation_policy(policy_path)
-        if policy_path is not None:
-            forbidden_from_policy = load_policy(policy_path).forbidden_columns
+    eval_policy, policy_path, forbidden_from_policy = resolve_policy_with_forbidden(
+        policy, EvaluationPolicy, load_evaluation_policy
+    )
 
-    raw_df, data_path = _load_frame(data)
+    raw_df, data_path = load_tabular_frame(data)
     if target_col not in raw_df.columns:
         raise ValueError(f"Target column {target_col!r} not found in dataset.")
 

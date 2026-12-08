@@ -18,7 +18,7 @@ Replace `utils/` with a layered `workbench/` package organized into six cohesive
 - `workbench.pdf` (`builder.py`, `sections.py`, `tables.py`, `charts.py`, `fonts.py`, `formatting.py`): ReportLab + Matplotlib PDF reporting.
 - `workbench.ui` (`theme.py`, `session.py`, `charts.py`, `ml_helpers.py`): Streamlit session state, styling tokens, and Plotly visual helpers.
 
-Internal dependencies follow a strict acyclic layer DAG (`ui -> pdf -> data -> security -> ml -> config -> caliper`), enforced alongside zero `utils` imports and UI library isolation by `tests/test_architecture_boundaries.py`.
+Internal dependencies follow a strict acyclic layer DAG (`ui -> {pdf, data, security, ml, config}`, `pdf -> {data, security, config}`, `data -> {security, config}`, `security -> {ml, config}`, `ml -> config -> caliper`), enforced alongside zero `utils` imports and UI library isolation by `tests/test_architecture_boundaries.py`.
 
 ## Alternatives considered
 

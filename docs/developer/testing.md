@@ -5,7 +5,7 @@
 1. Tests redirect `workbench.config.paths` / `DATASETS_DIR` and pass temporary directories to `save_trained_model` and `load_trained_model` so workspace datasets and saved models remain untouched.
 2. Unit, security, architecture-boundary, documentation, and `AppTest` checks run offline with zero network calls.
 3. Streamlit pages execute headless via `streamlit.testing.v1.AppTest` (`tests/test_page_smoke.py`, `tests/test_ui_workflows.py`).
-4. AST boundary checks (`tests/test_architecture_boundaries.py`) enforce SDK isolation, block legacy `utils` imports, and verify the acyclic `workbench/` subpackage DAG (`ui -> pdf -> data -> security -> ml -> config`).
+4. AST boundary checks (`tests/test_architecture_boundaries.py`) enforce SDK isolation, block legacy `utils` and private SDK imports in Workbench, and verify the acyclic `workbench/` subpackage DAG (`ui -> {pdf, data, security, ml, config}`, `pdf -> {data, security, config}`, `data -> {security, config}`, `security -> {ml, config}`, `ml -> config`).
 
 ## 2. Test modules (`tests/`)
 

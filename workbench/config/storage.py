@@ -14,8 +14,24 @@ from workbench.config.limits import WINDOWS_RESERVED_NAMES
 from workbench.config.paths import _FILENAME_LOCK, _RESERVED_FILENAMES
 
 
+def _fsync_directory(directory: Path) -> None:
+    """Best-effort directory fsync after os.replace on filesystems that support directory fds."""
+    open_flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0)
+    try:
+        dir_fd = os.open(str(directory), open_flags)
+    except (OSError, AttributeError):
+        return
+    try:
+        os.fsync(dir_fd)
+    except OSError:
+        pass
+    finally:
+        with contextlib.suppress(OSError):
+            os.close(dir_fd)
+
+
 def atomic_write(target_path: Path | str, content: Any, mode: str = "w", encoding: str = "utf-8") -> None:
-    """Atomically write content to ``target_path`` via a temporary file and ``os.replace``."""
+    """Atomically write content to ``target_path`` via durable temp-file sync and ``os.replace``."""
     p = Path(target_path)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = p.with_name(f"{p.name}.tmp.{uuid.uuid4().hex}")
@@ -23,12 +39,17 @@ def atomic_write(target_path: Path | str, content: Any, mode: str = "w", encodin
         if "b" in mode:
             with open(tmp_path, mode) as f:
                 f.write(content)
+                f.flush()
+                os.fsync(f.fileno())
         else:
             with open(tmp_path, mode, encoding=encoding) as f:
                 f.write(content)
+                f.flush()
+                os.fsync(f.fileno())
         for attempt in range(10):
             try:
                 os.replace(tmp_path, p)
+                _fsync_directory(p.parent)
                 with _FILENAME_LOCK:
                     dir_key = str(p.parent.resolve()) if p.parent.exists() else str(p.parent)
                     _RESERVED_FILENAMES.pop((dir_key, p.name), None)
@@ -65,7 +86,10 @@ def delete_dataset(filename: str, directory: Path | str | None = None) -> bool:
     safe_name = fn_path.name
     if Path(safe_name).stem.upper() in WINDOWS_RESERVED_NAMES:
         raise ValueError(f"Security boundary rejection: Windows reserved device name in filename: {filename}")
-    target_path = (target_dir / safe_name).resolve()
+    candidate = target_dir / safe_name
+    if candidate.is_symlink():
+        raise ValueError(f"Security boundary rejection: Refusing to delete symlink dataset path: {filename}")
+    target_path = candidate.resolve()
     if not target_path.is_relative_to(target_dir):
         raise ValueError(f"Filename {filename} escapes target directory {target_dir}.")
     if target_path.is_file():

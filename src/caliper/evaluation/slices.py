@@ -552,6 +552,30 @@ def _build_worst_slice_output(
     return result, summary
 
 
+def _skipped_slice_outcome(
+    message: str,
+    *,
+    policy: EvaluationPolicy,
+    evidence: dict[str, Any],
+    summary_extra: dict[str, Any] | None = None,
+    details: dict[str, Any] | None = None,
+) -> tuple[CheckResult, dict[str, Any]]:
+    res = CheckResult(
+        check_id="worst_slice",
+        status=CheckStatus.SKIPPED,
+        message=message,
+        threshold=policy.max_worst_slice_gap,
+        check_version="1",
+        sufficient_evidence=False,
+        evidence=evidence,
+        details=details or {},
+    )
+    summary: dict[str, Any] = {"status": "SKIPPED", "slices": []}
+    if summary_extra:
+        summary.update(summary_extra)
+    return res, summary
+
+
 def evaluate_slices(
     X_eval: pd.DataFrame,
     y_true: np.ndarray,
@@ -592,16 +616,12 @@ def evaluate_slices(
     combined_slice_cols = list(dict.fromkeys([*policy.slice_cols, *slice_cols]))
 
     if n_total == 0:
-        res = CheckResult(
-            check_id="worst_slice",
-            status=CheckStatus.SKIPPED,
-            message="Worst-slice evaluation skipped: holdout set is empty.",
-            threshold=policy.max_worst_slice_gap,
-            check_version="1",
-            sufficient_evidence=False,
+        return _skipped_slice_outcome(
+            "Worst-slice evaluation skipped: holdout set is empty.",
+            policy=policy,
             evidence={"n_holdout_rows": 0},
+            summary_extra={"skipped_small_slices": 0},
         )
-        return res, {"status": "SKIPPED", "slices": [], "skipped_small_slices": 0}
 
     candidates, skipped_small = _generate_bounded_slices(
         X_eval,
@@ -642,33 +662,25 @@ def evaluate_slices(
         pos_mask = None
 
     if not candidates:
-        res = CheckResult(
-            check_id="worst_slice",
-            status=CheckStatus.SKIPPED,
-            message=(
-                f"Worst-slice evaluation skipped: no slice met minimum support of "
-                f"{min_required} rows (min_slice_rows={policy.min_slice_rows}, "
-                f"min_slice_fraction={policy.min_slice_fraction})."
-            ),
-            threshold=policy.max_worst_slice_gap,
-            check_version="1",
-            sufficient_evidence=False,
+        return _skipped_slice_outcome(
+            f"Worst-slice evaluation skipped: no slice met minimum support of "
+            f"{min_required} rows (min_slice_rows={policy.min_slice_rows}, "
+            f"min_slice_fraction={policy.min_slice_fraction}).",
+            policy=policy,
             evidence={
                 "metric": metric_name,
                 "n_holdout_rows": n_total,
                 "effective_min_slice_rows": min_required,
                 "skipped_small_slices": skipped_small,
             },
+            summary_extra={
+                "metric": metric_name,
+                "overall_score": round(overall_score, 6),
+                "effective_min_slice_rows": min_required,
+                "skipped_small_slices": skipped_small,
+                "notes": notes,
+            },
         )
-        return res, {
-            "status": "SKIPPED",
-            "metric": metric_name,
-            "overall_score": round(overall_score, 6),
-            "effective_min_slice_rows": min_required,
-            "skipped_small_slices": skipped_small,
-            "slices": [],
-            "notes": notes,
-        }
 
     rng = np.random.default_rng(seed)
     boot_draws, bootstrap_unit, cluster_diagnostics = _build_bootstrap_draws(
@@ -687,41 +699,24 @@ def evaluate_slices(
             f"{cluster_diagnostics['median_group_size']}/"
             f"{cluster_diagnostics['max_group_size']}); cluster bootstrap skipped."
         )
-        res = CheckResult(
-            check_id="worst_slice",
-            status=CheckStatus.SKIPPED,
-            message=(
-                f"Worst-slice evaluation skipped: effective cluster count G_eff={g_eff:.2f} "
-                f"< {_MIN_SLICE_GROUPS} across {n_grp} holdout group(s)."
-            ),
-            threshold=policy.max_worst_slice_gap,
-            check_version="1",
-            sufficient_evidence=False,
-            evidence={
-                "metric": metric_name,
-                "n_holdout_rows": n_total,
-                "effective_min_slice_rows": min_required,
-                "skipped_small_slices": skipped_small,
-                "bootstrap_unit": bootstrap_unit,
-                "n_holdout_groups": n_grp,
-                "effective_clusters": g_eff,
-                "cluster_diagnostics": cluster_diagnostics,
-            },
-            details={"cluster_diagnostics": cluster_diagnostics, "notes": notes},
-        )
-        return res, {
-            "status": "SKIPPED",
+        shared = {
             "metric": metric_name,
-            "overall_score": round(overall_score, 6),
+            "n_holdout_rows": n_total,
             "effective_min_slice_rows": min_required,
             "skipped_small_slices": skipped_small,
             "bootstrap_unit": bootstrap_unit,
             "n_holdout_groups": n_grp,
             "effective_clusters": g_eff,
             "cluster_diagnostics": cluster_diagnostics,
-            "slices": [],
-            "notes": notes,
         }
+        return _skipped_slice_outcome(
+            f"Worst-slice evaluation skipped: effective cluster count G_eff={g_eff:.2f} "
+            f"< {_MIN_SLICE_GROUPS} across {n_grp} holdout group(s).",
+            policy=policy,
+            evidence=shared,
+            details={"cluster_diagnostics": cluster_diagnostics, "notes": notes},
+            summary_extra={**shared, "overall_score": round(overall_score, 6), "notes": notes},
+        )
     group_keys_arr = (
         np.asarray([str(g) for g in groups], dtype=object) if bootstrap_unit == "group" and groups is not None else None
     )
@@ -752,36 +747,21 @@ def evaluate_slices(
         notes.append(
             f"All {len(candidates)} candidate slices lacked sufficient {reason_suffix} for reliable inference."
         )
-        res = CheckResult(
-            check_id="worst_slice",
-            status=CheckStatus.SKIPPED,
-            message=(
-                f"Worst-slice evaluation skipped: {len(candidates)} candidate slice(s) met min row support "
-                f"but lacked sufficient {reason_suffix}."
-            ),
-            threshold=policy.max_worst_slice_gap,
-            check_version="1",
-            sufficient_evidence=False,
-            evidence={
-                "metric": metric_name,
-                "n_holdout_rows": n_total,
-                "effective_min_slice_rows": min_required,
-                "skipped_small_slices": skipped_small,
-                "skipped_insufficient_support": skipped_insufficient_support,
-                "bootstrap_unit": bootstrap_unit,
-            },
-        )
-        return res, {
-            "status": "SKIPPED",
+        shared = {
             "metric": metric_name,
-            "overall_score": round(overall_score, 6),
+            "n_holdout_rows": n_total,
             "effective_min_slice_rows": min_required,
             "skipped_small_slices": skipped_small,
             "skipped_insufficient_support": skipped_insufficient_support,
             "bootstrap_unit": bootstrap_unit,
-            "slices": [],
-            "notes": notes,
         }
+        return _skipped_slice_outcome(
+            f"Worst-slice evaluation skipped: {len(candidates)} candidate slice(s) met min row support "
+            f"but lacked sufficient {reason_suffix}.",
+            policy=policy,
+            evidence=shared,
+            summary_extra={**shared, "overall_score": round(overall_score, 6), "notes": notes},
+        )
 
     if skipped_insufficient_support > 0:
         notes.append(

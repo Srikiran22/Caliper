@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from caliper.io.delimited import _read_delimited_text
+from caliper.io.structured import _read_json_from_buffer, _read_parquet_from_buffer
 from workbench.config import (
     MAX_INGESTION_COLUMNS,
     MAX_INGESTION_ROWS,
@@ -22,8 +23,6 @@ from workbench.config import (
 from workbench.data import (
     MAX_TEXT_EXTRACT_CHARS,
     _read_html_from_buffer,
-    _read_json_from_buffer,
-    _read_parquet_from_buffer,
     _read_xml_from_buffer,
     read_tabular,
 )
@@ -65,7 +64,7 @@ class PathsHardeningTests(unittest.TestCase):
     def test_max_ingestion_rows_enforced_in_read_tabular(self):
         """read_tabular must reject datasets exceeding MAX_INGESTION_ROWS."""
         # Mock underlying parser returning MAX_INGESTION_ROWS + 1
-        with patch("workbench.data.readers._read_csv_from_buffer") as mock_csv:
+        with patch("caliper.io.readers._read_csv_from_buffer") as mock_csv:
             mock_csv.return_value = pd.DataFrame({"a": range(MAX_INGESTION_ROWS + 1)})
             with self.assertRaises(ValueError) as ctx:
                 read_tabular(b"a\n1", filename="oversized.csv")
@@ -125,6 +124,18 @@ class PathsHardeningTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _check_zip_bomb(io.BytesIO(bytes(raw)), max_uncompressed_bytes=200 * 1024)
 
+    def test_zip_bomb_rejects_excessive_tiny_members(self):
+        """_check_zip_bomb rejects archives exceeding MAX_ZIP_MEMBERS even if uncompressed size is tiny."""
+        import zipfile
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_STORED) as zf:
+            for i in range(10_001):
+                zf.writestr(f"empty_{i}.txt", b"")
+        buf.seek(0)
+        with self.assertRaisesRegex(ValueError, "member limit"):
+            _check_zip_bomb(buf)
+
     def test_get_dataset_row_count_checks_zip_bomb_before_openpyxl(self):
         import zipfile
         from unittest.mock import patch
@@ -159,6 +170,33 @@ class PathsHardeningTests(unittest.TestCase):
             atomic_write(target_bin, b"\x00\x01\x02", mode="wb")
             self.assertTrue(target_bin.is_file())
             self.assertEqual(target_bin.read_bytes(), b"\x00\x01\x02")
+
+            # Replacement + file fsync called before os.replace + cleanup after replace failure
+            fsync_order: list[str] = []
+            orig_fsync = os.fsync
+            orig_replace = os.replace
+
+            def _track_fsync(fd):
+                fsync_order.append("fsync")
+                return orig_fsync(fd)
+
+            def _track_replace(src, dst):
+                fsync_order.append("replace")
+                return orig_replace(src, dst)
+
+            with patch("os.fsync", side_effect=_track_fsync), patch("os.replace", side_effect=_track_replace):
+                atomic_write(target, "replaced content", mode="w", encoding="utf-8")
+            self.assertGreaterEqual(fsync_order.count("fsync"), 1)
+            self.assertEqual(fsync_order[0], "fsync")
+            self.assertIn("replace", fsync_order)
+            self.assertEqual(target.read_text(encoding="utf-8"), "replaced content")
+
+            with patch("os.replace", side_effect=OSError("disk replace failure")):
+                with self.assertRaises(OSError):
+                    atomic_write(target, "should not overwrite", mode="w", encoding="utf-8")
+            self.assertEqual(target.read_text(encoding="utf-8"), "replaced content")
+            leftover_temps = [p for p in Path(tmpdir).iterdir() if ".tmp." in p.name]
+            self.assertEqual(leftover_temps, [])
 
     def test_atomic_write_concurrency_no_collision(self):
         """Concurrent atomic writes cannot collide on temporary file names or leave orphans."""
@@ -483,6 +521,38 @@ class DatasetDeletionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             delete_dataset("../../etc/passwd")
 
+    def test_delete_dataset_refuses_symlinks_without_deleting_target(self):
+        from workbench.config import delete_dataset
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            ds_dir = root / "Datasets"
+            ds_dir.mkdir()
+            victim = ds_dir / "victim.csv"
+            victim.write_text("a,b\n1,2\n", encoding="utf-8")
+            link = ds_dir / "evil_link.csv"
+            try:
+                os.symlink(victim, link)
+            except OSError:
+                # Non-elevated Windows fallback: simulate link resolving to victim cleanly
+                link.write_text("placeholder", encoding="utf-8")
+                orig_is_symlink = Path.is_symlink
+
+                def _fake_is_symlink(self_path: Path) -> bool:
+                    if self_path.name == "evil_link.csv":
+                        return True
+                    return orig_is_symlink(self_path)
+
+                with patch.object(Path, "is_symlink", _fake_is_symlink):
+                    with self.assertRaisesRegex(ValueError, "symlink"):
+                        delete_dataset("evil_link.csv", directory=ds_dir)
+                self.assertTrue(victim.is_file())
+                return
+
+            with self.assertRaisesRegex(ValueError, "symlink"):
+                delete_dataset("evil_link.csv", directory=ds_dir)
+            self.assertTrue(victim.is_file(), "Symlink target must NEVER be deleted!")
+
 
 class QuickPasteStreamingBoundaryTests(unittest.TestCase):
     """Regression tests for Feature F3.2: quick paste streaming boundary enforcement and custom delimiter support."""
@@ -569,6 +639,99 @@ class MarkupAndParquetHardeningTests(unittest.TestCase):
         with patch("workbench.config.limits.ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES", 1024):
             with self.assertRaisesRegex(ValueError, "memory"):
                 read_tabular(buf, filename="big.parquet")
+
+
+class JSONAndJSONLStreamingHardeningTests(unittest.TestCase):
+    """Regression tests for BOM decoding, JSON-aware streaming scanner, and multi-line JSONL bounds."""
+
+    def test_json_bom_encodings_utf8_utf16_utf32_supported(self):
+        import codecs
+
+        rows_json = json.dumps([{"id": 1, "label": "café"}, {"id": 2, "label": "naïve"}])
+        encodings = [
+            ("utf-8", rows_json.encode("utf-8")),
+            ("utf-8-sig", codecs.BOM_UTF8 + rows_json.encode("utf-8")),
+            ("utf-16-le", codecs.BOM_UTF16_LE + rows_json.encode("utf-16-le")),
+            ("utf-16-be", codecs.BOM_UTF16_BE + rows_json.encode("utf-16-be")),
+            ("utf-32-le", codecs.BOM_UTF32_LE + rows_json.encode("utf-32-le")),
+            ("utf-32-be", codecs.BOM_UTF32_BE + rows_json.encode("utf-32-be")),
+        ]
+        for label, payload in encodings:
+            with self.subTest(encoding=label):
+                df = read_tabular(io.BytesIO(payload), filename="bom.json", max_rows=2)
+                self.assertEqual(len(df), 2)
+                self.assertEqual(df["id"].tolist(), [1, 2])
+                self.assertEqual(df["label"].tolist(), ["café", "naïve"])
+
+    def test_large_columnar_json_with_quoted_keys_and_escapes_streams(self):
+        # Exceeds 2 MiB unstreamable ceiling; strings contain '"enabled": true' and escaped quotes/brackets.
+        filler = 'prefix "enabled": true, "arr": [1, 2], tail \\ ' + ("x" * 240)
+        n_rows = 9000
+        payload = json.dumps({"id": list(range(n_rows)), "note": [filler] * n_rows}).encode("utf-8")
+        self.assertGreater(len(payload), 2 * 1024 * 1024)
+
+        df = read_tabular(io.BytesIO(payload), filename="large_columnar.json", max_rows=5)
+        self.assertEqual(len(df), 5)
+        self.assertEqual(list(df.columns), ["id", "note"])
+        self.assertEqual(df["id"].tolist(), [0, 1, 2, 3, 4])
+        self.assertIn('"enabled": true', df["note"].iloc[0])
+
+    def test_json_chunk_boundaries_inside_escaped_strings_and_unicode(self):
+        # Construct record-array JSON with escaped quotes and 4-byte UTF-8 emoji straddling 64 KiB read boundaries
+        pad_str = ("a" * 65500) + '"🚀"\\' + ("b" * 200)
+        records = [{"idx": 0, "txt": pad_str}, {"idx": 1, "txt": "next"}, {"idx": 2, "txt": "third"}]
+        payload = json.dumps({"meta": {"text": '"scalar": 1'}, "rows": records}, ensure_ascii=False).encode("utf-8")
+
+        df = read_tabular(io.BytesIO(payload), filename="boundary.json", max_rows=2)
+        self.assertEqual(len(df), 2)
+        self.assertEqual(df["idx"].tolist(), [0, 1])
+        self.assertEqual(df["txt"].iloc[0], pad_str)
+
+    def test_json_streaming_drops_consumed_prefix_in_record_array(self):
+        from caliper.io.json_stream import _JsonStreamCursor, _stream_root_object
+
+        records = [{"idx": i, "txt": "z" * 4096} for i in range(60)]
+        payload = json.dumps({"meta": {"source": "huge"}, "records": records}).encode("utf-8")
+        self.assertGreater(len(payload), 240_000)
+
+        max_buf_seen = 0
+        orig_compact = _JsonStreamCursor.compact
+
+        def _spy_compact(cursor_self: _JsonStreamCursor) -> None:
+            nonlocal max_buf_seen
+            orig_compact(cursor_self)
+            max_buf_seen = max(max_buf_seen, len(cursor_self.buf))
+
+        with patch.object(_JsonStreamCursor, "compact", _spy_compact):
+            cursor = _JsonStreamCursor(io.BytesIO(payload), "utf-8")
+            cursor.skip_ws()
+            parsed = _stream_root_object(cursor, nrows=50)
+        self.assertEqual(len(parsed), 50)
+        self.assertLess(max_buf_seen, 150_000, "Record-array scanner retained consumed buffer without compacting.")
+
+    def test_jsonl_line_size_and_multiline_width_limits_with_cp1252_fallback(self):
+        # 1. Line 2 exceeding MAX_INGESTION_COLUMNS must fail pre-parse even when line 1 has 1 column
+        wide_line2 = json.dumps({f"k_{i}": i for i in range(MAX_INGESTION_COLUMNS + 5)})
+        payload_wide2 = f'{{"a": 1}}\n{wide_line2}\n'.encode()
+        with patch("pandas.read_json", side_effect=AssertionError("pd.read_json should not run on wide JSONL")):
+            with self.assertRaisesRegex(ValueError, "columns"):
+                read_tabular(io.BytesIO(payload_wide2), filename="wide_line2.jsonl")
+
+        # 2. Oversized single JSONL line (> MAX_JSONL_LINE_BYTES) must fail pre-parse
+        huge_line = (json.dumps({"a": "z" * 2048}) + "\n").encode("utf-8")
+        with (
+            patch("workbench.config.limits.MAX_JSONL_LINE_BYTES", 1024),
+            patch(
+                "pandas.read_json", side_effect=AssertionError("pd.read_json should not run on oversized JSONL line")
+            ),
+        ):
+            with self.assertRaisesRegex(ValueError, "line"):
+                read_tabular(io.BytesIO(huge_line), filename="huge_line.jsonl")
+
+        # 3. Working CP1252 JSONL fallback must remain intact
+        cp1252_payload = '{"id": 1, "city": "München"}\n{"id": 2, "city": "Café"}\n'.encode("cp1252")
+        df_cp = read_tabular(io.BytesIO(cp1252_payload), filename="cp1252.jsonl")
+        self.assertEqual(df_cp["city"].tolist(), ["München", "Café"])
 
 
 if __name__ == "__main__":

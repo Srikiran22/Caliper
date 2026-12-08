@@ -5,9 +5,10 @@ from __future__ import annotations
 import math
 import re
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, TypeVar
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -566,97 +567,64 @@ def load_policy(path: Path | None = None) -> AuditPolicy:
     if path is None:
         return AuditPolicy()
     sections = _parse_policy_toml(path)
-    audit_section = sections["audit"]
+    audit_section = dict(sections["audit"])
     features_section = sections["features"]
 
-    promote_raw = audit_section.get("promote_warnings", [])
-    promote_warnings = _validate_str_tuple(promote_raw, "audit.promote_warnings")
+    if "promote_warnings" in audit_section:
+        audit_section["promote_warnings"] = _validate_str_tuple(
+            audit_section["promote_warnings"], "audit.promote_warnings"
+        )
 
-    forbidden_raw = features_section.get("forbidden_columns", [])
-    exclude_raw = features_section.get("exclude_cols", [])
-    forbidden_columns = _validate_str_tuple(forbidden_raw, "features.forbidden_columns")
-    extra_excluded = _validate_str_tuple(exclude_raw, "features.exclude_cols")
+    forbidden_columns = _validate_str_tuple(features_section.get("forbidden_columns", []), "features.forbidden_columns")
+    extra_excluded = _validate_str_tuple(features_section.get("exclude_cols", []), "features.exclude_cols")
     merged_forbidden = tuple(dict.fromkeys([*forbidden_columns, *extra_excluded]))
-
-    return AuditPolicy(
-        max_duplicate_overlap_rate=audit_section.get("max_duplicate_overlap_rate", 0.0),
-        max_conflicting_label_rows=audit_section.get("max_conflicting_label_rows", None),
-        max_shared_groups=audit_section.get("max_shared_groups", 0),
-        max_future_leak_rows=audit_section.get("max_future_leak_rows", 0),
-        min_time_gap=audit_section.get("min_time_gap", None),
-        promote_warnings=promote_warnings,
-        max_null_rate=audit_section.get("max_null_rate", 0.50),
-        allow_boundary_ties=audit_section.get("allow_boundary_ties", False),
-        forbidden_columns=merged_forbidden,
-    )
+    return AuditPolicy(**audit_section, forbidden_columns=merged_forbidden)
 
 
 def load_evaluation_policy(path: Path | None = None) -> EvaluationPolicy:
     """Load and validate an EvaluationPolicy from a TOML file, or return defaults."""
     if path is None:
         return EvaluationPolicy()
-    eval_section = _parse_policy_toml(path)["evaluation"]
-    slice_cols_raw = eval_section.get("slice_cols", [])
-    slice_cols = _validate_str_tuple(slice_cols_raw, "evaluation.slice_cols")
-
-    return EvaluationPolicy(
-        metric=eval_section.get("metric", None),
-        min_holdout_f1=eval_section.get("min_holdout_f1", None),
-        min_holdout_metric=eval_section.get("min_holdout_metric", None),
-        max_holdout_rmse=eval_section.get("max_holdout_rmse", None),
-        max_holdout_mae=eval_section.get("max_holdout_mae", None),
-        min_holdout_r2=eval_section.get("min_holdout_r2", None),
-        max_ece=eval_section.get("max_ece", 0.08),
-        calibration_method=eval_section.get("calibration_method", "sigmoid"),
-        calibration_binning=eval_section.get("calibration_binning", "uniform"),
-        calibration_bins=eval_section.get("calibration_bins", 10),
-        min_calibration_positives=eval_section.get("min_calibration_positives", 50),
-        max_worst_slice_gap=eval_section.get("max_worst_slice_gap", 0.15),
-        min_slice_rows=eval_section.get("min_slice_rows", 50),
-        min_slice_fraction=eval_section.get("min_slice_fraction", 0.01),
-        max_slices=eval_section.get("max_slices", 20),
-        slice_cols=slice_cols,
-        slice_metric=eval_section.get("slice_metric", None),
-        slice_bootstrap_samples=eval_section.get("slice_bootstrap_samples", 200),
-        min_lift_over_baseline=eval_section.get("min_lift_over_baseline", 0.0),
-        threshold_metric=eval_section.get("threshold_metric", "f1"),
-        positive_class=eval_section.get("positive_class", None),
-    )
+    eval_section = dict(_parse_policy_toml(path)["evaluation"])
+    if "slice_cols" in eval_section:
+        eval_section["slice_cols"] = _validate_str_tuple(eval_section["slice_cols"], "evaluation.slice_cols")
+    return EvaluationPolicy(**eval_section)
 
 
 def load_drift_policy(path: Path | None = None) -> DriftPolicy:
     """Load and validate a DriftPolicy from a TOML file, or return defaults."""
     if path is None:
         return DriftPolicy()
-    drift_section = _parse_policy_toml(path)["drift"]
-    critical_raw = drift_section.get("critical_features", [])
-    critical_features = _validate_str_tuple(critical_raw, "drift.critical_features")
-
-    return DriftPolicy(
-        max_unseen_category_rate=drift_section.get("max_unseen_category_rate", 0.02),
-        max_tvd=drift_section.get("max_tvd", 0.20),
-        max_wasserstein_iqr=drift_section.get("max_wasserstein_iqr", 0.50),
-        max_missingness_shift=drift_section.get("max_missingness_shift", 0.10),
-        fdr_alpha=drift_section.get("fdr_alpha", 0.05),
-        min_samples_for_significance=drift_section.get("min_samples_for_significance", 30),
-        fail_on_drift=drift_section.get("fail_on_drift", False),
-        critical_features=critical_features,
-        max_sample_rows=drift_section.get("max_sample_rows", 50_000),
-    )
+    drift_section = dict(_parse_policy_toml(path)["drift"])
+    if "critical_features" in drift_section:
+        drift_section["critical_features"] = _validate_str_tuple(
+            drift_section["critical_features"], "drift.critical_features"
+        )
+    return DriftPolicy(**drift_section)
 
 
 def load_release_policy(path: Path | None = None) -> ReleasePolicy:
     """Load and validate a ReleasePolicy from a TOML file, or return defaults."""
     if path is None:
         return ReleasePolicy()
-    rel_section = _parse_policy_toml(path)["release"]
-    default_req = list(ReleasePolicy().required_checks)
-    req_raw = rel_section.get("required_checks", default_req)
-    req_checks = _validate_str_tuple(req_raw, "release.required_checks")
+    rel_section = dict(_parse_policy_toml(path)["release"])
+    if "required_checks" in rel_section:
+        rel_section["required_checks"] = _validate_str_tuple(rel_section["required_checks"], "release.required_checks")
+    return ReleasePolicy(**rel_section)
 
-    return ReleasePolicy(
-        required_checks=req_checks,
-        require_signature=rel_section.get("require_signature", True),
-        fail_on_warning=rel_section.get("fail_on_warning", False),
-        inconclusive_exit_code=rel_section.get("inconclusive_exit_code", 1),
-    )
+
+_PolicyT = TypeVar("_PolicyT")
+
+
+def resolve_policy_with_forbidden(
+    policy: _PolicyT | Path | str | None,
+    policy_cls: type[_PolicyT],
+    loader: Callable[[Path | None], _PolicyT],
+) -> tuple[_PolicyT, Path | None, tuple[str, ...]]:
+    """Resolve an explicit policy object or TOML path along with ``[features].forbidden_columns``."""
+    if isinstance(policy, policy_cls):
+        return policy, None, ()
+    policy_path = Path(policy) if isinstance(policy, (str, Path)) else None
+    resolved = loader(policy_path)
+    forbidden = load_policy(policy_path).forbidden_columns if policy_path is not None else ()
+    return resolved, policy_path, forbidden

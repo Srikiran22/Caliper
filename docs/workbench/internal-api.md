@@ -2,7 +2,7 @@
 
 > **Internal / Unsupported Outside Workbench:** Modules under `workbench/` live at the repository root and are **not** shipped in the `caliper` wheel/sdist distribution. External Python callers and CI automation must use the supported SDK ([Python SDK API](../reference/python-api.md)) and CLI ([CLI Reference](../reference/cli.md)).
 
-`workbench/` implements the domain-structured source-checkout application layer defined in [ADR-010](../decisions/0010-workbench-application-layer.md) across six cohesive packages forming a strict acyclic DAG (`ui -> pdf -> data -> security -> ml -> config -> caliper`). Pure SDK shims (`utils/checks.py`, `utils/frames.py`, `utils/parsing/*`) have been retired; all callers import directly from `caliper.results`, `caliper.io.*`, and `caliper.drift`.
+`workbench/` implements the domain-structured source-checkout application layer defined in [ADR-010](../decisions/0010-workbench-application-layer.md) across six cohesive packages forming a strict acyclic DAG (`ui -> {pdf, data, security, ml, config}`, `pdf -> {data, security, config}`, `data -> {security, config}`, `security -> {ml, config}`, `ml -> config -> caliper`). Pure SDK shims (`utils/checks.py`, `utils/frames.py`, `utils/parsing/*`) have been retired; all callers import directly from public `caliper.results`, `caliper.io.*`, and `caliper.drift` APIs.
 
 ## 1. Configuration, Workspace Roots & Atomic Storage (`workbench/config/`)
 

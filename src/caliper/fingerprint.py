@@ -21,9 +21,13 @@ def get_caliper_version() -> str:
     if pyproject_path.is_file():
         import tomllib
 
-        data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
-        version = data.get("project", {}).get("version")
-        if isinstance(version, str) and version.strip():
+        try:
+            data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+        except (OSError, tomllib.TOMLDecodeError):
+            data = {}
+        project_meta = data.get("project", {}) if isinstance(data, dict) else {}
+        version = project_meta.get("version")
+        if project_meta.get("name") == "caliper" and isinstance(version, str) and version.strip():
             return version.strip()
     try:
         return importlib.metadata.version("caliper")

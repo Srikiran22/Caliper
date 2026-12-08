@@ -23,7 +23,7 @@ from caliper.evaluation.estimators import (
     normalize_problem_type,
     prepare_target_series,
 )
-from caliper.evaluation.runner import _load_frame, _resolve_features
+from caliper.evaluation.runner import _resolve_features
 from caliper.evaluation.thresholds import resolve_positive_class
 from caliper.fingerprint import (
     environment_metadata,
@@ -31,7 +31,8 @@ from caliper.fingerprint import (
     policy_metadata,
     tool_metadata,
 )
-from caliper.policy import EvaluationPolicy, load_evaluation_policy, load_policy
+from caliper.io.readers import load_tabular_frame
+from caliper.policy import EvaluationPolicy, load_evaluation_policy, resolve_policy_with_forbidden
 from caliper.results import CheckResult, CheckStatus
 
 _LOWER_IS_BETTER_METRICS = frozenset({"rmse", "mae"})
@@ -241,17 +242,6 @@ def _resolve_compare_splits_strategy(
     return norm_strategy
 
 
-def _load_compare_policy(
-    policy: EvaluationPolicy | Path | str | None,
-) -> tuple[EvaluationPolicy, Path | None, tuple[str, ...]]:
-    if isinstance(policy, EvaluationPolicy):
-        return policy, None, ()
-    policy_path = Path(policy) if isinstance(policy, (str, Path)) else None
-    eval_policy = load_evaluation_policy(policy_path)
-    forbidden = load_policy(policy_path).forbidden_columns if policy_path is not None else ()
-    return eval_policy, policy_path, forbidden
-
-
 def _prepare_compare_dataset(
     data: pd.DataFrame | Path | str,
     *,
@@ -280,7 +270,7 @@ def _prepare_compare_dataset(
     Any,
     str,
 ]:
-    raw_df, data_path = _load_frame(data)
+    raw_df, data_path = load_tabular_frame(data)
     if target_col not in raw_df.columns:
         raise ValueError(f"Target column {target_col!r} not found in dataset.")
 
@@ -593,7 +583,9 @@ def compare_splits(
         raise ValueError(f"test_size must be in [0.05, 0.50]; got {test_size!r}")
 
     norm_strategy = _resolve_compare_splits_strategy(strategy, group_col, time_col)
-    eval_policy, policy_path, forbidden_from_policy = _load_compare_policy(policy)
+    eval_policy, policy_path, forbidden_from_policy = resolve_policy_with_forbidden(
+        policy, EvaluationPolicy, load_evaluation_policy
+    )
 
     (
         clean_df,

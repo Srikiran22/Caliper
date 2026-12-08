@@ -666,6 +666,41 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         adj = benjamini_hochberg_correction([0.04996])
         self.assertLess(adj[0], 0.05)
 
+    def test_benjamini_hochberg_rejects_invalid_and_non_finite_p_values(self):
+        """Non-finite, out-of-range, and boolean p-values must raise ValueError."""
+        for bad_vals in (
+            [float("nan")],
+            [0.01, float("nan")],
+            [float("inf")],
+            [float("-inf")],
+            [-0.01, 0.2],
+            [0.2, 1.01],
+            [True],
+        ):
+            with self.subTest(p_values=bad_vals):
+                with self.assertRaises(ValueError):
+                    benjamini_hochberg_correction(bad_vals)
+
+    def test_get_caliper_version_ignores_unrelated_or_corrupt_pyproject(self):
+        """Version lookup falls back safely when local pyproject.toml is unreadable or belongs to another project."""
+        import caliper.fingerprint as fp_mod
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_pkg_file = Path(tmp) / "src" / "caliper" / "fingerprint.py"
+            fake_pkg_file.parent.mkdir(parents=True)
+            fake_pkg_file.write_text("", encoding="utf-8")
+            fake_pyproject = Path(tmp) / "pyproject.toml"
+            fake_pyproject.write_text('[project]\nname = "unrelated-pkg"\nversion = "99.9.9"\n', encoding="utf-8")
+
+            with patch.object(fp_mod, "__file__", str(fake_pkg_file)):
+                ver = fp_mod.get_caliper_version()
+            self.assertNotEqual(ver, "99.9.9")
+
+            fake_pyproject.write_text("[invalid toml ===", encoding="utf-8")
+            with patch.object(fp_mod, "__file__", str(fake_pkg_file)):
+                ver2 = fp_mod.get_caliper_version()
+            self.assertTrue(bool(ver2))
+
     def test_compare_drift_rows_includes_fdr_qval(self):
         """column_drift_rows includes KS p-adj (FDR) field."""
         df_a = pd.DataFrame({"feat": np.random.RandomState(42).normal(0, 1, 50)})

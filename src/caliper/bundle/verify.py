@@ -10,12 +10,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from caliper.bundle.manifest import canonical_json_bytes
+from caliper.bundle.manifest import canonical_json_bytes, legacy_v1_canonical_json_bytes
 from caliper.bundle.signing import BundleVerificationError, verify_manifest_signature
 from caliper.fingerprint import environment_metadata, sha256_file, tool_metadata
 from caliper.results import CheckResult, CheckStatus
 
 MAX_BUNDLE_FILES = 64
+MAX_BUNDLE_ENTRIES = 256
 MAX_BUNDLE_FILE_BYTES = 100 * 1024 * 1024  # 100 MB
 MAX_BUNDLE_TOTAL_BYTES = 200 * 1024 * 1024  # 200 MB
 MAX_MANIFEST_BYTES = 5 * 1024 * 1024  # 5 MB
@@ -125,10 +126,11 @@ def _collect_bounded_bundle_files(
     b_dir: Path,
     *,
     max_files: int,
+    max_entries: int,
     max_file_bytes: int,
     max_total_bytes: int,
 ) -> tuple[Path, dict[str, Path], CheckResult]:
-    """Enforce directory existence, symlink/path-escape guards, and file/byte bounds."""
+    """Enforce directory existence, symlink/path-escape guards, and file/entry/byte bounds."""
     if not b_dir.exists() or not b_dir.is_dir():
         raise _BundleStageFailure(
             check_id="bundle_bounds",
@@ -138,7 +140,14 @@ def _collect_bounded_bundle_files(
     root = b_dir.resolve()
     disk_files: dict[str, Path] = {}
     total_bytes = 0
+    entry_count = 0
     for item in root.rglob("*"):
+        entry_count += 1
+        if entry_count > max_entries:
+            raise _BundleStageFailure(
+                check_id="bundle_bounds",
+                reason=f"Bundle traversal entry count exceeds limit ({max_entries}).",
+            )
         if item.is_symlink():
             raise _BundleStageFailure(
                 check_id="bundle_bounds",
@@ -184,8 +193,24 @@ def _collect_bounded_bundle_files(
     return root, disk_files, bounds_chk
 
 
+def _reject_duplicate_keys_hook(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj: dict[str, Any] = {}
+    for key, val in pairs:
+        if key in obj:
+            raise ValueError(f"Duplicate JSON key {key!r} in manifest.json.")
+        obj[key] = val
+    return obj
+
+
+def _matches_rfc8785_bytes(manifest_bytes: bytes, manifest_doc: dict[str, Any]) -> bool:
+    try:
+        return manifest_bytes == canonical_json_bytes(manifest_doc)
+    except (ValueError, TypeError):
+        return False
+
+
 def _load_canonical_manifest(root: Path) -> tuple[bytes, dict[str, Any]]:
-    """Read, parse, and verify canonical RFC 8785 byte encoding of manifest.json."""
+    """Read, parse, and verify canonical RFC 8785 (or legacy v1.0) byte encoding of manifest.json."""
     manifest_path = root / "manifest.json"
     if not manifest_path.is_file():
         raise _BundleStageFailure(
@@ -200,8 +225,7 @@ def _load_canonical_manifest(root: Path) -> tuple[bytes, dict[str, Any]]:
         )
 
     try:
-        manifest_doc = json.loads(manifest_bytes.decode("utf-8"))
-        expected_canonical = canonical_json_bytes(manifest_doc)
+        manifest_doc = json.loads(manifest_bytes.decode("utf-8"), object_pairs_hook=_reject_duplicate_keys_hook)
     except Exception as exc:
         raise _BundleStageFailure(
             check_id="manifest_integrity",
@@ -213,10 +237,44 @@ def _load_canonical_manifest(root: Path) -> tuple[bytes, dict[str, Any]]:
             check_id="manifest_integrity",
             reason="manifest.json missing 'files' inventory list.",
         )
-    if manifest_bytes != expected_canonical:
+
+    schema_version = manifest_doc.get("schema_version")
+    if schema_version == "1.1":
+        try:
+            expected_canonical = canonical_json_bytes(manifest_doc)
+        except Exception as exc:
+            raise _BundleStageFailure(
+                check_id="manifest_integrity",
+                reason=f"Malformed manifest.json: {exc}",
+            ) from exc
+        if manifest_bytes != expected_canonical:
+            raise _BundleStageFailure(
+                check_id="manifest_integrity",
+                reason="manifest.json is not in canonical RFC 8785 byte form.",
+            )
+    elif schema_version == "1.0":
+        # Legacy schema_version="1.0" compatibility: allow historical canonical layout without
+        # relaxing RFC 8785 enforcement on new schema_version="1.1" manifests.
+        is_legacy_valid = False
+        if _matches_rfc8785_bytes(manifest_bytes, manifest_doc):
+            is_legacy_valid = True
+        else:
+            try:
+                is_legacy_valid = manifest_bytes == legacy_v1_canonical_json_bytes(manifest_doc)
+            except Exception as exc:
+                raise _BundleStageFailure(
+                    check_id="manifest_integrity",
+                    reason=f"Malformed legacy manifest.json: {exc}",
+                ) from exc
+        if not is_legacy_valid:
+            raise _BundleStageFailure(
+                check_id="manifest_integrity",
+                reason="manifest.json does not match schema_version='1.0' canonical byte form.",
+            )
+    else:
         raise _BundleStageFailure(
             check_id="manifest_integrity",
-            reason="manifest.json is not in canonical RFC 8785 byte form.",
+            reason=f"Unsupported manifest schema_version: {schema_version!r}.",
         )
     return manifest_bytes, manifest_doc
 
@@ -408,6 +466,7 @@ def _verify_bundle_impl(
     require_signature: bool = True,
     now: datetime.datetime | None = None,
     max_files: int = MAX_BUNDLE_FILES,
+    max_entries: int = MAX_BUNDLE_ENTRIES,
     max_file_bytes: int = MAX_BUNDLE_FILE_BYTES,
     max_total_bytes: int = MAX_BUNDLE_TOTAL_BYTES,
     include_timestamp: bool = True,
@@ -416,10 +475,11 @@ def _verify_bundle_impl(
     """Internal fail-closed verifier optionally returning the exact verified bytes for one file."""
     b_dir = Path(bundle_dir)
     try:
-        # Step 1: Enforce file count/byte bounds and canonical manifest structure BEFORE signature checks.
+        # Step 1: Enforce file count/entry/byte bounds and canonical manifest structure BEFORE signature checks.
         root, disk_files, bounds_chk = _collect_bounded_bundle_files(
             b_dir,
             max_files=max_files,
+            max_entries=max_entries,
             max_file_bytes=max_file_bytes,
             max_total_bytes=max_total_bytes,
         )
@@ -482,6 +542,7 @@ def verify_bundle(
     require_signature: bool = True,
     now: datetime.datetime | None = None,
     max_files: int = MAX_BUNDLE_FILES,
+    max_entries: int = MAX_BUNDLE_ENTRIES,
     max_file_bytes: int = MAX_BUNDLE_FILE_BYTES,
     max_total_bytes: int = MAX_BUNDLE_TOTAL_BYTES,
     include_timestamp: bool = True,
@@ -489,7 +550,7 @@ def verify_bundle(
     """Verify bundle bounds, Ed25519 signature, and SHA-256 digests in strict fail-closed order.
 
     Security invariants:
-      1. Enforces file count, per-file byte, total byte, symlink, and path-containment limits.
+      1. Enforces file count, directory traversal entry count, per-file byte, total byte, symlink, and path-containment limits.
       2. Verifies detached ``manifest.sig`` over exact ``manifest.json`` canonical bytes against
          ``keyring_path`` (checking ``key_id``, ``revoked``, and ``not_before``/``not_after``).
       3. Verifies exact byte length and SHA-256 digest of every listed file and rejects
@@ -501,6 +562,7 @@ def verify_bundle(
         require_signature: Fail verification if ``manifest.sig`` is absent.
         now: Optional UTC timestamp override for key validity-window checks.
         max_files: Maximum regular files permitted inside ``bundle_dir``.
+        max_entries: Maximum total filesystem entries (files + directories) traversed inside ``bundle_dir``.
         max_file_bytes: Per-file byte cap before reading into memory.
         max_total_bytes: Aggregate byte cap across all bundle files.
         include_timestamp: Include UTC ``generated_at`` timestamp in report output.
@@ -515,6 +577,7 @@ def verify_bundle(
         require_signature=require_signature,
         now=now,
         max_files=max_files,
+        max_entries=max_entries,
         max_file_bytes=max_file_bytes,
         max_total_bytes=max_total_bytes,
         include_timestamp=include_timestamp,

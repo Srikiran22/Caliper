@@ -122,19 +122,47 @@ def _read_json_from_buffer(
 def _inspect_jsonl_header_width(
     buffer: io.BytesIO | io.IOBase | Any,
     *,
+    nrows: int | None = None,
     limits_mod: Any = None,
 ) -> None:
+    """Enforce per-line byte size and multi-line column width bounds before JSONL parsing."""
     active_limits = limits_mod or default_limits
+    max_cols = active_limits.MAX_INGESTION_COLUMNS
+    max_line_bytes = getattr(active_limits, "MAX_JSONL_LINE_BYTES", default_limits.MAX_JSONL_LINE_BYTES)
+    seen_keys: set[str] = set()
+    rows_inspected = 0
     try:
         buffer.seek(0)
-        first_line = buffer.readline()
-        if first_line:
-            first_obj = json.loads(first_line.decode("utf-8", errors="replace"))
-            if isinstance(first_obj, dict) and len(first_obj) > active_limits.MAX_INGESTION_COLUMNS:
+        while True:
+            if nrows is not None and nrows > 0 and rows_inspected >= nrows:
+                break
+            raw_line = buffer.readline(max_line_bytes + 1)
+            if not raw_line:
+                break
+            if len(raw_line) > max_line_bytes:
                 raise ValueError(
-                    f"Dataset contains {len(first_obj):,} columns, which exceeds the maximum supported limit "
-                    f"of {active_limits.MAX_INGESTION_COLUMNS} columns. Filter or transpose the file before ingestion."
+                    f"JSONL line {rows_inspected + 1:,} exceeds maximum line size limit of {max_line_bytes:,} bytes."
                 )
+            stripped = raw_line.strip()
+            if not stripped:
+                continue
+            rows_inspected += 1
+            try:
+                obj = json.loads(stripped.decode("utf-8", errors="replace"))
+            except json.JSONDecodeError:
+                continue
+            if isinstance(obj, dict):
+                if len(obj) > max_cols:
+                    raise ValueError(
+                        f"Dataset contains {len(obj):,} columns on line {rows_inspected:,}, which exceeds the maximum "
+                        f"supported limit of {max_cols} columns. Filter or transpose the file before ingestion."
+                    )
+                seen_keys.update(str(k) for k in obj)
+                if len(seen_keys) > max_cols:
+                    raise ValueError(
+                        f"Dataset contains {len(seen_keys):,}+ columns across JSONL lines, which exceeds the maximum "
+                        f"supported limit of {max_cols} columns. Filter or transpose the file before ingestion."
+                    )
     except ValueError:
         raise
     except Exception:
@@ -149,7 +177,7 @@ def _read_jsonl_from_buffer(
     *,
     limits_mod: Any = None,
 ) -> pd.DataFrame:
-    _inspect_jsonl_header_width(buffer, limits_mod=limits_mod)
+    _inspect_jsonl_header_width(buffer, nrows=nrows, limits_mod=limits_mod)
     last_error = None
     for encoding in CSV_ENCODINGS:
         try:

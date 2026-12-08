@@ -314,9 +314,10 @@ if chosen_model_file and scored_results is not None and not scored_results.empty
                     prob_features_df = coerce_and_validate_inference_features(score_df, bundle, req_features)
                     probs = pipe.predict_proba(prob_features_df)
                     if probs.ndim == 2 and probs.shape[1] > 1:
+                        est_classes = list(getattr(pipe, "classes_", []))
                         raw_classes = bundle.get("classes")
                         classes_list = (
-                            list(raw_classes) if raw_classes is not None else list(getattr(pipe, "classes_", []))
+                            est_classes if est_classes else (list(raw_classes) if raw_classes is not None else [])
                         )
                         if len(classes_list) >= 2:
                             pos_cls = resolve_positive_class(classes_list, bundle.get("positive_class"))

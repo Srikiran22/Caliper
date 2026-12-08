@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import json
 import math
 from typing import Any, overload
@@ -12,15 +13,35 @@ import pandas as pd
 from caliper.io.limits import CSV_ENCODINGS
 
 
-def _decode_text_buffer(buffer: Any, max_bytes: int | None = None) -> str:
+def decode_text_buffer(buffer: Any, max_bytes: int | None = None) -> str:
+    """Decode text bytes using BOM-aware Unicode detection and Caliper's encoding fallbacks."""
     buffer.seek(0)
     raw = bytes(buffer.read() if max_bytes is None else buffer.read(max_bytes))
+    if raw.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+        try:
+            return raw.decode("utf-32")
+        except UnicodeDecodeError:
+            pass
+    elif raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        try:
+            return raw.decode("utf-16")
+        except UnicodeDecodeError:
+            pass
+    elif raw.startswith(codecs.BOM_UTF8):
+        try:
+            return raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            pass
     for encoding in CSV_ENCODINGS:
         try:
             return raw.decode(encoding)
         except (UnicodeDecodeError, LookupError):
             continue
     return raw.decode("utf-8", errors="replace")
+
+
+def _decode_text_buffer(buffer: Any, max_bytes: int | None = None) -> str:
+    return decode_text_buffer(buffer, max_bytes=max_bytes)
 
 
 def _serialize_cell(value: Any) -> Any:
@@ -58,7 +79,7 @@ def normalize_and_deduplicate_columns(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def _sanitize_unhashable_cells(df: pd.DataFrame) -> pd.DataFrame:
+def sanitize_unhashable_cells(df: pd.DataFrame) -> pd.DataFrame:
     """Serialize list/dict/array cells into deterministic JSON strings."""
     for column in df.columns:
         col_data = df[column]
@@ -69,6 +90,9 @@ def _sanitize_unhashable_cells(df: pd.DataFrame) -> pd.DataFrame:
         ).any():
             df[column] = col_data.map(_serialize_cell)
     return df
+
+
+_sanitize_unhashable_cells = sanitize_unhashable_cells
 
 
 def _sanitize_formula_val(val: Any) -> Any:

@@ -30,7 +30,9 @@ FORBIDDEN_SDK_TOP_LEVEL_MODULES = frozenset(
 )
 
 # Strictly acyclic subpackage layer DAG inside workbench/:
-#   ui -> pdf -> data -> security -> ml -> config
+#   config (base), ml -> config, security -> {config, ml},
+#   data -> {config, security}, pdf -> {config, security, data},
+#   ui -> {config, security, data, ml, pdf}
 WORKBENCH_LAYER_DEPS: dict[str, frozenset[str]] = {
     "config": frozenset(),
     "ml": frozenset({"config"}),
@@ -60,8 +62,13 @@ def _iter_python_files(directory: Path) -> list[Path]:
     return sorted(p for p in directory.rglob("*.py") if "__pycache__" not in p.parts)
 
 
-def _module_name_for_path(path: Path) -> str:
-    base = (PROJECT_ROOT / "src") if SDK_ROOT in path.parents or path == SDK_ROOT else PROJECT_ROOT
+def _module_name_for_path(path: Path, *, base_root: Path | None = None) -> str:
+    if base_root is not None:
+        base = base_root
+    elif SDK_ROOT in path.parents or path == SDK_ROOT:
+        base = PROJECT_ROOT / "src"
+    else:
+        base = PROJECT_ROOT
     rel = path.relative_to(base).with_suffix("")
     parts = list(rel.parts)
     if parts[-1] == "__init__":
@@ -69,10 +76,32 @@ def _module_name_for_path(path: Path) -> str:
     return ".".join(parts)
 
 
+def _resolve_import_from_module(
+    path: Path,
+    node: ast.ImportFrom,
+    *,
+    base_root: Path | None = None,
+) -> str:
+    if node.level == 0:
+        return node.module or ""
+    src_mod = _module_name_for_path(path, base_root=base_root)
+    mod_parts = [p for p in src_mod.split(".") if p]
+    pkg_parts = mod_parts if path.name == "__init__.py" else mod_parts[:-1]
+    up = node.level - 1
+    if up > len(pkg_parts):
+        # Escapes package root; mark explicitly so boundary checks flag or ignore safely.
+        return f"__invalid_relative_{node.level}__"
+    anchor = pkg_parts[: len(pkg_parts) - up]
+    if node.module:
+        return ".".join([*anchor, node.module])
+    return ".".join(anchor)
+
+
 def _extract_imported_modules(
     path: Path,
     *,
     top_level_only: bool = False,
+    base_root: Path | None = None,
 ) -> list[tuple[int, str, list[str]]]:
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     if top_level_only:
@@ -91,22 +120,56 @@ def _extract_imported_modules(
         if isinstance(node, ast.Import):
             for alias in node.names:
                 extracted.append((node.lineno, alias.name, []))
-        elif isinstance(node, ast.ImportFrom) and node.module:
+        elif isinstance(node, ast.ImportFrom):
+            resolved = _resolve_import_from_module(path, node, base_root=base_root)
             names = [alias.name for alias in node.names]
-            extracted.append((node.lineno, node.module, names))
+            if resolved or names:
+                extracted.append((node.lineno, resolved, names))
     return extracted
 
 
-def _find_import_cycles(files: list[Path]) -> list[str]:
-    mod_by_file = {p: _module_name_for_path(p) for p in files}
+def _extract_private_caliper_attr_accesses(path: Path, *, base_root: Path | None = None) -> list[tuple[int, str]]:
+    """Detect ``caliper_mod._private_member`` attribute access on imported caliper module aliases."""
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+    caliper_aliases: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.name == "caliper" or alias.name.startswith("caliper."):
+                    caliper_aliases[alias.asname or alias.name.split(".")[0]] = alias.name
+        elif isinstance(node, ast.ImportFrom):
+            resolved = _resolve_import_from_module(path, node, base_root=base_root)
+            if resolved == "caliper" or resolved.startswith("caliper."):
+                for alias in node.names:
+                    caliper_aliases[alias.asname or alias.name] = f"{resolved}.{alias.name}"
+
+    hits: list[tuple[int, str]] = []
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Attribute)
+            and node.attr.startswith("_")
+            and not node.attr.startswith("__")
+            and isinstance(node.value, ast.Name)
+            and node.value.id in caliper_aliases
+        ):
+            hits.append((node.lineno, f"{caliper_aliases[node.value.id]}.{node.attr}"))
+    return hits
+
+
+def _find_import_cycles(files: list[Path], *, base_root: Path | None = None) -> list[str]:
+    mod_by_file = {p: _module_name_for_path(p, base_root=base_root) for p in files}
     known_mods = set(mod_by_file.values())
     graph: dict[str, set[str]] = {mod: set() for mod in known_mods}
 
     for path, src_mod in mod_by_file.items():
-        for _, module, imported_names in _extract_imported_modules(path, top_level_only=True):
+        for _, module, imported_names in _extract_imported_modules(path, top_level_only=True, base_root=base_root):
             # When importing submodules from a package (`from workbench.ml import training`),
             # prefer the exact child module target so parent re-export barrels don't mask real edges.
-            resolved_children = [f"{module}.{name}" for name in imported_names if f"{module}.{name}" in known_mods]
+            resolved_children = [
+                f"{module}.{name}".lstrip(".")
+                for name in imported_names
+                if f"{module}.{name}".lstrip(".") in known_mods
+            ]
             if resolved_children:
                 targets = resolved_children
             elif module in known_mods:
@@ -186,15 +249,30 @@ class ArchitectureBoundaryTests(unittest.TestCase):
                 if module == "utils" or module.startswith("utils."):
                     violations.append(f"{rel}:{lineno}: forbidden legacy utils import '{module}'")
 
-        # Pages and app.py only call public caliper APIs and workbench, never cross-page or app imports.
-        workbench_entrypoints = [PROJECT_ROOT / "app.py", *_iter_python_files(WORKBENCH_PAGES_ROOT)]
-        for path in workbench_entrypoints:
+        # Full Workbench (app.py, pages/, and workbench/) must only use public caliper APIs, never private SDK helpers.
+        workbench_all = [
+            PROJECT_ROOT / "app.py",
+            *_iter_python_files(WORKBENCH_PAGES_ROOT),
+            *_iter_python_files(WORKBENCH_ROOT),
+        ]
+        for path in workbench_all:
             rel = path.relative_to(PROJECT_ROOT).as_posix()
+            is_entrypoint = path == PROJECT_ROOT / "app.py" or WORKBENCH_PAGES_ROOT in path.parents
             for lineno, module, names in _extract_imported_modules(path):
-                if path != PROJECT_ROOT / "app.py" and (module == "app" or module.startswith(("app.", "pages."))):
+                if (
+                    is_entrypoint
+                    and path != PROJECT_ROOT / "app.py"
+                    and (module == "app" or module.startswith(("app.", "pages.")))
+                ):
                     violations.append(f"{rel}:{lineno}: page must not import '{module}'")
-                if module.startswith("caliper") and ("._" in module or any(name.startswith("_") for name in names)):
-                    violations.append(f"{rel}:{lineno}: UI must use public caliper APIs instead of private '{module}'")
+                if (module == "caliper" or module.startswith("caliper.")) and (
+                    "._" in module or any(name.startswith("_") for name in names)
+                ):
+                    private_names = [n for n in names if n.startswith("_")]
+                    detail = f"{module} ({', '.join(private_names)})" if private_names else module
+                    violations.append(f"{rel}:{lineno}: Workbench must use public caliper APIs instead of '{detail}'")
+            for lineno, attr_ref in _extract_private_caliper_attr_accesses(path):
+                violations.append(f"{rel}:{lineno}: Workbench must not access private SDK attribute '{attr_ref}'")
 
         # Enforce acyclic subpackage layers and keep UI dependencies isolated to workbench/ui and workbench/pdf.
         for path in _iter_python_files(WORKBENCH_ROOT):
@@ -202,12 +280,22 @@ class ArchitectureBoundaryTests(unittest.TestCase):
             rel_parts = path.relative_to(WORKBENCH_ROOT).parts
             src_layer = rel_parts[0] if len(rel_parts) > 1 else None
             allowed_layers = WORKBENCH_LAYER_DEPS.get(src_layer or "", frozenset())
-            for lineno, module, _ in _extract_imported_modules(path):
+            for lineno, module, imported_names in _extract_imported_modules(path):
                 top = module.split(".")[0]
                 if top == "workbench":
                     mod_parts = module.split(".")
                     target_layer = mod_parts[1] if len(mod_parts) > 1 else None
                     if (
+                        src_layer is not None
+                        and target_layer is None
+                        and any(name in WORKBENCH_LAYER_DEPS for name in imported_names)
+                    ):
+                        for name in imported_names:
+                            if name in WORKBENCH_LAYER_DEPS and name != src_layer and name not in allowed_layers:
+                                violations.append(
+                                    f"{rel}:{lineno}: workbench.{src_layer} must not depend on workbench.{name} ('workbench.{name}')"
+                                )
+                    elif (
                         src_layer is not None
                         and target_layer in WORKBENCH_LAYER_DEPS
                         and target_layer != src_layer
@@ -233,30 +321,25 @@ class ArchitectureBoundaryTests(unittest.TestCase):
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmp:
-            mod_a = Path(tmp) / "caliper_fake_a.py"
-            mod_b = Path(tmp) / "caliper_fake_b.py"
-            mod_a.write_text("import streamlit\nimport caliper_fake_b\n", encoding="utf-8")
-            mod_b.write_text("import caliper_fake_a\n", encoding="utf-8")
+            tmp_root = Path(tmp)
+            pkg = tmp_root / "caliper_pkg"
+            sub = pkg / "sub"
+            sub.mkdir(parents=True)
+            (pkg / "__init__.py").write_text("", encoding="utf-8")
+            (sub / "__init__.py").write_text("", encoding="utf-8")
 
-            bad_imports = _extract_imported_modules(mod_a)
+            mod_a = sub / "fake_a.py"
+            mod_b = sub / "fake_b.py"
+            mod_a.write_text("import streamlit\nfrom . import fake_b\nfrom ..other import secret\n", encoding="utf-8")
+            mod_b.write_text("from .fake_a import helper\n", encoding="utf-8")
+
+            bad_imports = _extract_imported_modules(mod_a, base_root=tmp_root)
             self.assertTrue(any(m == "streamlit" and ln == 1 for ln, m, _ in bad_imports))
+            self.assertTrue(any(m == "caliper_pkg.sub" and names == ["fake_b"] for _, m, names in bad_imports))
+            self.assertTrue(any(m == "caliper_pkg.other" and names == ["secret"] for _, m, names in bad_imports))
 
-            # Verify synthetic cycle path matches exact edge order cleanly
-            graph = {"a": {"b"}, "b": {"a"}}
-            state: dict[str, int] = {}
-            found: list[str] = []
-
-            def _walk(node: str, trail: list[str]) -> None:
-                state[node] = 1
-                for nxt in sorted(graph[node]):
-                    if state.get(nxt) == 1:
-                        found.append(" -> ".join([*trail[trail.index(nxt) :], nxt]))
-                    elif state.get(nxt, 0) == 0:
-                        _walk(nxt, [*trail, nxt])
-                state[node] = 2
-
-            _walk("a", ["a"])
-            self.assertEqual(found, ["a -> b -> a"])
+            cycles = _find_import_cycles([mod_a, mod_b], base_root=tmp_root)
+            self.assertEqual(cycles, ["caliper_pkg.sub.fake_a -> caliper_pkg.sub.fake_b -> caliper_pkg.sub.fake_a"])
 
 
 if __name__ == "__main__":

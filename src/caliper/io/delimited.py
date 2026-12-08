@@ -118,7 +118,7 @@ def _read_tsv_from_buffer(
     return _read_delimited_buffer(buffer, sep="\t", nrows=nrows, limits_mod=limits_mod)
 
 
-def _read_delimited_text(text: str, nrows: int | None = None) -> pd.DataFrame | None:
+def read_delimited_text(text: str, nrows: int | None = None) -> pd.DataFrame | None:
     """Parse plain text as a table only when a standard delimiter is consistent across lines."""
     sample_lines = [line for line in text.splitlines() if line.strip()][:20]
     if len(sample_lines) < 2:
@@ -137,6 +137,9 @@ def _read_delimited_text(text: str, nrows: int | None = None) -> pd.DataFrame | 
     if df.shape[1] < 2 or df.isna().all().any():
         return None
     return df
+
+
+_read_delimited_text = read_delimited_text
 
 
 _read_csv_buffer = _read_csv_from_buffer

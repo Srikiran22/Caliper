@@ -11,6 +11,8 @@ MAX_INGESTION_CELLS = 20_000_000
 MAX_UPLOAD_FILES = 20
 MAX_AGGREGATE_UPLOAD_BYTES = 250 * 1024 * 1024
 MAX_COMBINED_ROWS = 1_000_000
+MAX_JSONL_LINE_BYTES = 10 * 1024 * 1024
+MAX_ZIP_MEMBERS = 10_000
 
 
 class ResourcePolicy:
@@ -29,6 +31,8 @@ class ResourcePolicy:
         MAX_MODEL_FILE_SIZE: Maximum serialized model file size (100 MB).
         MAX_DATAFRAME_MEMORY_BYTES: Deep DataFrame memory ceiling (400 MB).
         MAX_HIGH_CARDINALITY_STRING_CELLS: Object/string heap safety cap (5,000,000 cells).
+        MAX_JSONL_LINE_BYTES: Maximum single JSONL line size (10 MB).
+        MAX_ZIP_MEMBERS: Maximum ZIP archive member entries (10,000).
     """
 
     MAX_UPLOAD_BYTES = MAX_UPLOAD_BYTES
@@ -43,6 +47,8 @@ class ResourcePolicy:
     MAX_MODEL_FILE_SIZE = 100 * 1024 * 1024
     MAX_DATAFRAME_MEMORY_BYTES = 400 * 1024 * 1024
     MAX_HIGH_CARDINALITY_STRING_CELLS = 5_000_000
+    MAX_JSONL_LINE_BYTES = MAX_JSONL_LINE_BYTES
+    MAX_ZIP_MEMBERS = MAX_ZIP_MEMBERS
 
 
 TABULAR_EXTENSIONS = {

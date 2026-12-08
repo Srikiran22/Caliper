@@ -62,7 +62,7 @@ def _check_zip_bomb(
     max_ratio: float = 100.0,
 ) -> None:
     """Inspect zip archive members (e.g. XLSX) using both headers and bounded streaming decompression."""
-    _core_security._check_zip_bomb(
+    _core_security.check_zip_bomb(
         buffer,
         max_uncompressed_bytes=max_uncompressed_bytes,
         max_ratio=max_ratio,

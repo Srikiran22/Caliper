@@ -1,191 +1,371 @@
-"""Incremental row-bounded JSON stream decoders."""
+"""Incremental row-bounded JSON stream decoders using a JSON-aware token scanner."""
 
 from __future__ import annotations
 
 import codecs
 import io
 import json
-import re
 from typing import Any
 
-_KEY_ARRAY_RE = re.compile(r'"((?:\\.|[^"\\])*)"\s*:\s*\[')
-_SCALAR_KEY_RE = re.compile(
-    r'"(?:\\.|[^"\\])*"\s*:\s*(?:true|false|null|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|"(?:\\.|[^"\\])*")\s*(?:,|})'
-)
+_CHUNK_BYTES = 65_536
+_MAX_JSON_ITEM_CHARS = 10 * 1024 * 1024
 
 
 def _detect_bom_encoding(buffer: io.BytesIO | io.IOBase | Any) -> str:
+    """Detect BOM encoding, checking 4-byte UTF-32 BOMs before 2-byte UTF-16 BOMs."""
     pos = buffer.tell() if hasattr(buffer, "tell") else 0
     raw_head = buffer.read(4)
     if hasattr(buffer, "seek"):
         buffer.seek(pos)
+    if raw_head.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+        return "utf-32"
+    if raw_head.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return "utf-16"
     if raw_head.startswith(codecs.BOM_UTF8):
         return "utf-8-sig"
-    if raw_head.startswith(codecs.BOM_UTF16_LE):
-        return "utf-16-le"
-    if raw_head.startswith(codecs.BOM_UTF16_BE):
-        return "utf-16-be"
-    if raw_head.startswith(codecs.BOM_UTF32_LE):
-        return "utf-32-le"
-    if raw_head.startswith(codecs.BOM_UTF32_BE):
-        return "utf-32-be"
     return "utf-8"
 
 
-def _stream_json_from_buffer(
-    buffer: io.BytesIO | io.IOBase | Any, nrows: int
-) -> list[dict[str, Any]] | dict[str, list[Any]] | None:
-    """Stream up to ``nrows`` JSON records/columns from a buffer without full-payload materialization."""
-    buffer.seek(0)
-    enc = _detect_bom_encoding(buffer)
-    inc_dec = codecs.getincrementaldecoder(enc)(errors="replace")
+class _JsonStreamCursor:
+    """Stateful incremental UTF character stream that compacts consumed prefixes."""
 
-    def _chunk_gen():
-        while chunk := buffer.read(65536):
-            text = inc_dec.decode(chunk, False)
+    def __init__(self, buffer: io.BytesIO | io.IOBase | Any, encoding: str) -> None:
+        self._buffer = buffer
+        self._dec = codecs.getincrementaldecoder(encoding)(errors="replace")
+        self._eof = False
+        self.buf = ""
+        self.pos = 0
+        self._decoder = json.JSONDecoder()
+
+    def compact(self) -> None:
+        if self.pos >= _CHUNK_BYTES:
+            self.buf = self.buf[self.pos :]
+            self.pos = 0
+
+    def remaining(self) -> int:
+        return len(self.buf) - self.pos
+
+    def feed(self) -> bool:
+        if self._eof:
+            return False
+        while True:
+            chunk = self._buffer.read(_CHUNK_BYTES)
+            if not chunk:
+                tail = self._dec.decode(b"", True)
+                self._eof = True
+                if tail:
+                    self.buf += tail
+                    return True
+                return False
+            text = self._dec.decode(chunk, False)
             if text:
-                yield text
-        tail = inc_dec.decode(b"", True)
-        if tail:
-            yield tail
+                self.buf += text
+                return True
 
-    it = _chunk_gen()
-    buf = ""
+    def peek(self) -> str | None:
+        while self.pos >= len(self.buf):
+            if not self.feed():
+                return None
+        return self.buf[self.pos]
 
-    def _need_more() -> bool:
-        nonlocal buf
+    def consume_char(self) -> str | None:
+        ch = self.peek()
+        if ch is not None:
+            self.pos += 1
+            self.compact()
+        return ch
+
+    def skip_ws(self) -> str | None:
+        while True:
+            while self.pos < len(self.buf) and self.buf[self.pos] in " \t\r\n":
+                self.pos += 1
+            self.compact()
+            if self.pos < len(self.buf):
+                return self.buf[self.pos]
+            if not self.feed():
+                return None
+
+    def skip_ws_and_commas(self) -> str | None:
+        while True:
+            while self.pos < len(self.buf) and self.buf[self.pos] in " \t\r\n,":
+                self.pos += 1
+            self.compact()
+            if self.pos < len(self.buf):
+                return self.buf[self.pos]
+            if not self.feed():
+                return None
+
+    def decode_value(self) -> Any:
+        self.skip_ws()
+        while True:
+            try:
+                obj, end_idx = self._decoder.raw_decode(self.buf, self.pos)
+                self.pos = end_idx
+                self.compact()
+                return obj
+            except json.JSONDecodeError as err:
+                if self.remaining() > _MAX_JSON_ITEM_CHARS:
+                    raise ValueError("Individual JSON row object exceeds maximum size limit (10MB).") from err
+                if not self.feed():
+                    raise err
+
+    def skip_string(self) -> bool:
+        if self.consume_char() != '"':
+            return False
+        escaped = False
+        while True:
+            while self.pos >= len(self.buf):
+                if not self.feed():
+                    return False
+            ch = self.buf[self.pos]
+            if escaped:
+                self.pos += 1
+                escaped = False
+                self.compact()
+                continue
+            if ch == "\\":
+                self.pos += 1
+                escaped = True
+                self.compact()
+                continue
+            if ch == '"':
+                self.pos += 1
+                self.compact()
+                return True
+            next_quote = self.buf.find('"', self.pos)
+            next_slash = self.buf.find("\\", self.pos)
+            if next_quote == -1 and next_slash == -1:
+                self.pos = len(self.buf)
+                self.compact()
+                if not self.feed():
+                    return False
+            elif next_slash != -1 and (next_quote == -1 or next_slash < next_quote):
+                self.pos = next_slash + 1
+                escaped = True
+                self.compact()
+            else:
+                self.pos = next_quote + 1
+                self.compact()
+                return True
+
+    def skip_rest_of_array(self) -> bool:
+        """Advance from inside an already-opened `[` past the matching `]` without storing values."""
+        return self._skip_after_open(depth=1, opener="[")
+
+    def skip_value(self) -> bool:
+        ch = self.skip_ws()
+        if ch is None:
+            return False
+        if ch == '"':
+            return self.skip_string()
+        if ch in ("{", "["):
+            self.pos += 1
+            self.compact()
+            return self._skip_after_open(depth=1, opener=ch)
         try:
-            buf += next(it)
+            self.decode_value()
             return True
-        except StopIteration:
+        except (json.JSONDecodeError, ValueError):
             return False
 
-    while not buf.strip() and _need_more():
-        pass
-    buf = buf.lstrip()
-    if not buf:
-        return None
+    def _skip_after_open(self, depth: int, opener: str) -> bool:
+        del opener
+        while depth > 0:
+            ch = self.peek()
+            if ch is None:
+                return False
+            if ch == '"':
+                if not self.skip_string():
+                    return False
+                continue
+            if ch in ("{", "["):
+                depth += 1
+                self.pos += 1
+                self.compact()
+            elif ch in ("}", "]"):
+                depth -= 1
+                self.pos += 1
+                self.compact()
+            else:
+                # Scan chunk safely to the next quote or structural bracket/brace.
+                buf_len = len(self.buf)
+                idx = self.pos
+                while idx < buf_len and self.buf[idx] not in '"{}[]':
+                    idx += 1
+                self.pos = idx
+                self.compact()
+                if self.pos >= len(self.buf) and not self.feed():
+                    return False
+        return True
 
-    decoder = json.JSONDecoder()
 
-    if buf[0] == "[":
-        buf = buf[1:]
-        records: list[Any] = []
-        while len(records) < nrows:
-            while True:
-                buf = buf.lstrip(" \t\r\n,")
-                if buf or not _need_more():
-                    break
-            if not buf or buf[0] == "]":
+def _stream_root_array(cursor: _JsonStreamCursor, nrows: int) -> list[Any] | None:
+    cursor.consume_char()  # consume '['
+    records: list[Any] = []
+    while len(records) < nrows:
+        ch = cursor.skip_ws_and_commas()
+        if ch is None or ch == "]":
+            break
+        try:
+            records.append(cursor.decode_value())
+        except json.JSONDecodeError as err:
+            tail = cursor.buf[cursor.pos :].strip()
+            if tail and not tail.startswith("]"):
+                raise ValueError(f"Malformed JSON dataset: {err}") from err
+            return records if records else None
+    return records
+
+
+def _stream_root_object(cursor: _JsonStreamCursor, nrows: int) -> list[dict[str, Any]] | dict[str, list[Any]] | None:
+    cursor.consume_char()  # consume '{'
+    record_keys: list[str] = []
+    record_rows: list[Any] | None = None
+    columns_data: dict[str, list[Any]] = {}
+    has_scalar_keys = False
+    has_non_columnar_array = False
+
+    while True:
+        ch = cursor.skip_ws_and_commas()
+        if ch is None or ch == "}":
+            break
+        if ch != '"':
+            break
+        try:
+            col_name = cursor.decode_value()
+        except (json.JSONDecodeError, ValueError):
+            break
+        if not isinstance(col_name, str):
+            break
+        if cursor.skip_ws() != ":":
+            break
+        cursor.consume_char()
+
+        val_ch = cursor.skip_ws()
+        if val_ch is None:
+            break
+
+        if val_ch != "[":
+            has_scalar_keys = True
+            if not cursor.skip_value():
                 break
-            while True:
-                try:
-                    obj, end_idx = decoder.raw_decode(buf)
-                    records.append(obj)
-                    buf = buf[end_idx:]
-                    break
-                except json.JSONDecodeError as err:
-                    if not _need_more():
-                        if buf.strip() and not buf.strip().startswith("]"):
-                            raise ValueError(f"Malformed JSON dataset: {err}") from err
-                        return records if records else None
-                    if len(buf) > 10 * 1024 * 1024:
-                        raise ValueError("Individual JSON row object exceeds maximum size limit (10MB).") from err
-        return records
+            continue
 
-    if buf[0] == "{":
-        while "[" not in buf and _need_more():
-            if len(buf) > 5 * 1024 * 1024:
-                break
+        # Entering `[` value under key `col_name`
+        cursor.consume_char()
+        first_elem_ch = cursor.skip_ws()
+        if first_elem_ch is None:
+            break
 
-        if "[" in buf:
-            record_array_matches = []
-            columnar_matches = []
-            for m in _KEY_ARRAY_RE.finditer(buf):
-                col_name = m.group(1)
-                start_bracket = buf.find("[", m.start())
-                idx_after = start_bracket + 1
-                while idx_after < len(buf) and buf[idx_after] in " \t\r\n":
-                    idx_after += 1
-                if idx_after >= len(buf) and _need_more():
-                    while idx_after < len(buf) and buf[idx_after] in " \t\r\n":
-                        idx_after += 1
-                if idx_after < len(buf) and buf[idx_after] == "{":
-                    record_array_matches.append((col_name, start_bracket + 1))
-                else:
-                    columnar_matches.append((col_name, start_bracket + 1))
+        if first_elem_ch == "]":
+            # Empty list `[]`
+            cursor.consume_char()
+            if not has_scalar_keys and not record_keys and not has_non_columnar_array:
+                columns_data[col_name] = []
+            continue
 
-            if len(record_array_matches) > 1:
-                keys = sorted(k for k, _ in record_array_matches)
+        if first_elem_ch == "{":
+            record_keys.append(col_name)
+            if len(record_keys) > 1:
+                keys = sorted(record_keys)
                 raise ValueError(
                     f"Ambiguous JSON structure: multiple top-level record lists found ({', '.join(keys)}). "
                     "Extract the target list before ingestion."
                 )
-
-            if len(record_array_matches) == 1:
-                idx = record_array_matches[0][1]
-                records = []
-                while len(records) < nrows:
-                    while idx < len(buf) and buf[idx] in " \t\r\n,":
-                        idx += 1
-                    if idx >= len(buf) and _need_more():
-                        while idx < len(buf) and buf[idx] in " \t\r\n,":
-                            idx += 1
-                    if idx >= len(buf) or buf[idx] == "]":
-                        break
-                    while True:
-                        try:
-                            obj, next_idx = decoder.raw_decode(buf, idx)
-                            records.append(obj)
-                            idx = next_idx
+            rows: list[Any] = []
+            truncated = False
+            while len(rows) < nrows:
+                elem_ch = cursor.skip_ws_and_commas()
+                if elem_ch is None or elem_ch == "]":
+                    break
+                try:
+                    rows.append(cursor.decode_value())
+                except json.JSONDecodeError as err:
+                    tail = cursor.buf[cursor.pos :].strip()
+                    if tail and not tail.startswith("]"):
+                        if rows:
+                            truncated = True
                             break
-                        except json.JSONDecodeError as err:
-                            if not _need_more():
-                                if buf.strip() and not buf.strip().startswith("]"):
-                                    raise ValueError(f"Malformed JSON dataset: {err}") from err
-                                return records if records else None
-                return records
+                        raise ValueError(f"Malformed JSON dataset: {err}") from err
+                    truncated = True
+                    break
+            record_rows = rows
+            if truncated:
+                break
+            # Check remaining array elements to detect ambiguous second record-array keys.
+            if not cursor.skip_rest_of_array():
+                break
+            continue
 
-            has_scalar_keys = bool(_SCALAR_KEY_RE.search(buf))
-            if columnar_matches and not record_array_matches and not has_scalar_keys:
-                columns_data: dict[str, list[Any]] = {}
-                for col_name, start_idx in columnar_matches:
-                    idx = start_idx
-                    col_vals: list[Any] | None = []
-                    while col_vals is not None and len(col_vals) < nrows:
-                        while idx < len(buf) and buf[idx] in " \t\r\n,":
-                            idx += 1
-                        if idx >= len(buf) and _need_more():
-                            while idx < len(buf) and buf[idx] in " \t\r\n,":
-                                idx += 1
-                        if idx >= len(buf) or buf[idx] == "]":
-                            break
-                        try:
-                            val, next_idx = decoder.raw_decode(buf, idx)
-                            if isinstance(val, (dict, list)):
-                                col_vals = None
-                                break
-                            col_vals.append(val)
-                            idx = next_idx
-                        except json.JSONDecodeError:
-                            if not _need_more():
-                                break
-                            try:
-                                val, next_idx = decoder.raw_decode(buf, idx)
-                                if isinstance(val, (dict, list)):
-                                    col_vals = None
-                                    break
-                                if col_vals is not None:
-                                    col_vals.append(val)
-                                idx = next_idx
-                            except json.JSONDecodeError:
-                                col_vals = None
-                                break
-                    if col_vals:
-                        columns_data[col_name] = col_vals
-                if columns_data and len({len(v) for v in columns_data.values()}) == 1:
-                    return columns_data
+        # Scalar-leading array candidate (columnar JSON)
+        if has_scalar_keys or record_keys or has_non_columnar_array:
+            if not cursor.skip_rest_of_array():
+                break
+            continue
 
+        col_vals: list[Any] = []
+        valid_col = True
+        while len(col_vals) < nrows:
+            elem_ch = cursor.skip_ws_and_commas()
+            if elem_ch is None or elem_ch == "]":
+                break
+            try:
+                val = cursor.decode_value()
+            except json.JSONDecodeError:
+                valid_col = False
+                break
+            if isinstance(val, (dict, list)):
+                valid_col = False
+                break
+            col_vals.append(val)
+
+        if valid_col and col_vals:
+            columns_data[col_name] = col_vals
+            if not cursor.skip_rest_of_array():
+                break
+        else:
+            has_non_columnar_array = True
+            columns_data.clear()
+            if not cursor.skip_rest_of_array():
+                break
+
+    if len(record_keys) > 1:
+        keys = sorted(record_keys)
+        raise ValueError(
+            f"Ambiguous JSON structure: multiple top-level record lists found ({', '.join(keys)}). "
+            "Extract the target list before ingestion."
+        )
+    if record_rows is not None:
+        return record_rows
+    if (
+        columns_data
+        and not has_scalar_keys
+        and not has_non_columnar_array
+        and len({len(v) for v in columns_data.values()}) == 1
+        and all(len(v) > 0 for v in columns_data.values())
+    ):
+        return columns_data
+    return None
+
+
+def _stream_json_from_buffer(
+    buffer: io.BytesIO | io.IOBase | Any,
+    nrows: int,
+) -> list[dict[str, Any]] | dict[str, list[Any]] | None:
+    """Stream up to ``nrows`` JSON records/columns from a buffer without full-payload materialization."""
+    buffer.seek(0)
+    enc = _detect_bom_encoding(buffer)
+    cursor = _JsonStreamCursor(buffer, enc)
+
+    first_ch = cursor.skip_ws()
+    if first_ch == "\ufeff":
+        cursor.consume_char()
+        first_ch = cursor.skip_ws()
+    if not first_ch:
+        return None
+    if first_ch == "[":
+        return _stream_root_array(cursor, nrows)
+    if first_ch == "{":
+        return _stream_root_object(cursor, nrows)
     return None
 
 

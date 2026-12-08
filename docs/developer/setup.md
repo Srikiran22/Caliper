@@ -2,7 +2,7 @@
 
 ## 1. Prerequisites
 
-Caliper runs full test and coverage matrices on Python `3.11`, `3.12`, and `3.13` on Linux (`ubuntu-latest`) plus a cross-platform smoke job across `ubuntu-latest`, `windows-latest`, and `macos-latest` on Python `3.12` (`.github/workflows/ci.yml`). Newer Python releases (such as `3.14+` or `3.15`) run locally when upstream wheels exist, while the CI-verified target matrix is Python `3.11`–`3.13`. Docker Engine and Docker Compose v2 are optional for containerized runs.
+Caliper runs full test and coverage matrices on Python `3.11`, `3.12`, and `3.13` on Linux (`ubuntu-latest`) plus a cross-platform smoke job across `ubuntu-latest` and `windows-latest` on Python `3.12` (`.github/workflows/ci.yml`). Newer Python releases (such as `3.14+` or `3.15`) run locally when upstream wheels exist, while the CI-verified target matrix is Python `3.11`–`3.13`. Docker Engine and Docker Compose v2 are optional for containerized runs.
 
 ## 2. Local installation
 
@@ -23,7 +23,7 @@ Activate:
 # Windows Command Prompt
 .\.venv\Scripts\activate.bat
 
-# macOS / Linux
+# Linux / POSIX
 source .venv/bin/activate
 ```
 

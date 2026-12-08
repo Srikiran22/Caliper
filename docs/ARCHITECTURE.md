@@ -16,7 +16,7 @@ Caliper separates two distribution and runtime layers ([ADR-007](decisions/0007-
 
 ## 2. System diagram
 
-One unified view covering both the wheel-distributed headless SDK/CLI (`src/caliper/`) and the optional source-checkout Streamlit workbench (`app.py`, `pages/`, `workbench/`), showing allowed dependency direction (**Workbench -> SDK only**; SDK never imports Workbench or UI packages; `workbench` layers enforce `ui -> pdf -> data -> security -> ml -> config -> caliper`) and cryptographic/I/O trust boundaries:
+One unified view covering both the wheel-distributed headless SDK/CLI (`src/caliper/`) and the optional source-checkout Streamlit workbench (`app.py`, `pages/`, `workbench/`), showing allowed dependency direction (**Workbench -> SDK only**; SDK never imports Workbench or UI packages; `workbench` enforces an acyclic DAG where `ui -> {pdf, data, security, ml, config}`, `pdf -> {data, security, config}`, `data -> {security, config}`, `security -> {ml, config}`, and `ml -> config -> caliper`) and cryptographic/I/O trust boundaries:
 
 ```mermaid
 flowchart LR
@@ -70,8 +70,8 @@ flowchart LR
 
 Format handlers under `src/caliper/io/`, `workbench/data/`, and `workbench/security/`:
 - CSV and TSV (`src/caliper/io/delimited.py`, `src/caliper/io/bounds.py`): header width check, delimiter detection, chunked reads (`chunksize=25_000`), and string-cardinality checks.
-- XLSX and XLS (`workbench/security/upload_guards.py`, `workbench/data/readers.py`): `_check_zip_bomb()` inspects both headers and streaming decompressed bytes against the 100 MB ceiling and `>100:1` compression ratios above 50 MB before calling `pd.read_excel()` or `openpyxl.load_workbook()`.
-- JSON, JSONL, and NDJSON (`src/caliper/io/json_stream.py`, `src/caliper/io/structured.py`): row-bounded streaming, 2 MB unstreamable object ceiling, and column count validation.
+- XLSX and XLS (`workbench/security/upload_guards.py`, `workbench/data/readers.py`): `check_zip_bomb()` inspects member count (`MAX_ZIP_MEMBERS = 10,000`), headers, and streaming decompressed bytes against the 100 MB ceiling and `>100:1` compression ratios above 50 MB before calling `pd.read_excel()` or `openpyxl.load_workbook()`.
+- JSON, JSONL, and NDJSON (`src/caliper/io/json_stream.py`, `src/caliper/io/structured.py`): JSON-aware BOM-capable streaming decoder, 2 MB unstreamable object ceiling, `MAX_JSONL_LINE_BYTES = 10 MB` per-line cap, and multi-line column count validation.
 - Parquet (`src/caliper/io/structured.py`): PyArrow metadata inspection and row-bounded `iter_batches()` reads.
 - XML and HTML (`workbench/data/markup.py`): SAX DTD and entity rejection (`_reject_dtd`), nesting depth limit (`MAX_XML_DEPTH = 50`), and largest-table HTML extraction.
 - SQLite (`pages/upload.py`, `workbench/data/readers.py`): enforces `enforce_size_limit()`, writes uploaded `.db`, `.sqlite`, and `.sqlite3` files to a temporary file, lists user tables and executes queries via `read_sqlite_query()` in `?mode=ro` URI mode under a read-only SQLite authorizer and bounded chunked DataFrame limits, and cleans up the temporary file in `finally`.

@@ -7,7 +7,7 @@ Specifications match `pyproject.toml` and `.github/workflows/ci.yml`.
 | Dimension | Specification |
 |---|---|
 | **Python requirement** | `>= 3.11` |
-| **CI verified versions** | Python `3.11`, `3.12`, `3.13` (`ubuntu-latest`) + cross-platform matrix across `ubuntu-latest`, `windows-latest`, `macos-latest` (Python `3.12`) in `.github/workflows/ci.yml` |
+| **CI verified versions** | Python `3.11`, `3.12`, `3.13` (`ubuntu-latest`) + cross-platform matrix across `ubuntu-latest` and `windows-latest` (Python `3.12`) in `.github/workflows/ci.yml` |
 | **Local cross-platform checks** | LF line-ending canonicalization (`.gitattributes`), cross-platform DataFrame/schema fingerprints (`caliper.fingerprint`), and Windows/Linux path containment tests |
 
 ## Core Package Dependencies (`pip install caliper`)
@@ -19,6 +19,7 @@ Installed automatically with the headless `caliper` wheel (`src/caliper/`):
 - `scipy>=1.11.0`
 - `scikit-learn>=1.3.0`
 - `joblib>=1.3.0`
+- `rfc8785>=0.1.4`
 
 ## Optional Dependency Extras
 

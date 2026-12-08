@@ -11,7 +11,7 @@ from xml.etree import ElementTree
 
 import pandas as pd
 
-from caliper.io.frames import _decode_text_buffer, _sanitize_unhashable_cells, normalize_and_deduplicate_columns
+from caliper.io.frames import decode_text_buffer, normalize_and_deduplicate_columns, sanitize_unhashable_cells
 from workbench.config import limits
 from workbench.config.limits import UnstructuredInputError
 from workbench.config.logging import get_logger
@@ -234,7 +234,7 @@ def _read_xml_from_buffer(buffer: io.BytesIO | io.IOBase | Any, nrows: int | Non
     df = pd.json_normalize(records)
     if nrows is not None and len(df) > nrows:
         df = df.head(nrows)
-    return _sanitize_unhashable_cells(df)
+    return sanitize_unhashable_cells(df)
 
 
 class _HTMLTableParser(HTMLParser):
@@ -315,7 +315,7 @@ class _HTMLTableParser(HTMLParser):
 
 
 def _read_html_from_buffer(buffer: io.BytesIO | io.IOBase | Any, nrows: int | None = None) -> pd.DataFrame:
-    html_text = _decode_text_buffer(buffer)
+    html_text = decode_text_buffer(buffer)
     parser = _HTMLTableParser(max_rows=nrows)
     parser.feed(html_text)
 

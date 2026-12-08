@@ -138,9 +138,118 @@ class Phase5ReleaseBundleTests(unittest.TestCase):
             tdir.mkdir()
             (tdir / "alpha.txt").write_text("abc", encoding="utf-8")
             (tdir / "beta.json").write_text('{"k":1}\n', encoding="utf-8")
-            m1 = canonical_json_bytes(build_manifest_payload(tdir, key_id="k1", include_timestamp=False))
+            payload = build_manifest_payload(tdir, key_id="k1", include_timestamp=False)
+            self.assertEqual(payload["schema_version"], "1.1")
+            m1 = canonical_json_bytes(payload)
             m2 = canonical_json_bytes(build_manifest_payload(tdir, key_id="k1", include_timestamp=False))
             self.assertEqual(m1, m2)
+
+    def test_rfc8785_official_vectors_and_legacy_v1_verification_compatibility(self) -> None:
+        from caliper.bundle.signing import sign_manifest_bytes
+
+        # 1. Official RFC 8785 Section 3.2.2.3 & 3.2.3 number, exponent, and UTF-16 sorting vectors
+        self.assertEqual(canonical_json_bytes({"pos": 0.0, "neg": -0.0, "int": 0}), b'{"int":0,"neg":0,"pos":0}')
+        self.assertEqual(
+            canonical_json_bytes({"e6": 1e-6, "e7": 1e-7, "e20": 1e20, "e21": 1e21, "tiny": 4.9406564584124654e-324}),
+            b'{"e20":100000000000000000000,"e21":1e+21,"e6":0.000001,"e7":1e-7,"tiny":5e-324}',
+        )
+
+        # RFC 8785 Section 3.2.3 Unicode UTF-16 code-unit sort puts \U0001f600 (D83D DE00) BEFORE \ufb00 (FB00)
+        unicode_obj = {
+            "\u20ac": "Euro",
+            "\r": "CR",
+            "\ufb00": "ff",
+            "\U0001f600": "Emoji",
+            "\u0080": "Ctrl",
+            "\u00f6": "o-umlaut",
+            "1": "One",
+        }
+        parsed_keys = list(json.loads(canonical_json_bytes(unicode_obj).decode("utf-8")).keys())
+        self.assertEqual(parsed_keys, ["\r", "1", "\u0080", "\u00f6", "\u20ac", "\U0001f600", "\ufb00"])
+
+        # Non-string keys, colliding keys, and non-finite numbers must reject cleanly
+        for bad_obj in (
+            {1: "a"},
+            {1: "a", "1": "b"},
+            {True: "yes", "True": "also"},
+            {"bad": float("nan")},
+            {"bad": float("inf")},
+            {"bad": float("-inf")},
+        ):
+            with self.assertRaises((ValueError, TypeError)):
+                canonical_json_bytes(bad_obj)
+
+        # 2. Signed legacy schema_version="1.0" manifests still verify via separate compatibility path,
+        # while schema_version="1.1" rejects non-RFC8785 canonicalization and duplicate JSON keys.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            audit_p, eval_p, model_p = _write_clean_evidence(root)
+            priv_p = root / "keys" / "compat.pem"
+            kr_p = root / "keyring.json"
+            generate_ed25519_keypair("compat-k1", priv_p, keyring_path=kr_p)
+
+            from caliper.bundle.signing import load_private_signing_key
+
+            priv_key = load_private_signing_key(priv_p)
+            legacy_bundle = root / "legacy_v1_bundle"
+            package_bundle(
+                legacy_bundle,
+                audit_path=audit_p,
+                evaluation_path=eval_p,
+                model=model_p,
+                private_key_path=priv_p,
+                key_id="compat-k1",
+                include_timestamp=False,
+            )
+
+            # Craft a historical schema_version="1.0" manifest using old codepoint sort + Python float format
+            v1_payload = build_manifest_payload(legacy_bundle, key_id="compat-k1", include_timestamp=False)
+            v1_payload["schema_version"] = "1.0"
+            v1_payload["legacy_ext"] = {"exponent": 1e-6, "\ufb00": 1, "\U0001f600": 2}
+            legacy_bytes = json.dumps(
+                {k: v1_payload[k] for k in sorted(v1_payload)},
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+                allow_nan=False,
+            ).encode("utf-8")
+            # Confirm legacy_bytes is genuinely NOT RFC 8785 bytes
+            self.assertNotEqual(legacy_bytes, canonical_json_bytes(v1_payload))
+            (legacy_bundle / "manifest.json").write_bytes(legacy_bytes)
+            (legacy_bundle / "manifest.sig").write_bytes(
+                sign_manifest_bytes(legacy_bytes, priv_key, key_id="compat-k1")
+            )
+
+            v1_rep = verify_bundle(legacy_bundle, keyring_path=kr_p, include_timestamp=False)
+            self.assertTrue(v1_rep.passed, msg=v1_rep.error)
+            self.assertEqual(v1_rep.exit_code, 0)
+
+            # Mutating schema_version to "1.1" on those non-RFC8785 bytes MUST fail even if re-signed
+            v1_payload["schema_version"] = "1.1"
+            bad_v11_bytes = json.dumps(
+                v1_payload,
+                sort_keys=True,
+                separators=(",", ":"),
+                ensure_ascii=False,
+                allow_nan=False,
+            ).encode("utf-8")
+            (legacy_bundle / "manifest.json").write_bytes(bad_v11_bytes)
+            (legacy_bundle / "manifest.sig").write_bytes(
+                sign_manifest_bytes(bad_v11_bytes, priv_key, key_id="compat-k1")
+            )
+            bad_rep = verify_bundle(legacy_bundle, keyring_path=kr_p, include_timestamp=False)
+            self.assertFalse(bad_rep.passed)
+            self.assertEqual(bad_rep.exit_code, 4)
+
+            # Duplicate JSON keys inside manifest.json must be rejected
+            dup_raw = (
+                b'{"canonicalization":"RFC8785","files":[],"files":[],"hash_algorithm":"sha256",'
+                b'"schema_version":"1.1","signing":{"algorithm":null,"key_id":null}}'
+            )
+            (legacy_bundle / "manifest.json").write_bytes(dup_raw)
+            dup_rep = verify_bundle(legacy_bundle, require_signature=False, include_timestamp=False)
+            self.assertFalse(dup_rep.passed)
+            self.assertEqual(dup_rep.exit_code, 4)
 
     def test_canary_payload_never_deserialized_on_tamper_or_bad_key(self) -> None:
         env = build_subprocess_env()
@@ -707,3 +816,25 @@ class Phase5ReleaseBundleTests(unittest.TestCase):
             )
             self.assertEqual(rel_bad.decision, "REJECTED")
             self.assertEqual(rel_bad.exit_code, 1)
+
+    def test_verify_bundle_rejects_excessive_empty_directories(self) -> None:
+        from caliper.bundle.verify import MAX_BUNDLE_ENTRIES
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            audit_p, eval_p, model_p = _write_clean_evidence(root)
+            bundle_dir = package_bundle(
+                root / "dir_bomb_bundle",
+                audit_path=audit_p,
+                evaluation_path=eval_p,
+                model=model_p,
+                allow_unsigned=True,
+                include_timestamp=False,
+            )
+            for idx in range(MAX_BUNDLE_ENTRIES + 5):
+                (bundle_dir / f"empty_dir_{idx:04d}").mkdir()
+
+            rep = verify_bundle(bundle_dir, require_signature=False, include_timestamp=False)
+            self.assertFalse(rep.passed)
+            self.assertEqual(rep.exit_code, 4)
+            self.assertIn("bundle_bounds", [r.check_id for r in rep.results])

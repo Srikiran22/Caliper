@@ -44,8 +44,8 @@ from caliper.fingerprint import (
     policy_metadata,
     tool_metadata,
 )
-from caliper.io.readers import read_tabular
-from caliper.policy import DriftPolicy, load_drift_policy, load_policy
+from caliper.io.readers import load_tabular_frame
+from caliper.policy import DriftPolicy, load_drift_policy, resolve_policy_with_forbidden
 from caliper.results import CheckResult, CheckStatus
 
 
@@ -58,18 +58,6 @@ def schema_diff(df_a: pd.DataFrame, df_b: pd.DataFrame) -> tuple[list[str], list
         sorted(cols_a - cols_b, key=str),
         sorted(cols_b - cols_a, key=str),
     )
-
-
-def _load_frame(data: pd.DataFrame | Path | str) -> tuple[pd.DataFrame, Path | None]:
-    if isinstance(data, pd.DataFrame):
-        return data.copy(), None
-    path = Path(data)
-    if not path.exists():
-        raise FileNotFoundError(f"Dataset file not found: {path}")
-    if not path.is_file():
-        raise IsADirectoryError(f"Expected a file path, got directory: {path}")
-    with path.open("rb") as handle:
-        return read_tabular(handle, filename=path.name), path
 
 
 def _run_domain_classifier_drift(
@@ -236,17 +224,6 @@ class DriftReport:
                 "%Y-%m-%dT%H:%M:%SZ"
             )
         return payload
-
-
-def _resolve_drift_policy(
-    policy: DriftPolicy | Path | str | None,
-) -> tuple[DriftPolicy, Path | None, tuple[str, ...]]:
-    if isinstance(policy, DriftPolicy):
-        return policy, None, ()
-    policy_path = Path(policy) if isinstance(policy, (str, Path)) else None
-    drift_policy = load_drift_policy(policy_path)
-    forbidden = load_policy(policy_path).forbidden_columns if policy_path is not None else ()
-    return drift_policy, policy_path, forbidden
 
 
 def _validate_unique_columns(df: pd.DataFrame, label: str) -> None:
@@ -735,9 +712,11 @@ def run_drift(
             "Either reference data (--reference) or a saved reference profile (--profile) must be provided."
         )
 
-    drift_policy, policy_path, forbidden_from_policy = _resolve_drift_policy(policy)
+    drift_policy, policy_path, forbidden_from_policy = resolve_policy_with_forbidden(
+        policy, DriftPolicy, load_drift_policy
+    )
 
-    cur_raw, cur_path = _load_frame(current)
+    cur_raw, cur_path = load_tabular_frame(current)
     _validate_unique_columns(cur_raw, "Current")
 
     loaded_profile = (
@@ -748,7 +727,7 @@ def run_drift(
     ref_raw: pd.DataFrame | None = None
     ref_path: Path | None = None
     if reference is not None:
-        ref_raw, ref_path = _load_frame(reference)
+        ref_raw, ref_path = load_tabular_frame(reference)
         _validate_unique_columns(ref_raw, "Reference")
 
     excluded = set(forbidden_from_policy) | set(exclude_cols or ())

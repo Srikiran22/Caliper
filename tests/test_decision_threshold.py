@@ -61,3 +61,79 @@ class TestDecisionThreshold(unittest.TestCase):
         self.assertIn("mcc", metrics_high)
         self.assertIn("mcc", metrics_low)
         self.assertIsInstance(metrics_high["mcc"], float)
+
+    def test_workbench_uses_sdk_positive_class_resolution_on_reversed_and_unknown_labels(self):
+        from caliper.evaluation import resolve_positive_class as sdk_resolve
+        from workbench.ml.thresholds import apply_binary_threshold
+        from workbench.ml.thresholds import resolve_positive_class as wb_resolve
+
+        self.assertEqual(wb_resolve(["yes", "no"]), sdk_resolve(["yes", "no"]))
+        self.assertEqual(wb_resolve(["yes", "no"]), "yes")
+        with self.assertRaises(ValueError):
+            wb_resolve(["yes", "no"], positive_class="unknown")
+        with self.assertRaises(ValueError):
+            apply_binary_threshold(
+                self.bundle["pipeline"], self.X_test, classes=["No", "Yes"], positive_class="unknown"
+            )
+
+    def test_apply_binary_threshold_aligns_with_estimator_classes_and_restricts_fallback(self):
+        from workbench.ml.thresholds import apply_binary_threshold
+
+        class _ReversedProbaEstimator:
+            classes_ = np.array(["No", "Yes"])
+
+            def predict_proba(self, X):
+                # Column 0 = P("No") = 0.9, Column 1 = P("Yes") = 0.1
+                return np.tile(np.array([[0.9, 0.1]]), (len(X), 1))
+
+            def predict(self, X):
+                return np.array(["No"] * len(X))
+
+        # Caller passes classes in reversed order ["Yes", "No"]; probabilities must align to classes_ (["No", "Yes"]).
+        preds = apply_binary_threshold(
+            _ReversedProbaEstimator(),
+            self.X_test.iloc[:3],
+            classes=["Yes", "No"],
+            threshold=0.2,
+            positive_class="Yes",
+        )
+        self.assertEqual(preds.tolist(), ["No", "No", "No"])
+
+        # Missing/unsupported predict_proba cleanly falls back to predict()
+        class _NoProbaEstimator:
+            classes_ = np.array(["No", "Yes"])
+
+            def predict(self, X):
+                return np.array(["Yes"] * len(X))
+
+        self.assertEqual(
+            apply_binary_threshold(_NoProbaEstimator(), self.X_test.iloc[:2], classes=["No", "Yes"]).tolist(),
+            ["Yes", "Yes"],
+        )
+
+        class _UnsupportedProbaEstimator(_NoProbaEstimator):
+            def predict_proba(self, X):
+                raise NotImplementedError("probabilities unsupported")
+
+        self.assertEqual(
+            apply_binary_threshold(_UnsupportedProbaEstimator(), self.X_test.iloc[:2], classes=["No", "Yes"]).tolist(),
+            ["Yes", "Yes"],
+        )
+
+        # Runtime/shape/value errors inside predict_proba or mismatched classes must NOT be swallowed
+        class _BrokenProbaEstimator(_NoProbaEstimator):
+            def predict_proba(self, X):
+                raise ValueError("feature transform failure")
+
+        with self.assertRaisesRegex(ValueError, "feature transform failure"):
+            apply_binary_threshold(_BrokenProbaEstimator(), self.X_test.iloc[:2], classes=["No", "Yes"])
+
+        class _BadShapeProbaEstimator(_NoProbaEstimator):
+            def predict_proba(self, X):
+                return np.ones((len(X), 3))
+
+        with self.assertRaises(ValueError):
+            apply_binary_threshold(_BadShapeProbaEstimator(), self.X_test.iloc[:2], classes=["No", "Yes"])
+
+        with self.assertRaises(ValueError):
+            apply_binary_threshold(_ReversedProbaEstimator(), self.X_test.iloc[:2], classes=["A", "B"])

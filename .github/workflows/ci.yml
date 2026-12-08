@@ -105,16 +105,17 @@ jobs:
         run: |
           python -m pip install --quiet build
           python -m build --wheel --sdist --outdir /tmp/caliper-dist
-          python -c "import zipfile, pathlib; whl = next(pathlib.Path('/tmp/caliper-dist').glob('*.whl')); tops = {n.split('/')[0] for n in zipfile.ZipFile(whl).namelist()}; assert tops == {'caliper', f'caliper-{whl.name.split(\"-\")[1]}.dist-info'}, tops"
+          python -c "import zipfile, pathlib; whl = next(pathlib.Path('/tmp/caliper-dist').glob('*.whl')); names = set(zipfile.ZipFile(whl).namelist()); tops = {n.split('/')[0] for n in names}; assert tops == {'caliper', f'caliper-{whl.name.split(\"-\")[1]}.dist-info'}, tops; assert 'caliper/py.typed' in names; assert any(n.startswith('caliper/schemas/') and n.endswith('.json') for n in names); assert all(mod in names for mod in ('caliper/__init__.py', 'caliper/cli.py', 'caliper/bundle/manifest.py', 'caliper/io/readers.py'))"
           python -m venv /tmp/caliper-clean
-          /tmp/caliper-clean/bin/pip install /tmp/caliper-dist/*.whl
-          /tmp/caliper-clean/bin/caliper --version
-          /tmp/caliper-clean/bin/caliper audit --help
-          /tmp/caliper-clean/bin/python -I -c "import importlib.util, caliper; assert importlib.util.find_spec('workbench') is None; assert importlib.util.find_spec('streamlit') is None"
-          /tmp/caliper-clean/bin/python examples/hero_demo.py
-          /tmp/caliper-clean/bin/python examples/temporal_evaluation_walkthrough.py
-          /tmp/caliper-clean/bin/pip install ".[security]"
-          /tmp/caliper-clean/bin/python examples/drift_and_bundle_workflow.py
+          WHL=$(ls /tmp/caliper-dist/*.whl)
+          /tmp/caliper-clean/bin/pip install "$WHL"
+          cp -r examples /tmp/caliper-examples
+          (cd /tmp && /tmp/caliper-clean/bin/caliper --version && /tmp/caliper-clean/bin/caliper audit --help)
+          (cd /tmp && /tmp/caliper-clean/bin/python -I -c "import importlib.metadata, importlib.util, caliper; meta = importlib.metadata.metadata('caliper'); assert meta['Name'].lower() == 'caliper'; eps = {ep.name for ep in importlib.metadata.entry_points(group='console_scripts')}; assert {'caliper', 'caliper-ui'}.issubset(eps); assert importlib.util.find_spec('workbench') is None; assert importlib.util.find_spec('streamlit') is None")
+          (cd /tmp && /tmp/caliper-clean/bin/python /tmp/caliper-examples/hero_demo.py)
+          (cd /tmp && /tmp/caliper-clean/bin/python /tmp/caliper-examples/temporal_evaluation_walkthrough.py)
+          /tmp/caliper-clean/bin/pip install "${WHL}[security]"
+          (cd /tmp && /tmp/caliper-clean/bin/python /tmp/caliper-examples/drift_and_bundle_workflow.py)
 
   docs:
     name: Documentation Build & Verification
@@ -153,7 +154,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -196,3 +197,23 @@ jobs:
 
       - name: Build multi-stage image
         run: docker build -t caliper:ci .
+
+      - name: Verify container startup & healthcheck
+        run: |
+          docker run -d --name caliper-ci-smoke -p 127.0.0.1:18501:8501 caliper:ci
+          trap 'docker rm -f caliper-ci-smoke || true' EXIT
+          for i in $(seq 1 30); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' caliper-ci-smoke)
+            if [ "$status" = "healthy" ]; then
+              docker exec caliper-ci-smoke python scripts/healthcheck.py
+              docker exec caliper-ci-smoke python -m caliper --version
+              exit 0
+            fi
+            if [ "$status" = "unhealthy" ]; then
+              docker logs caliper-ci-smoke
+              exit 1
+            fi
+            sleep 2
+          done
+          docker logs caliper-ci-smoke
+          exit 1

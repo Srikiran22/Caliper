@@ -2,26 +2,22 @@
 
 from __future__ import annotations
 
-import contextlib
 import csv
 import io
-import os
 import sqlite3
 from pathlib import Path
 from typing import IO, Any, cast
 
 import pandas as pd
 
-from caliper.io import bounds as _core_bounds
-from caliper.io import delimited as _core_delimited
 from caliper.io import readers as _core_readers
-from caliper.io import structured as _core_structured
-from caliper.io.delimited import _read_delimited_text
-from caliper.io.frames import _decode_text_buffer, normalize_and_deduplicate_columns
+from caliper.io.delimited import read_delimited_text
+from caliper.io.frames import decode_text_buffer, normalize_and_deduplicate_columns
 from workbench.config import limits
 from workbench.config.limits import (
     CSV_ENCODINGS,
     DOCUMENT_EXTENSIONS,
+    TABULAR_EXTENSIONS,
     TEXT_EXTENSIONS,
     ResourcePolicy,
     UnstructuredInputError,
@@ -33,41 +29,7 @@ from workbench.security.upload_guards import _check_zip_bomb, enforce_size_limit
 
 MAX_PDF_PAGES = 30
 MAX_PDF_EXTRACT_CHARS = 50_000
-
-
-def _read_delimited_buffer(
-    buffer: io.BytesIO | io.IOBase | Any,
-    sep: str = ",",
-    encoding: str | None = None,
-    nrows: int | None = None,
-) -> pd.DataFrame:
-    return _core_delimited._read_delimited_buffer(buffer, sep=sep, encoding=encoding, nrows=nrows, limits_mod=limits)
-
-
-def _read_csv_from_buffer(
-    buffer: io.BytesIO | io.IOBase | Any, nrows: int | None = None, sep: str | None = None
-) -> pd.DataFrame:
-    return _core_delimited._read_csv_from_buffer(buffer, nrows=nrows, sep=sep, limits_mod=limits)
-
-
-def _read_tsv_from_buffer(buffer: io.BytesIO | io.IOBase | Any, nrows: int | None = None) -> pd.DataFrame:
-    return _core_delimited._read_tsv_from_buffer(buffer, nrows=nrows, limits_mod=limits)
-
-
-def _read_json_from_buffer(buffer: io.BytesIO | io.IOBase | Any, nrows: int | None = None) -> pd.DataFrame:
-    return _core_structured._read_json_from_buffer(buffer, nrows=nrows, limits_mod=limits)
-
-
-def _read_jsonl_from_buffer(buffer: io.BytesIO | io.IOBase | Any, nrows: int | None = None) -> pd.DataFrame:
-    return _core_structured._read_jsonl_from_buffer(buffer, nrows=nrows, limits_mod=limits)
-
-
-def _read_parquet_from_buffer(buffer: io.BytesIO | io.IOBase | Any, nrows: int | None = None) -> pd.DataFrame:
-    return _core_structured._read_parquet_from_buffer(buffer, nrows=nrows, limits_mod=limits)
-
-
-def _inspect_delimited_header_width(buffer: io.BytesIO | io.IOBase | Any, encoding: str, sep: str = ",") -> int:
-    return _core_bounds._inspect_delimited_header_width(buffer, encoding, sep=sep, limits_mod=limits)
+_CORE_TABULAR_EXTENSIONS = TABULAR_EXTENSIONS - {".xml", ".html", ".htm"}
 
 
 def _read_pdf_from_buffer(buffer: io.BytesIO | io.IOBase | Any, filename: str = "") -> pd.DataFrame:
@@ -164,58 +126,6 @@ def get_dataset_row_count(dataset: str) -> int | None:
     return row_count
 
 
-def _coerce_source_buffer(source: Any, name: str) -> Any:
-    if isinstance(source, str):
-        enforce_size_limit(len(source.encode("utf-8")), label=f"File '{name}'")
-        return io.BytesIO(source.encode("utf-8"))
-    if isinstance(source, io.StringIO):
-        payload_bytes = source.getvalue().encode("utf-8")
-        enforce_size_limit(len(payload_bytes), label=f"File '{name}'")
-        return io.BytesIO(payload_bytes)
-    if isinstance(source, (bytes, bytearray)):
-        enforce_size_limit(len(source), label=f"File '{name}'")
-        return io.BytesIO(source)
-
-    if hasattr(source, "size"):
-        enforce_size_limit(source.size, label=f"File '{name}'")
-    elif hasattr(source, "fileno"):
-        with contextlib.suppress(OSError, io.UnsupportedOperation):
-            enforce_size_limit(os.fstat(source.fileno()).st_size, label=f"File '{name}'")
-    elif hasattr(source, "seek") and hasattr(source, "tell"):
-        try:
-            cur_pos = source.tell()
-            source.seek(0, io.SEEK_END)
-            stream_len = source.tell()
-            source.seek(cur_pos)
-            enforce_size_limit(stream_len, label=f"File '{name}'")
-        except (OSError, io.UnsupportedOperation, AttributeError):
-            pass
-    if hasattr(source, "seek"):
-        source.seek(0)
-    return source
-
-
-def _read_delimited_with_width_guard(
-    buffer: Any,
-    delimiter: str,
-    fetch_rows: int,
-    limit_check: bool,
-    max_cells: int,
-    reader_fn: Any,
-    **reader_kwargs: Any,
-) -> pd.DataFrame:
-    num_cols = 1
-    for encoding in CSV_ENCODINGS:
-        try:
-            num_cols = _inspect_delimited_header_width(buffer, encoding, sep=delimiter)
-            break
-        except UnicodeDecodeError:
-            continue
-    max_cell_rows = (max_cells // max(1, num_cols)) + 1
-    effective_rows = min(fetch_rows, max_cell_rows) if limit_check else fetch_rows
-    return reader_fn(buffer, nrows=effective_rows, **reader_kwargs)
-
-
 def read_tabular(
     source: Any,
     filename: str | None = None,
@@ -233,9 +143,16 @@ def read_tabular(
     name = Path(str(filename or getattr(source, "name", "dataset.csv"))).name
     suffix = Path(name).suffix.lower()
     with timed_operation(logger, "dataset_ingest", extension=suffix or "none") as op_fields:
-        buffer = _coerce_source_buffer(source, name)
+        buffer = _core_readers.coerce_source_buffer(source, name, limits_mod=limits)
         if suffix in DOCUMENT_EXTENSIONS:
             return _read_pdf_from_buffer(buffer, filename=name)
+
+        if sep is not None or suffix == "" or suffix in _CORE_TABULAR_EXTENSIONS:
+            core_df = _core_readers.read_tabular(buffer, filename=name, max_rows=max_rows, sep=sep, limits_mod=limits)
+            op_fields["row_count"] = len(core_df)
+            op_fields["col_count"] = core_df.shape[1]
+            op_fields["deep_bytes"] = int(core_df.memory_usage(index=True, deep=True).sum())
+            return core_df
 
         max_ing_rows = limits.MAX_INGESTION_ROWS
         max_ing_cols = limits.MAX_INGESTION_COLUMNS
@@ -244,28 +161,8 @@ def read_tabular(
         limit_check = max_rows is None
         fetch_rows = (max_ing_rows + 1) if max_rows is None else min(max_rows, max_ing_rows)
 
-        df = None
-        if sep is not None:
-            df = _read_delimited_with_width_guard(
-                buffer, sep, fetch_rows, limit_check, max_ing_cells, _read_delimited_buffer, sep=sep
-            )
-        elif suffix in {".csv", ""}:
-            df = _read_delimited_with_width_guard(
-                buffer, ",", fetch_rows, limit_check, max_ing_cells, _read_csv_from_buffer
-            )
-        elif suffix == ".tsv":
-            df = _read_delimited_with_width_guard(
-                buffer, "\t", fetch_rows, limit_check, max_ing_cells, _read_tsv_from_buffer
-            )
-        elif suffix in {".xlsx", ".xls"}:
-            df = _core_readers._read_excel_from_buffer(buffer, suffix=suffix, fetch_rows=fetch_rows, limits_mod=limits)
-        elif suffix == ".json":
-            df = _read_json_from_buffer(buffer, nrows=fetch_rows)
-        elif suffix in {".jsonl", ".ndjson"}:
-            df = _read_jsonl_from_buffer(buffer, nrows=fetch_rows)
-        elif suffix == ".parquet":
-            df = _read_parquet_from_buffer(buffer, nrows=fetch_rows if not limit_check else None)
-        elif suffix == ".xml":
+        df: pd.DataFrame | None = None
+        if suffix == ".xml":
             df = _read_xml_from_buffer(buffer, nrows=fetch_rows)
         elif suffix in {".html", ".htm"}:
             df = _read_html_from_buffer(buffer, nrows=fetch_rows)
@@ -273,9 +170,9 @@ def read_tabular(
                 df = df.head(max_rows)
         elif suffix in TEXT_EXTENSIONS:
             buffer.seek(0)
-            sample_text = _decode_text_buffer(io.BytesIO(buffer.read(65536)))
+            sample_text = decode_text_buffer(io.BytesIO(buffer.read(65536)))
 
-            delimited_candidate = _read_delimited_text(sample_text, nrows=fetch_rows)
+            delimited_candidate = read_delimited_text(sample_text, nrows=fetch_rows)
             if delimited_candidate is not None:
                 sample_lines = [line for line in sample_text.splitlines() if line.strip()][:20]
                 try:
@@ -295,7 +192,7 @@ def read_tabular(
 
             if df is None:
                 buffer.seek(0)
-                extracted = _decode_text_buffer(io.BytesIO(buffer.read(MAX_TEXT_EXTRACT_CHARS * 4)))
+                extracted = decode_text_buffer(io.BytesIO(buffer.read(MAX_TEXT_EXTRACT_CHARS * 4)))
                 raise UnstructuredInputError(
                     "Plain text could not be parsed as a tabular dataset.",
                     raw_text=extracted[:MAX_TEXT_EXTRACT_CHARS],
@@ -338,33 +235,19 @@ def _enforce_tabular_limits(
     max_memory_bytes: int = ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES,
 ) -> None:
     """Enforce row, column, cell, and deep RAM ingestion limits uniformly."""
-    if max_rows is not None and row_count > max_rows:
-        log_event(logger, "WARNING", "dataset_rejected", reason="row_limit", row_count=row_count)
-        raise ValueError(
-            f"Dataset contains over {max_rows:,} rows, which exceeds the maximum supported limit "
-            f"of {max_rows:,} rows. Filter or split the file before ingestion."
+    try:
+        _core_readers.enforce_tabular_limits(
+            row_count=row_count,
+            col_count=col_count,
+            deep_bytes=deep_bytes,
+            max_rows=max_rows,
+            max_cols=max_cols,
+            max_cells=max_cells,
+            max_memory_bytes=max_memory_bytes,
         )
-    if col_count > max_cols:
-        log_event(logger, "WARNING", "dataset_rejected", reason="column_limit", col_count=col_count)
-        raise ValueError(
-            f"Dataset contains {col_count:,} columns, which exceeds the maximum supported limit "
-            f"of {max_cols} columns. Filter or transpose the file before ingestion."
-        )
-    total_cells = row_count * col_count
-    if max_cells is not None and total_cells > max_cells:
-        log_event(logger, "WARNING", "dataset_rejected", reason="cell_limit", cell_count=total_cells)
-        raise ValueError(
-            f"Dataset contains {total_cells:,} cells ({row_count:,} rows × {col_count:,} columns), "
-            f"which exceeds the maximum supported limit of {max_cells:,} cells. "
-            "Filter, sample, or split the dataset before ingestion."
-        )
-    if deep_bytes > max_memory_bytes:
-        log_event(logger, "WARNING", "dataset_rejected", reason="memory_limit", deep_bytes=deep_bytes)
-        raise ValueError(
-            f"Dataset in-memory footprint ({deep_bytes / (1024 * 1024):.1f} MB) exceeds "
-            f"the maximum allowed memory budget of {max_memory_bytes // (1024 * 1024)} MB. "
-            "Filter, sample, or downcast columns before ingestion."
-        )
+    except ValueError as exc:
+        log_event(logger, "WARNING", "dataset_rejected", error=str(exc))
+        raise
 
 
 _SQLITE_ALLOWED_ACTIONS = frozenset(

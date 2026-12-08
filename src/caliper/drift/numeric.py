@@ -47,10 +47,19 @@ def numeric_iqr(values: np.ndarray) -> float | None:
 
 def benjamini_hochberg_correction(p_values: Sequence[float]) -> list[float]:
     """Compute Benjamini-Hochberg FDR-adjusted p-values (q-values) in [0.0, 1.0]."""
-    n = len(p_values)
+    validated: list[float] = []
+    for idx, raw_p in enumerate(p_values):
+        if isinstance(raw_p, bool):
+            raise ValueError(f"Invalid boolean p-value at index {idx}: {raw_p!r}.")
+        val = float(raw_p)
+        if not math.isfinite(val) or val < 0.0 or val > 1.0:
+            raise ValueError(f"p-value at index {idx} must be finite and within [0.0, 1.0], got {raw_p!r}.")
+        validated.append(val)
+
+    n = len(validated)
     if n == 0:
         return []
-    indexed = sorted(enumerate(p_values), key=lambda x: x[1])
+    indexed = sorted(enumerate(validated), key=lambda x: x[1])
     q_values = [0.0] * n
     min_q = 1.0
     for rank, (orig_idx, p) in reversed(list(enumerate(indexed, 1))):

@@ -27,14 +27,10 @@ run_audit: Any = None
 
 def _load_split_file(path: Path) -> pd.DataFrame:
     """Load a tabular dataset under Caliper's bounded headless ingestion limits."""
-    from caliper.io.readers import read_tabular
+    from caliper.io.readers import load_tabular_frame
 
-    if not path.exists():
-        raise FileNotFoundError(f"Dataset file not found: {path}")
-    if not path.is_file():
-        raise IsADirectoryError(f"Expected a file path, got directory: {path}")
-    with path.open("rb") as handle:
-        return read_tabular(handle, filename=path.name)
+    df, _ = load_tabular_frame(path)
+    return df
 
 
 def _add_common_output_args(subparser: argparse.ArgumentParser) -> None:
@@ -324,11 +320,24 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _utc_timestamp() -> str:
+    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def _write_output_file(path: Path | None, payload: dict[str, Any]) -> None:
     if path is None:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
+def _emit_payload(args: argparse.Namespace, payload: dict[str, Any]) -> bool:
+    """Persist --output if requested and emit JSON to stdout when --json is set."""
+    _write_output_file(args.output, payload)
+    if args.emit_json:
+        print(json.dumps(payload, indent=2))
+        return True
+    return False
 
 
 def _emit_error(
@@ -354,7 +363,7 @@ def _emit_error(
         "checks": [],
     }
     if include_timestamp:
-        payload["generated_at"] = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        payload["generated_at"] = _utc_timestamp()
     if output_path is not None:
         with contextlib.suppress(OSError):
             _write_output_file(output_path, payload)
@@ -456,13 +465,10 @@ def _run_audit_command(args: argparse.Namespace) -> int:
             policy_info=policy_metadata(policy_path),
             include_timestamp=include_ts,
         )
-        _write_output_file(args.output, payload)
         if args.html_path is not None:
             args.html_path.parent.mkdir(parents=True, exist_ok=True)
             args.html_path.write_text(render_audit_html(payload), encoding="utf-8")
-        if args.emit_json:
-            print(json.dumps(payload, indent=2))
-        else:
+        if not _emit_payload(args, payload):
             status_label = "PASS" if payload["passed"] else "FAIL"
             print(f"Caliper audit: {status_label} (train={len(train_df)}, test={len(test_df)})")
             for check in results:
@@ -501,10 +507,7 @@ def _run_evaluate_command(args: argparse.Namespace) -> int:
             include_timestamp=include_ts,
         )
         payload = report.to_dict(include_timestamp=include_ts)
-        _write_output_file(args.output, payload)
-        if args.emit_json:
-            print(json.dumps(payload, indent=2))
-        else:
+        if not _emit_payload(args, payload):
             status_label = "PASS" if report.passed else "FAIL"
             primary_val = report.metrics.get(report.primary_metric)
             print(
@@ -544,10 +547,7 @@ def _run_compare_splits_command(args: argparse.Namespace) -> int:
             include_timestamp=include_ts,
         )
         payload = report.to_dict(include_timestamp=include_ts)
-        _write_output_file(args.output, payload)
-        if args.emit_json:
-            print(json.dumps(payload, indent=2))
-        else:
+        if not _emit_payload(args, payload):
             print(
                 f"Caliper compare-splits ({report.problem_type}, {report.model}, {report.safe_strategy}, "
                 f"repeats={report.n_repeats_completed}/{report.n_repeats_requested}):"
@@ -597,10 +597,7 @@ def _run_drift_command(args: argparse.Namespace) -> int:
                 "profile_saved_to": str(saved_path),
                 "profile": prof.to_dict(include_timestamp=include_ts),
             }
-            _write_output_file(args.output, payload)
-            if args.emit_json:
-                print(json.dumps(payload, indent=2))
-            else:
+            if not _emit_payload(args, payload):
                 print(f"Caliper drift: saved reference profile ({prof.dataset_rows} rows) to {saved_path}")
             return 0
 
@@ -618,10 +615,7 @@ def _run_drift_command(args: argparse.Namespace) -> int:
             include_timestamp=include_ts,
         )
         drift_payload = report.to_dict(include_timestamp=include_ts)
-        _write_output_file(args.output, drift_payload)
-        if args.emit_json:
-            print(json.dumps(drift_payload, indent=2))
-        else:
+        if not _emit_payload(args, drift_payload):
             status_label = report.decision
             print(
                 f"Caliper drift ({status_label}): "
@@ -678,11 +672,8 @@ def _run_keygen_command(args: argparse.Namespace) -> int:
             "keyring_path": str(args.keyring) if args.keyring is not None else None,
         }
         if include_ts:
-            payload["generated_at"] = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        _write_output_file(args.output, payload)
-        if args.emit_json:
-            print(json.dumps(payload, indent=2))
-        else:
+            payload["generated_at"] = _utc_timestamp()
+        if not _emit_payload(args, payload):
             print(f"Caliper keygen: created Ed25519 key_id={entry.key_id!r} at {args.private_key}")
         return 0
 
@@ -724,11 +715,8 @@ def _run_package_command(args: argparse.Namespace) -> int:
             "files": file_list,
         }
         if include_ts:
-            payload["generated_at"] = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        _write_output_file(args.output, payload)
-        if args.emit_json:
-            print(json.dumps(payload, indent=2))
-        else:
+            payload["generated_at"] = _utc_timestamp()
+        if not _emit_payload(args, payload):
             print(f"Caliper package: built bundle at {bundle_dir} ({len(file_list)} files)")
         return 0
 
@@ -748,10 +736,7 @@ def _run_verify_command(args: argparse.Namespace) -> int:
             include_timestamp=include_ts,
         )
         payload = report.to_dict(include_timestamp=include_ts)
-        _write_output_file(args.output, payload)
-        if args.emit_json:
-            print(json.dumps(payload, indent=2))
-        else:
+        if not _emit_payload(args, payload):
             status_label = "PASS" if report.passed else "FAIL"
             print(f"Caliper verify ({status_label}): {report.bundle_path} (files={report.files_verified})")
             for chk in report.results:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import Any
 
@@ -16,25 +17,29 @@ from sklearn.metrics import (
     recall_score,
 )
 
-_POSITIVE_LABEL_TOKENS = frozenset({"1", "true", "yes", "churn", "churned", "positive"})
+from caliper.evaluation import infer_default_positive_class, resolve_positive_class
+
+__all__ = [
+    "apply_binary_threshold",
+    "evaluate_threshold_metrics",
+    "infer_default_positive_class",
+    "resolve_positive_class",
+]
 
 
-def resolve_positive_class(classes: Sequence[Any], positive_class: Any | None = None) -> Any:
-    """Resolve the positive class label from an ordered binary class sequence."""
+def _resolve_estimator_classes(pipeline: Any, classes: Sequence[Any]) -> list[Any]:
     classes_list = list(classes)
-    if positive_class is None:
-        return classes_list[1]
-    if positive_class in classes_list:
-        return positive_class
-    pos_str = str(positive_class)
-    return next((cls for cls in classes_list if str(cls) == pos_str), classes_list[1])
-
-
-def infer_default_positive_class(classes: Sequence[Any]) -> Any:
-    """Infer a sensible default positive class label for binary classification."""
-    classes_list = list(classes)
-    candidates = [c for c in classes_list if str(c).strip().lower() in _POSITIVE_LABEL_TOKENS]
-    return candidates[0] if candidates else classes_list[1]
+    est_classes_raw = getattr(pipeline, "classes_", None)
+    if est_classes_raw is None:
+        if len(classes_list) != 2:
+            raise ValueError(f"Binary threshold application requires exactly 2 classes, got {len(classes_list)}.")
+        return classes_list
+    est_classes = list(est_classes_raw)
+    if len(est_classes) != 2:
+        raise ValueError(f"Binary threshold application requires exactly 2 estimator classes, got {len(est_classes)}.")
+    if classes_list and (len(classes_list) != 2 or set(classes_list) != set(est_classes)):
+        raise ValueError(f"Provided classes {classes_list!r} do not match estimator classes_ {est_classes!r}.")
+    return est_classes
 
 
 def apply_binary_threshold(
@@ -44,17 +49,31 @@ def apply_binary_threshold(
     threshold: float = 0.50,
     positive_class: Any | None = None,
 ) -> np.ndarray:
-    """Apply a probability cutoff for binary classification, falling back to predict()."""
-    classes_list = list(classes)
+    """Apply a probability cutoff for binary classification, falling back only when predict_proba is unsupported."""
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not math.isfinite(float(threshold)):
+        raise ValueError(f"Decision threshold must be a finite number, got {threshold!r}.")
+    cutoff = float(threshold)
+    if not (0.0 <= cutoff <= 1.0):
+        raise ValueError(f"Decision threshold must be within [0.0, 1.0], got {threshold!r}.")
+
+    target_classes = _resolve_estimator_classes(pipeline, classes)
+    pos_class = resolve_positive_class(target_classes, positive_class)
+
+    if not hasattr(pipeline, "predict_proba"):
+        return np.asarray(pipeline.predict(X))
     try:
         proba = pipeline.predict_proba(X)
-        pos_class = resolve_positive_class(classes_list, positive_class)
-        pos_idx = classes_list.index(pos_class)
-        neg_idx = 1 - pos_idx
-        pos_proba = proba[:, pos_idx]
-        return np.asarray(np.where(pos_proba >= threshold, classes_list[pos_idx], classes_list[neg_idx]))
-    except Exception:
+    except (AttributeError, NotImplementedError):
         return np.asarray(pipeline.predict(X))
+
+    proba_arr = np.asarray(proba)
+    if proba_arr.ndim != 2 or proba_arr.shape[1] != 2 or proba_arr.shape[0] != len(X):
+        raise ValueError(f"Expected binary predict_proba output with shape ({len(X)}, 2), got {proba_arr.shape}.")
+
+    pos_idx = target_classes.index(pos_class)
+    neg_idx = 1 - pos_idx
+    pos_proba = proba_arr[:, pos_idx]
+    return np.asarray(np.where(pos_proba >= cutoff, target_classes[pos_idx], target_classes[neg_idx]))
 
 
 def evaluate_threshold_metrics(
@@ -73,7 +92,10 @@ def evaluate_threshold_metrics(
     pos_idx = classes_list.index(pos_class)
     neg_idx = 1 - pos_idx
 
-    pos_prob = y_proba[:, pos_idx] if y_proba.ndim > 1 else y_proba
+    proba_arr = np.asarray(y_proba)
+    if proba_arr.ndim == 2 and proba_arr.shape[1] != len(classes_list):
+        raise ValueError(f"Expected y_proba with {len(classes_list)} columns, got shape {proba_arr.shape}.")
+    pos_prob = proba_arr[:, pos_idx] if proba_arr.ndim > 1 else proba_arr
     y_pred = np.where(pos_prob >= threshold, classes_list[pos_idx], classes_list[neg_idx])
     y_true_arr = np.asarray(y_true)
     y_true_pos = y_true_arr == pos_class

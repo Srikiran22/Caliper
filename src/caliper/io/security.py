@@ -29,16 +29,22 @@ def enforce_size_limit(
         )
 
 
-def _check_zip_bomb(
+def check_zip_bomb(
     buffer: io.BytesIO | io.IOBase | Any,
     max_uncompressed_bytes: int | None = None,
     max_ratio: float = 100.0,
+    max_members: int | None = None,
     *,
     limits_mod: Any = None,
 ) -> None:
-    """Inspect zip archive members (e.g. XLSX) using both headers and bounded streaming decompression."""
+    """Inspect zip archive members (e.g. XLSX) using member count, headers, and bounded streaming decompression."""
     active_limits = limits_mod or default_limits
     limit_bytes = max_uncompressed_bytes if max_uncompressed_bytes is not None else active_limits.MAX_UPLOAD_BYTES
+    member_limit = (
+        max_members
+        if max_members is not None
+        else getattr(active_limits, "MAX_ZIP_MEMBERS", default_limits.MAX_ZIP_MEMBERS)
+    )
     try:
         if hasattr(buffer, "seek"):
             buffer.seek(0)
@@ -46,6 +52,11 @@ def _check_zip_bomb(
             total_compressed = 0
             total_declared_uncompressed = 0
             infolist = zf.infolist()
+            if len(infolist) > member_limit:
+                raise ValueError(
+                    f"Archive contains {len(infolist):,} entries, exceeding the maximum allowed member limit "
+                    f"of {member_limit:,}."
+                )
             for info in infolist:
                 total_compressed += info.compress_size
                 total_declared_uncompressed += info.file_size
@@ -91,3 +102,6 @@ def _check_zip_bomb(
     finally:
         if hasattr(buffer, "seek"):
             buffer.seek(0)
+
+
+_check_zip_bomb = check_zip_bomb

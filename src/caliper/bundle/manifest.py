@@ -9,19 +9,22 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import rfc8785
+
 from caliper.fingerprint import sha256_file
 
 _MANIFEST_EXCLUDED = frozenset({"manifest.json", "manifest.sig"})
 
 
-def _normalize_jcs(value: Any) -> Any:
+def _normalize_legacy_v1_jcs(value: Any) -> Any:
+    """Normalize objects using Caliper's pre-RFC-8785 (schema_version 1.0) layout."""
     if isinstance(value, bool) or value is None:
         return value
     if isinstance(value, int):
         return value
     if isinstance(value, float):
         if not math.isfinite(value):
-            raise ValueError(f"Non-finite float {value!r} cannot be serialized in canonical RFC 8785 JSON.")
+            raise ValueError(f"Non-finite float {value!r} cannot be serialized in canonical JSON.")
         if value == 0.0:
             return 0
         if value.is_integer() and abs(value) <= 9007199254740991:
@@ -30,17 +33,26 @@ def _normalize_jcs(value: Any) -> Any:
     if isinstance(value, str):
         return value
     if isinstance(value, dict):
-        return {str(k): _normalize_jcs(v) for k, v in sorted(value.items(), key=lambda kv: str(kv[0]))}
+        return {str(k): _normalize_legacy_v1_jcs(v) for k, v in sorted(value.items(), key=lambda kv: str(kv[0]))}
     if isinstance(value, (list, tuple)):
-        return [_normalize_jcs(item) for item in value]
+        return [_normalize_legacy_v1_jcs(item) for item in value]
     raise TypeError(f"Unsupported type for canonical JSON: {type(value).__name__}")
 
 
-def canonical_json_bytes(obj: Any) -> bytes:
-    """Serialize an object to deterministic RFC 8785-style canonical UTF-8 JSON bytes."""
-    normalized = _normalize_jcs(obj)
+def legacy_v1_canonical_json_bytes(obj: Any) -> bytes:
+    """Serialize an object using the legacy schema_version='1.0' canonical byte layout.
+
+    Kept strictly isolated for verifying previously signed schema_version='1.0' bundles;
+    new manifests must use :func:`canonical_json_bytes`.
+    """
+    normalized = _normalize_legacy_v1_jcs(obj)
     text = json.dumps(normalized, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     return text.encode("utf-8")
+
+
+def canonical_json_bytes(obj: Any) -> bytes:
+    """Serialize an object to compliant RFC 8785 (JCS) canonical UTF-8 JSON bytes."""
+    return rfc8785.dumps(obj)
 
 
 def build_manifest_payload(
@@ -84,7 +96,7 @@ def build_manifest_payload(
     entries.sort(key=lambda item: item["path"])
 
     payload: dict[str, Any] = {
-        "schema_version": "1.0",
+        "schema_version": "1.1",
         "canonicalization": "RFC8785",
         "hash_algorithm": "sha256",
         "signing": {
