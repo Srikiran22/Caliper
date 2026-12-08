@@ -10055,7 +10055,7 @@ or entirely null, and rejects boolean or non-finite timestamps.</p>
             </td>
             <td>
               <div class="doc-md-description">
-                <p>Maximum tolerated offending training rows before failing.</p>
+                <p>Maximum tolerated offending rows before failing.</p>
               </div>
             </td>
             <td>
@@ -13341,7 +13341,8 @@ equal-mass <code>"quantile"</code>). Both <code>uniform_ece</code> and <code>ada
 <a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">calibration_applied</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span><span class="p">,</span>
 <a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">calibration_skipped_reason</span><span class="p">:</span> <span class="n"><span title="str">str</span></span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">min_fold_train_positives</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="            CheckResult
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a>    <span class="n">seed</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="mi">42</span><span class="p">,</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><span title="tuple">tuple</span></span><span class="p">[</span><span class="n"><a class="autorefs autorefs-internal" title="            CheckResult
 
 
   
@@ -16938,8 +16939,9 @@ bundle-check spoofing inside evidence JSONs, failed checks, or warnings when
             </td>
             <td>
               <div class="doc-md-description">
-                <p>:class:<code>~caliper.policy.ReleasePolicy</code> or <code>caliper.toml</code> path (defaults to
-<code>bundle_dir / "policy.toml"</code> if present).</p>
+                <p>:class:<code>~caliper.policy.ReleasePolicy</code> or external <code>caliper.toml</code> path
+(when <code>None</code>, uses workspace <code>./caliper.toml</code> if present or strict defaults;
+never loads untrusted <code>policy.toml</code> from inside <code>bundle_dir</code>).</p>
               </div>
             </td>
             <td>
