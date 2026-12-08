@@ -2776,7 +2776,7 @@
 <li>Tests redirect <code>workbench.config.paths</code> / <code>DATASETS_DIR</code> and pass temporary directories to <code>save_trained_model</code> and <code>load_trained_model</code> so workspace datasets and saved models remain untouched.</li>
 <li>Unit, security, architecture-boundary, documentation, and <code>AppTest</code> checks run offline with zero network calls.</li>
 <li>Streamlit pages execute headless via <code>streamlit.testing.v1.AppTest</code> (<code>tests/test_page_smoke.py</code>, <code>tests/test_ui_workflows.py</code>).</li>
-<li>AST boundary checks (<code>tests/test_architecture_boundaries.py</code>) enforce SDK isolation, block legacy <code>utils</code> imports, and verify the acyclic <code>workbench/</code> subpackage DAG (<code>ui -&gt; pdf -&gt; data -&gt; security -&gt; ml -&gt; config</code>).</li>
+<li>AST boundary checks (<code>tests/test_architecture_boundaries.py</code>) enforce SDK isolation, block legacy <code>utils</code> and private SDK imports in Workbench, and verify the acyclic <code>workbench/</code> subpackage DAG (<code>ui -&gt; {pdf, data, security, ml, config}</code>, <code>pdf -&gt; {data, security, config}</code>, <code>data -&gt; {security, config}</code>, <code>security -&gt; {ml, config}</code>, <code>ml -&gt; config</code>).</li>
 </ol>
 <h2 id="2-test-modules-tests">2. Test modules (<code>tests/</code>)<a class="headerlink" href="#2-test-modules-tests" title="Permanent link">&para;</a></h2>
 <table>

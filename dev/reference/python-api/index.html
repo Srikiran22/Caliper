@@ -7608,6 +7608,26 @@ match canonical training feature hashes.</p>
               </div>
             </td>
           </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="caliper.io.limits.ResourcePolicy.MAX_JSONL_LINE_BYTES">MAX_JSONL_LINE_BYTES</span></code></td>
+            <td>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Maximum single JSONL line size (10 MB).</p>
+              </div>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td><code><span title="caliper.io.limits.ResourcePolicy.MAX_ZIP_MEMBERS">MAX_ZIP_MEMBERS</span></code></td>
+            <td>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Maximum ZIP archive member entries (10,000).</p>
+              </div>
+            </td>
+          </tr>
       </tbody>
     </table>
 
@@ -15557,7 +15577,7 @@ uses an algorithm other than <code>ed25519</code>.</p>
 
     <div class="doc doc-contents ">
 
-        <p>Serialize an object to deterministic RFC 8785-style canonical UTF-8 JSON bytes.</p>
+        <p>Serialize an object to compliant RFC 8785 (JCS) canonical UTF-8 JSON bytes.</p>
 
 
     </div>
@@ -16197,10 +16217,11 @@ co-located inside <code>output_dir</code>, or artifact sizes exceed limits.</p>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">require_signature</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">now</span><span class="p">:</span> <span class="n"><span title="datetime.datetime">datetime</span></span> <span class="o">|</span> <span class="kc">None</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">max_files</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="n"><span title="caliper.bundle.verify.MAX_BUNDLE_FILES">MAX_BUNDLE_FILES</span></span><span class="p">,</span>
-<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">max_file_bytes</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="n"><span title="caliper.bundle.verify.MAX_BUNDLE_FILE_BYTES">MAX_BUNDLE_FILE_BYTES</span></span><span class="p">,</span>
-<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">max_total_bytes</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="n"><span title="caliper.bundle.verify.MAX_BUNDLE_TOTAL_BYTES">MAX_BUNDLE_TOTAL_BYTES</span></span><span class="p">,</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">include_timestamp</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="            VerifyReport
+<a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="n">max_entries</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="n"><span title="caliper.bundle.verify.MAX_BUNDLE_ENTRIES">MAX_BUNDLE_ENTRIES</span></span><span class="p">,</span>
+<a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="n">max_file_bytes</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="n"><span title="caliper.bundle.verify.MAX_BUNDLE_FILE_BYTES">MAX_BUNDLE_FILE_BYTES</span></span><span class="p">,</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">max_total_bytes</span><span class="p">:</span> <span class="n"><span title="int">int</span></span> <span class="o">=</span> <span class="n"><span title="caliper.bundle.verify.MAX_BUNDLE_TOTAL_BYTES">MAX_BUNDLE_TOTAL_BYTES</span></span><span class="p">,</span>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">include_timestamp</span><span class="p">:</span> <span class="n"><span title="bool">bool</span></span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="p">)</span> <span class="o">-&gt;</span> <span class="n"><a class="autorefs autorefs-internal" title="            VerifyReport
 
 
   
@@ -16216,7 +16237,7 @@ co-located inside <code>output_dir</code>, or artifact sizes exceed limits.</p>
 <details class="security-invariants" open>
   <summary>Security invariants</summary>
   <ol>
-<li>Enforces file count, per-file byte, total byte, symlink, and path-containment limits.</li>
+<li>Enforces file count, directory traversal entry count, per-file byte, total byte, symlink, and path-containment limits.</li>
 <li>Verifies detached <code>manifest.sig</code> over exact <code>manifest.json</code> canonical bytes against
    <code>keyring_path</code> (checking <code>key_id</code>, <code>revoked</code>, and <code>not_before</code>/<code>not_after</code>).</li>
 <li>Verifies exact byte length and SHA-256 digest of every listed file and rejects
@@ -16313,6 +16334,22 @@ co-located inside <code>output_dir</code>, or artifact sizes exceed limits.</p>
             </td>
             <td>
                   <code><span title="caliper.bundle.verify.MAX_BUNDLE_FILES">MAX_BUNDLE_FILES</span></code>
+            </td>
+          </tr>
+          <tr class="doc-section-item">
+            <td>
+                <code>max_entries</code>
+            </td>
+            <td>
+                  <code><span title="int">int</span></code>
+            </td>
+            <td>
+              <div class="doc-md-description">
+                <p>Maximum total filesystem entries (files + directories) traversed inside <code>bundle_dir</code>.</p>
+              </div>
+            </td>
+            <td>
+                  <code><span title="caliper.bundle.verify.MAX_BUNDLE_ENTRIES">MAX_BUNDLE_ENTRIES</span></code>
             </td>
           </tr>
           <tr class="doc-section-item">
@@ -16542,7 +16579,7 @@ co-located inside <code>output_dir</code>, or artifact sizes exceed limits.</p>
         <p>Safely deserialize a model only after single-read release-bundle verification passes.</p>
 <p>For a release bundle directory, atomically captures <code>model.joblib</code> bytes in the exact
 pass that verifies resource limits, the Ed25519 signature against <code>keyring</code>, and
-manifest SHA-256 digests, then loads directly from <code>io.BytesIO</code>—preventing
+manifest SHA-256 digests, then loads directly from <code>io.BytesIO</code>, preventing
 verify-to-load TOCTOU swaps.</p>
 
 

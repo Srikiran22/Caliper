@@ -2928,7 +2928,7 @@
 
 <h1 id="setup-and-local-execution">Setup and Local Execution<a class="headerlink" href="#setup-and-local-execution" title="Permanent link">&para;</a></h1>
 <h2 id="1-prerequisites">1. Prerequisites<a class="headerlink" href="#1-prerequisites" title="Permanent link">&para;</a></h2>
-<p>Caliper runs full test and coverage matrices on Python <code>3.11</code>, <code>3.12</code>, and <code>3.13</code> on Linux (<code>ubuntu-latest</code>) plus a cross-platform smoke job across <code>ubuntu-latest</code>, <code>windows-latest</code>, and <code>macos-latest</code> on Python <code>3.12</code> (<code>.github/workflows/ci.yml</code>). Newer Python releases (such as <code>3.14+</code> or <code>3.15</code>) run locally when upstream wheels exist, while the CI-verified target matrix is Python <code>3.11</code>–<code>3.13</code>. Docker Engine and Docker Compose v2 are optional for containerized runs.</p>
+<p>Caliper runs full test and coverage matrices on Python <code>3.11</code>, <code>3.12</code>, and <code>3.13</code> on Linux (<code>ubuntu-latest</code>) plus a cross-platform smoke job across <code>ubuntu-latest</code> and <code>windows-latest</code> on Python <code>3.12</code> (<code>.github/workflows/ci.yml</code>). Newer Python releases (such as <code>3.14+</code> or <code>3.15</code>) run locally when upstream wheels exist, while the CI-verified target matrix is Python <code>3.11</code>–<code>3.13</code>. Docker Engine and Docker Compose v2 are optional for containerized runs.</p>
 <h2 id="2-local-installation">2. Local installation<a class="headerlink" href="#2-local-installation" title="Permanent link">&para;</a></h2>
 <h3 id="21-virtual-environment">2.1 Virtual environment<a class="headerlink" href="#21-virtual-environment" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>git<span class="w"> </span>clone<span class="w"> </span>https://github.com/Srikiran22/Caliper.git
@@ -2942,7 +2942,7 @@
 <a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="c"># Windows Command Prompt</span>
 <a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="p">.\.</span><span class="n">venv</span><span class="p">\</span><span class="n">Scripts</span><span class="p">\</span><span class="n">activate</span><span class="p">.</span><span class="n">bat</span>
 <a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>
-<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="c"># macOS / Linux</span>
+<a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="c"># Linux / POSIX</span>
 <a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a><span class="n">source</span> <span class="p">.</span><span class="n">venv</span><span class="p">/</span><span class="n">bin</span><span class="p">/</span><span class="n">activate</span>
 </code></pre></div>
 <p>In Windows PowerShell, run <code>Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass</code> if script execution is restricted.</p>

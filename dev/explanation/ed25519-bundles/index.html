@@ -2786,7 +2786,7 @@
 <li><strong>Single-read TOCTOU-free load (<code>load_model</code>):</strong> Reads <code>model.joblib</code> into memory <strong>once</strong> during verification (<code>read_verified_artifact_bytes</code>) and deserializes directly from <code>io.BytesIO(raw_bytes)</code>, eliminating disk swaps between verification and loading.</li>
 </ol>
 <h2 id="3-provenance-vs-deserialization-safety">3. Provenance vs. deserialization safety<a class="headerlink" href="#3-provenance-vs-deserialization-safety" title="Permanent link">&para;</a></h2>
-<p>As summarized in <a href="../../SECURITY_MODEL/">Security Model Summary</a>, Ed25519 guarantees byte integrity and trusted-signer identity—not harmless execution of arbitrary <code>pickle</code> opcodes if an attacker compromises a trusted signing key.</p>
+<p>As summarized in <a href="../../SECURITY_MODEL/">Security Model Summary</a>, Ed25519 guarantees byte integrity and trusted-signer identity, not harmless execution of arbitrary <code>pickle</code> opcodes if an attacker compromises a trusted signing key.</p>
 
 
 
