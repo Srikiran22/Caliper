@@ -379,14 +379,15 @@ def _run_paired_split_repeats(
     n_rows = len(clean_df)
     idx_all = np.arange(n_rows, dtype=int)
     test_win = max(4, min(n_rows - 6, int(round(n_rows * test_size))))
-    time_ends = (
-        np.linspace(max(test_win + 6, int(round(0.65 * n_rows))), n_rows, n_repeats, dtype=int)
-        if norm_strategy == "time"
-        else None
-    )
+    if norm_strategy == "time":
+        raw_ends = np.linspace(max(test_win + 6, int(round(0.65 * n_rows))), n_rows, n_repeats, dtype=int)
+        time_ends: np.ndarray | None = np.unique(raw_ends)
+    else:
+        time_ends = None
+    effective_repeats = len(time_ends) if time_ends is not None else n_repeats
     completed_time_windows: list[tuple[int, int]] = []
 
-    for rep in range(n_repeats):
+    for rep in range(effective_repeats):
         rep_seed = seed + rep
         if norm_strategy == "group":
             assert group_col is not None

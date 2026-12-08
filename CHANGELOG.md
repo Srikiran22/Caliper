@@ -4,6 +4,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+- Removed `macos-latest` from the cross-platform CI matrix (retaining `ubuntu-latest` and `windows-latest`), fixed PEP 639 + PEP 440 pre-release tag routing, hardened `release_check()` policy loading and verify-to-parse byte capture, and fixed temporal audit, proxy threshold, and small-sample window edge cases.
 - External validation feedback collection and distribution-name transition (`caliper-ml` on production PyPI if published publicly due to upstream `caliper` package registration).
 
 ## [3.0.0] - 2026-12-06

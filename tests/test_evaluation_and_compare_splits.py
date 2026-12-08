@@ -839,3 +839,64 @@ class Phase3EvaluationTests(unittest.TestCase):
         self.assertFalse(chk_imb.sufficient_evidence)
         self.assertTrue(summ_imb["cluster_diagnostics"]["inference_downgraded_or_skipped"])
         self.assertLess(summ_imb["cluster_diagnostics"]["effective_clusters"], 4.0)
+
+    def test_compare_splits_small_temporal_dataset_deduplicates_windows(self) -> None:
+        from caliper.evaluation import compare_splits
+
+        rng = np.random.default_rng(11)
+        n = 18
+        df = pd.DataFrame(
+            {
+                "ts": pd.date_range("2025-01-01", periods=n, freq="D", tz="UTC"),
+                "x1": rng.normal(size=n),
+                "x2": rng.normal(size=n),
+                "y": rng.normal(loc=1.0, scale=0.5, size=n),
+            }
+        )
+        rep = compare_splits(
+            df,
+            target_col="y",
+            time_col="ts",
+            strategy="time",
+            model="ridge",
+            test_size=0.25,
+            n_repeats=10,
+            seed=42,
+            include_timestamp=False,
+        )
+        windows = [(r["safe_train_rows"], r["safe_test_rows"]) for r in rep.repeats]
+        self.assertEqual(len(windows), len(set(windows)), f"Duplicate rolling windows emitted: {windows}")
+
+    def test_evaluate_calibration_gate_threads_seed(self) -> None:
+        from unittest.mock import patch
+
+        from caliper.evaluation.calibration import evaluate_calibration_gate
+
+        rng = np.random.default_rng(7)
+        y = rng.integers(0, 2, size=80)
+        probs = np.column_stack([rng.uniform(0.1, 0.9, size=80)])
+        proba = np.column_stack([1.0 - probs[:, 0], probs[:, 0]])
+        with patch(
+            "caliper.evaluation.calibration.compute_calibration_metrics",
+            wraps=__import__(
+                "caliper.evaluation.calibration", fromlist=["compute_calibration_metrics"]
+            ).compute_calibration_metrics,
+        ) as spy:
+            evaluate_calibration_gate(
+                problem_type="Classification",
+                classes=[0, 1],
+                has_predict_proba=True,
+                policy=EvaluationPolicy(min_calibration_positives=5, calibration_bins=5),
+                positive_class=1,
+                y_oof_true=y,
+                calibrated_oof_proba=proba,
+                y_test_true=y,
+                calibrated_test_proba=proba,
+                calibration_applied=True,
+                calibration_skipped_reason=None,
+                min_fold_train_positives=int(y.sum()),
+                seed=123,
+            )
+        self.assertEqual(spy.call_count, 2)
+        for call in spy.call_args_list:
+            self.assertEqual(call.kwargs.get("seed"), 123)

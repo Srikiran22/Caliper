@@ -111,7 +111,7 @@ def check_target_proxy(
                 miss_auc = _binary_auc_score(y_bin, miss_mask)
                 if miss_auc >= 0.90:
                     missingness_flagged.append(col)
-                    flagged[col] = {"signal": "missingness_auc", "score": round(miss_auc, 4)}
+                    flagged[col] = {"signal": "missingness_auc", "score": round(miss_auc, 4), "threshold": 0.90}
                     continue
             else:
                 miss_mi = float(
@@ -127,7 +127,7 @@ def check_target_proxy(
                 )
                 if miss_mi >= mi_threshold:
                     missingness_flagged.append(col)
-                    flagged[col] = {"signal": "missingness_mi", "score": round(miss_mi, 4)}
+                    flagged[col] = {"signal": "missingness_mi", "score": round(miss_mi, 4), "threshold": mi_threshold}
                     continue
 
         # 2. Value association check
@@ -153,16 +153,16 @@ def check_target_proxy(
                 if len(np.unique(sub_y_bin)) == 2:
                     auc = _binary_auc_score(sub_y_bin, vals)
                     if auc >= auc_threshold:
-                        flagged[col] = {"signal": "univariate_auc", "score": round(auc, 4)}
+                        flagged[col] = {"signal": "univariate_auc", "score": round(auc, 4), "threshold": auc_threshold}
             elif is_regression:
                 corr = float(np.corrcoef(vals, sub_y_fin)[0, 1])
                 r2 = corr * corr if np.isfinite(corr) else 0.0
                 if r2 >= r2_threshold:
-                    flagged[col] = {"signal": "univariate_r2", "score": round(r2, 4)}
+                    flagged[col] = {"signal": "univariate_r2", "score": round(r2, 4), "threshold": r2_threshold}
             else:
                 mi = float(mutual_info_classif(vals.reshape(-1, 1), sub_y_fin, random_state=seed)[0])
                 if mi >= mi_threshold:
-                    flagged[col] = {"signal": "mutual_info", "score": round(mi, 4)}
+                    flagged[col] = {"signal": "mutual_info", "score": round(mi, 4), "threshold": mi_threshold}
         else:
             codes_x, _ = pd.factorize(sub_s.astype(str))
             if len(np.unique(codes_x)) < 2:
@@ -170,9 +170,18 @@ def check_target_proxy(
             mi_fn = mutual_info_regression if is_regression else mutual_info_classif
             mi = float(mi_fn(codes_x.reshape(-1, 1), sub_y, discrete_features=True, random_state=seed)[0])
             if mi >= mi_threshold:
-                flagged[col] = {"signal": "categorical_mi", "score": round(mi, 4)}
+                flagged[col] = {"signal": "categorical_mi", "score": round(mi, 4), "threshold": mi_threshold}
 
-    max_score = max((entry["score"] for entry in flagged.values()), default=0.0)
+    if flagged:
+        top_entry = max(
+            flagged.values(),
+            key=lambda entry: (entry["score"] / max(float(entry["threshold"]), 1e-9), entry["score"]),
+        )
+        max_score = float(top_entry["score"])
+        reported_threshold = float(top_entry["threshold"])
+    else:
+        max_score = 0.0
+        reported_threshold = r2_threshold if is_regression else (auc_threshold if y_bin is not None else mi_threshold)
     flagged_names = sorted(flagged.keys())
     status = CheckStatus.WARN if flagged_names else CheckStatus.PASS
     message = (
@@ -198,7 +207,7 @@ def check_target_proxy(
         status=status,
         message=message,
         metric=round(max_score, 4),
-        threshold=auc_threshold,
+        threshold=reported_threshold,
         sufficient_evidence=True,
         evidence={
             "train_rows_screened": len(clean),

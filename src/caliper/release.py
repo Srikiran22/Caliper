@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from caliper.bundle.verify import VerifyReport, verify_bundle
+from caliper.bundle.verify import verify_bundle_with_evidence
 from caliper.fingerprint import environment_metadata, policy_metadata, tool_metadata
 from caliper.policy import ReleasePolicy, load_release_policy
 from caliper.results import CheckResult, CheckStatus
@@ -59,17 +59,17 @@ class ReleaseDecisionReport:
 _RESERVED_VERIFY_CHECK_IDS = frozenset({"bundle_bounds", "manifest_integrity", "artifact_signature", "manifest_hashes"})
 
 
-def _parse_bundle_checks(bundle_dir: Path) -> tuple[list[CheckResult], list[str]]:
+def _parse_bundle_checks(verified_files: dict[str, bytes]) -> tuple[list[CheckResult], list[str]]:
     checks: list[CheckResult] = []
     missing_or_bad: list[str] = []
     for filename, required in (("audit.json", True), ("evaluation.json", True), ("drift.json", False)):
-        fpath = bundle_dir / filename
-        if not fpath.is_file():
+        raw_bytes = verified_files.get(filename)
+        if raw_bytes is None:
             if required:
                 missing_or_bad.append(f"Required evidence file missing from bundle: {filename}")
             continue
         try:
-            doc = json.loads(fpath.read_text(encoding="utf-8"))
+            doc = json.loads(raw_bytes.decode("utf-8"))
         except Exception as exc:
             missing_or_bad.append(f"Malformed evidence JSON in {filename}: {exc}")
             continue
@@ -135,8 +135,9 @@ def release_check(
 
     Args:
         bundle_dir: Signed (or policy-permitted unsigned) release bundle directory.
-        policy: :class:`~caliper.policy.ReleasePolicy` or ``caliper.toml`` path (defaults to
-            ``bundle_dir / "policy.toml"`` if present).
+        policy: :class:`~caliper.policy.ReleasePolicy` or external ``caliper.toml`` path
+            (when ``None``, uses workspace ``./caliper.toml`` if present or strict defaults;
+            never loads untrusted ``policy.toml`` from inside ``bundle_dir``).
         keyring: Pinned ``trusted-keys.json`` path used for signature verification.
         output_path: Optional destination JSON file where decision evidence is recorded.
         now: Optional UTC timestamp override for key expiration checks.
@@ -153,12 +154,11 @@ def release_check(
     else:
         if policy is not None:
             policy_path = Path(policy)
-        elif (b_dir / "policy.toml").is_file():
-            policy_path = b_dir / "policy.toml"
         rel_policy = load_release_policy(policy_path)
 
-    ver_res: VerifyReport = verify_bundle(
+    ver_res, verified_files = verify_bundle_with_evidence(
         b_dir,
+        capture_rel_paths=("audit.json", "evaluation.json", "drift.json"),
         keyring_path=keyring,
         require_signature=rel_policy.require_signature,
         now=now,
@@ -190,7 +190,7 @@ def release_check(
             )
         return report
 
-    evidence_checks, missing_or_bad = _parse_bundle_checks(b_dir)
+    evidence_checks, missing_or_bad = _parse_bundle_checks(verified_files)
     all_checks = [*evidence_checks, *ver_res.results]
     checks_by_id: dict[str, list[CheckResult]] = {}
     for chk in all_checks:

@@ -838,3 +838,88 @@ class Phase5ReleaseBundleTests(unittest.TestCase):
             self.assertFalse(rep.passed)
             self.assertEqual(rep.exit_code, 4)
             self.assertIn("bundle_bounds", [r.check_id for r in rep.results])
+
+    def test_release_check_ignores_in_bundle_policy_and_uses_verified_evidence_bytes(self) -> None:
+        from caliper.bundle.manifest import write_canonical_manifest
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            audit_p, eval_p, model_p = _write_clean_evidence(root)
+            priv_p = root / "keys" / "rel.pem"
+            kr_p = root / "keyring.json"
+            generate_ed25519_keypair("k-gate", priv_p, keyring_path=kr_p)
+
+            # 1. Unsigned bundle containing attacker policy.toml disabling require_signature & checks
+            attacker_bundle = package_bundle(
+                root / "attacker_bundle",
+                audit_path=audit_p,
+                evaluation_path=eval_p,
+                model=model_p,
+                allow_unsigned=True,
+                include_timestamp=False,
+            )
+            (attacker_bundle / "policy.toml").write_text(
+                "[release]\nrequire_signature = false\nrequired_checks = []\nfail_on_warning = false\n",
+                encoding="utf-8",
+            )
+            # Re-compute manifest hashes for an unsigned forged bundle
+            write_canonical_manifest(
+                attacker_bundle,
+                build_manifest_payload(attacker_bundle, include_timestamp=False),
+            )
+            # Run from clean temp CWD (no ./caliper.toml) with policy=None -> must fail closed on missing signature
+            import os
+
+            old_cwd = os.getcwd()
+            empty_cwd = root / "empty_cwd"
+            empty_cwd.mkdir()
+            try:
+                os.chdir(empty_cwd)
+                rel_rep = release_check(attacker_bundle, keyring=kr_p, include_timestamp=False)
+            finally:
+                os.chdir(old_cwd)
+            self.assertEqual(rel_rep.decision, "REJECTED")
+            self.assertEqual(rel_rep.exit_code, 4)
+
+            # 2. Signed bundle verify-to-parse TOCTOU: swapping audit.json after verification must not alter decision
+            import caliper.release as release_mod
+
+            signed_bundle = package_bundle(
+                root / "signed_bundle",
+                audit_path=audit_p,
+                evaluation_path=eval_p,
+                model=model_p,
+                private_key_path=priv_p,
+                key_id="k-gate",
+                include_timestamp=False,
+            )
+            pol_p = root / "external_policy.toml"
+            pol_p.write_text(
+                '[release]\nrequired_checks = ["group_leakage", "calibration", "artifact_signature"]\n'
+                "require_signature = true\n",
+                encoding="utf-8",
+            )
+            failing_audit = json.loads(audit_p.read_text(encoding="utf-8"))
+            for chk in failing_audit["checks"]:
+                if chk["check_id"] == "group_leakage":
+                    chk["status"] = "FAIL"
+                    chk["message"] = "Post-verify TOCTOU injected failure"
+
+            orig_verify = release_mod.verify_bundle_with_evidence
+            swapped = False
+
+            def _swap_after_verify(*args: Any, **kwargs: Any) -> Any:
+                nonlocal swapped
+                res = orig_verify(*args, **kwargs)
+                if not swapped:
+                    swapped = True
+                    (signed_bundle / "audit.json").write_text(json.dumps(failing_audit), encoding="utf-8")
+                return res
+
+            release_mod.verify_bundle_with_evidence = _swap_after_verify  # type: ignore[assignment]
+            try:
+                rel_toctou = release_check(signed_bundle, policy=pol_p, keyring=kr_p, include_timestamp=False)
+            finally:
+                release_mod.verify_bundle_with_evidence = orig_verify  # type: ignore[assignment]
+            self.assertEqual(rel_toctou.decision, "APPROVED")
+            self.assertEqual(rel_toctou.exit_code, 0)

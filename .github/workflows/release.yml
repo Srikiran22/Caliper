@@ -50,11 +50,16 @@ jobs:
         id: meta
         shell: bash
         run: |
+          python -m pip install --quiet packaging
           python - <<'PY'
           import os, pathlib, tomllib
+          from packaging.version import Version
+
           data = tomllib.loads(pathlib.Path("pyproject.toml").read_text(encoding="utf-8"))
           ver = data["project"]["version"]
           pkg = data["project"]["name"]
+          parsed_ver = Version(ver)
+          is_pre = parsed_ver.is_prerelease or parsed_ver.is_devrelease
           ref = os.environ.get("GITHUB_REF", "")
           ref_name = os.environ.get("GITHUB_REF_NAME", "")
           if ref.startswith("refs/tags/v"):
@@ -65,7 +70,7 @@ jobs:
           with gh_out.open("a", encoding="utf-8") as f:
               f.write(f"version={ver}\n")
               f.write(f"pkg_name={pkg}\n")
-              f.write(f"is_prerelease={'true' if '-' in ver else 'false'}\n")
+              f.write(f"is_prerelease={'true' if is_pre else 'false'}\n")
           PY
 
       - name: Run release-gate static checks & core SDK tests
@@ -133,7 +138,7 @@ jobs:
     needs: build-and-verify
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.publish_target == 'testpypi') ||
-      (startsWith(github.ref, 'refs/tags/v') && contains(github.ref_name, '-'))
+      (startsWith(github.ref, 'refs/tags/v') && needs.build-and-verify.outputs.is_prerelease == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -186,7 +191,7 @@ jobs:
   publish-pypi:
     name: Publish Stable Release to PyPI (Trusted Publishing)
     needs: build-and-verify
-    if: startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')
+    if: startsWith(github.ref, 'refs/tags/v') && needs.build-and-verify.outputs.is_prerelease == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -229,4 +234,4 @@ jobs:
             dist/*.tar.gz
             dist/SHA256SUMS.txt
           generate_release_notes: true
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          prerelease: ${{ needs.build-and-verify.outputs.is_prerelease == 'true' }}

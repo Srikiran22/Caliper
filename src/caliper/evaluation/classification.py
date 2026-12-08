@@ -252,6 +252,7 @@ def evaluate_classification_task(
         calibration_applied=cal_applied,
         calibration_skipped_reason=cal_skip_reason,
         min_fold_train_positives=crossfit.min_fold_train_positives,
+        seed=seed,
     )
 
     # Holdout predicted labels after frozen threshold for slice evaluation.

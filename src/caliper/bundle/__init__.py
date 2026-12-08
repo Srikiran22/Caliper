@@ -26,6 +26,7 @@ from caliper.bundle.verify import (
     assert_verified_bundle,
     read_verified_artifact_bytes,
     verify_bundle,
+    verify_bundle_with_evidence,
 )
 
 if TYPE_CHECKING:
@@ -64,6 +65,7 @@ __all__ = [
     "read_verified_artifact_bytes",
     "sign_manifest_bytes",
     "verify_bundle",
+    "verify_bundle_with_evidence",
     "verify_manifest_signature",
     "write_canonical_manifest",
 ]

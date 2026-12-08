@@ -113,7 +113,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for module boundaries and [docs
 ### SDK & CLI install (`src/caliper` only)
 
 ```bash
-pip install .                  # core headless CLI (numpy, pandas, scipy, scikit-learn, joblib)
+pip install .                  # core headless CLI (numpy, pandas, scipy, scikit-learn, joblib, rfc8785)
 pip install ".[security]"      # adds cryptography for Ed25519 keygen, package, verify, release check
 ```
 

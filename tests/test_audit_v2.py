@@ -454,6 +454,91 @@ class TemporalV2ContractProxySchemaTests(unittest.TestCase):
         self.assertEqual(res_clean.status, CheckStatus.PASS)
         self.assertEqual(res_clean.details["pred_order_violations"], 0)
 
+    def test_temporal_audit_no_double_counting_test_order_and_tz_alignment(self):
+        from caliper import CheckStatus
+        from caliper.audit import check_temporal_leakage
+
+        # 1. Overlapping future time_col AND time_col > prediction_time_col on the same single train row -> metric=1
+        tr_overlap = pd.DataFrame(
+            {
+                "obs": [pd.Timestamp("2025-01-01"), pd.Timestamp("2025-02-15")],
+                "pred": [pd.Timestamp("2025-01-02"), pd.Timestamp("2025-02-10")],
+            }
+        )
+        te_clean = pd.DataFrame(
+            {
+                "obs": [pd.Timestamp("2025-02-01"), pd.Timestamp("2025-02-20")],
+                "pred": [pd.Timestamp("2025-02-02"), pd.Timestamp("2025-02-21")],
+            }
+        )
+        res_overlap = check_temporal_leakage(tr_overlap, te_clean, time_col="obs", prediction_time_col="pred")
+        self.assertEqual(res_overlap.status, CheckStatus.FAIL)
+        self.assertEqual(res_overlap.metric, 1)
+        self.assertEqual(res_overlap.details["affected_rows"], 1)
+        self.assertEqual(res_overlap.details["pred_order_violations"], 1)
+
+        # 2. Test-only pred_order violation must NOT report train future_train_rows > 0 or '0/N train row(s)'
+        tr_ok = pd.DataFrame(
+            {
+                "obs": [pd.Timestamp("2025-01-01"), pd.Timestamp("2025-01-02")],
+                "pred": [pd.Timestamp("2025-01-02"), pd.Timestamp("2025-01-03")],
+            }
+        )
+        te_bad_pred = pd.DataFrame(
+            {
+                "obs": [pd.Timestamp("2025-02-10"), pd.Timestamp("2025-02-11")],
+                "pred": [pd.Timestamp("2025-02-05"), pd.Timestamp("2025-02-12")],
+            }
+        )
+        res_test_only = check_temporal_leakage(tr_ok, te_bad_pred, time_col="obs", prediction_time_col="pred")
+        self.assertEqual(res_test_only.status, CheckStatus.FAIL)
+        self.assertEqual(res_test_only.details["affected_rows"], 0)
+        self.assertEqual(res_test_only.details["future_train_rows"], 0)
+        self.assertEqual(res_test_only.details["test_pred_order_violations"], 1)
+        self.assertNotIn("0/2 train row(s)", res_test_only.message)
+
+        # 3. Naive time_col + naive prediction_time_col (earlier than test time_col) + tz-aware label_end_col
+        tr_tz = pd.DataFrame(
+            {
+                "obs": ["2025-01-01", "2025-01-10"],
+                "pred": ["2025-01-02", "2025-01-11"],
+                "label_end": ["2025-01-03T00:00:00Z", "2025-01-12T00:00:00Z"],
+            }
+        )
+        te_tz = pd.DataFrame(
+            {
+                "obs": ["2025-01-20", "2025-01-25"],
+                # test pred cutoff 2025-01-08 is earlier than train row 1 obs=2025-01-10!
+                "pred": ["2025-01-08", "2025-01-26"],
+            }
+        )
+        res_tz = check_temporal_leakage(
+            tr_tz, te_tz, time_col="obs", prediction_time_col="pred", label_end_col="label_end"
+        )
+        self.assertEqual(res_tz.status, CheckStatus.FAIL)
+        self.assertEqual(res_tz.details["strictly_future_rows"], 1)
+
+    def test_target_proxy_reports_active_threshold_for_regression_proxy(self):
+        from caliper import CheckStatus
+        from caliper.audit import check_target_proxy
+
+        rng = np.random.default_rng(7)
+        y = np.linspace(0.0, 100.0, 120)
+        # Construct feature with R^2 ~= 0.92 (above 0.90 r2_threshold, below 0.95 auc_threshold)
+        noise = rng.normal(0.0, 1.0, size=120)
+        noise -= np.mean(noise)
+        noise = noise - (np.dot(noise, y - y.mean()) / np.dot(y - y.mean(), y - y.mean())) * (y - y.mean())
+        target_var = float(np.var(y))
+        scale = float(np.sqrt(target_var * (1.0 - 0.92) / (0.92 * np.var(noise))))
+        x_proxy = y + scale * noise
+        df_tr = pd.DataFrame({"proxy_r2": x_proxy, "y": y})
+        df_te = df_tr.iloc[:20].copy()
+
+        res = check_target_proxy(df_tr, df_te, target_col="y", auc_threshold=0.95, r2_threshold=0.90)
+        self.assertEqual(res.status, CheckStatus.WARN)
+        self.assertAlmostEqual(res.metric, 0.92, places=2)
+        self.assertEqual(res.threshold, 0.90)
+
 
 if __name__ == "__main__":
     unittest.main()

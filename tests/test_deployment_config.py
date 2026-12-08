@@ -98,7 +98,12 @@ class TestDeploymentConfig(unittest.TestCase):
         self.assertIn("id-token: write", rel)
         self.assertIn("attest-build-provenance", rel)
         self.assertIn("gh-action-pypi-publish", rel)
-        self.assertIn("startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-')", rel)
+        self.assertIn("packaging.version", rel)
+        self.assertIn("is_prerelease", rel)
+        self.assertIn("needs.build-and-verify.outputs.is_prerelease == 'false'", rel)
+        self.assertIn("needs.build-and-verify.outputs.is_prerelease == 'true'", rel)
+        self.assertNotIn("contains(github.ref_name, '-')", rel)
+        self.assertNotIn("'-' in ver", rel)
         self.assertIn("twine check --strict", rel)
 
         self.assertIn("mkdocs build --strict", docs)

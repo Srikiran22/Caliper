@@ -10,9 +10,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+COPY requirements.txt pyproject.toml LICENSE README.md CHANGELOG.md CITATION.cff SECURITY.md MANIFEST.in ./
+COPY src ./src
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir --prefix=/install/deps -r requirements.txt
+    pip install --no-cache-dir "setuptools>=77.0.0" && \
+    pip install --no-cache-dir --prefix=/install/deps -r requirements.txt && \
+    pip install --no-cache-dir --prefix=/install/deps --no-deps --no-build-isolation .
 
 # Stage 2: Production runtime
 FROM python:3.11-slim AS runner

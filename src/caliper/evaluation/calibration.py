@@ -232,6 +232,7 @@ def evaluate_calibration_gate(
     calibration_applied: bool,
     calibration_skipped_reason: str | None,
     min_fold_train_positives: int | None,
+    seed: int = 42,
 ) -> tuple[CheckResult, dict[str, Any]]:
     """Build the calibration CheckResult and detailed reliability summary."""
     if problem_type != "Classification":
@@ -312,6 +313,7 @@ def evaluate_calibration_gate(
         positive_class=positive_class,
         n_bins=policy.calibration_bins,
         binning=policy.calibration_binning,
+        seed=seed,
     )
     holdout_metrics = compute_calibration_metrics(
         y_test_true,
@@ -319,6 +321,7 @@ def evaluate_calibration_gate(
         positive_class=positive_class,
         n_bins=policy.calibration_bins,
         binning=policy.calibration_binning,
+        seed=seed,
     )
 
     holdout_ece = float(holdout_metrics["ece"])

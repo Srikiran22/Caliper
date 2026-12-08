@@ -69,6 +69,67 @@ def _normalize_same_tz(series: pd.Series, reference_tz_aware: bool) -> pd.Series
     return series
 
 
+def _pair_violation_count_and_train_mask(
+    df: pd.DataFrame,
+    time_col: str,
+    prediction_time_col: str,
+) -> tuple[int, np.ndarray]:
+    """Return (violation_count, positional_bool_mask) where time_col > prediction_time_col row-by-row."""
+    pair_mask = df[time_col].notna() & df[prediction_time_col].notna()
+    viol_pos_mask = np.zeros(len(df), dtype=bool)
+    if not bool(pair_mask.any()):
+        return 0, viol_pos_mask
+    t_sub, p_sub, _, _ = _parse_temporal_pair(
+        df.loc[pair_mask, time_col],
+        df.loc[pair_mask, prediction_time_col],
+        prediction_time_col,
+    )
+    pair_viol = t_sub.to_numpy() > p_sub.to_numpy()
+    pair_positions = np.flatnonzero(pair_mask.to_numpy())
+    viol_pos_mask[pair_positions[pair_viol]] = True
+    return int(pair_viol.sum()), viol_pos_mask
+
+
+def _format_temporal_message(
+    *,
+    status: CheckStatus,
+    time_col: str,
+    test_cutoff: Any,
+    total_violations: int,
+    affected_rows: int,
+    n_train: int,
+    affected_rate: float,
+    strictly_future_rows: int,
+    boundary_tie_rows: int,
+    embargo_violation_rows: int,
+    label_window_leak_rows: int,
+    pred_order_violations: int,
+    te_pair_viol: int,
+    max_future_leak_rows: int,
+    train_null_rate: float,
+    test_null_rate: float,
+) -> str:
+    if status == CheckStatus.FAIL:
+        if affected_rows == 0 and te_pair_viol > 0:
+            return (
+                f"Detected {total_violations} test prediction-order violation(s) where '{time_col}' follows prediction time "
+                f"(test_pred_order={te_pair_viol}, pred_order={pred_order_violations}; max allowed {max_future_leak_rows})."
+            )
+        return (
+            f"Detected {total_violations} temporal violation(s) against test cutoff {test_cutoff} in '{time_col}' "
+            f"(affecting {affected_rows}/{n_train} train row(s) [{affected_rate:.2%}]; "
+            f"future={strictly_future_rows}, ties={boundary_tie_rows}, embargo={embargo_violation_rows}, "
+            f"label_window={label_window_leak_rows}, pred_order={pred_order_violations}; max allowed {max_future_leak_rows})."
+        )
+    if status == CheckStatus.WARN:
+        return (
+            f"High null rate in time column '{time_col}' "
+            f"(train={train_null_rate:.1%}, test={test_null_rate:.1%}); "
+            f"{total_violations} non-null violations found."
+        )
+    return f"No disallowed temporal leakage in '{time_col}' ({total_violations} violations)."
+
+
 def check_temporal_leakage(
     train_df: pd.DataFrame,
     test_df: pd.DataFrame,
@@ -95,7 +156,7 @@ def check_temporal_leakage(
         prediction_time_col: Optional prediction timestamp column checked against observation/label windows.
         label_end_col: Optional training label-window completion timestamp checked against test start.
         min_time_gap: Required embargo gap (e.g. ``"7d"``, ``"24h"``, or numeric units).
-        max_future_leak_rows: Maximum tolerated offending training rows before failing.
+        max_future_leak_rows: Maximum tolerated offending rows before failing.
         allow_boundary_ties: Allow training timestamps equal to earliest test timestamp when no gap is set.
         max_null_rate: Null-fraction ceiling triggering low-evidence warnings.
 
@@ -171,8 +232,13 @@ def check_temporal_leakage(
     else:
         gap_delta = parsed_gap if isinstance(parsed_gap, pd.Timedelta) else pd.Timedelta(seconds=float(parsed_gap))
 
-    test_cutoff = test_times.min()
-    pred_order_violations = 0
+    # Parse and timezone-align all optional temporal columns BEFORE computing test_cutoff and masks.
+    te_pred: pd.Series | None = None
+    te_pred_raw: pd.Series | None = None
+    pred_tz = False
+    tr_pair_viol = 0
+    te_pair_viol = 0
+    tr_pred_pos_mask = np.zeros(len(train_df), dtype=bool)
     if prediction_time_col is not None:
         if prediction_time_col not in train_df.columns or prediction_time_col not in test_df.columns:
             raise ValueError(
@@ -185,35 +251,36 @@ def check_temporal_leakage(
         _, te_pred, pred_num, pred_tz = _parse_temporal_pair(tr_pred_raw, te_pred_raw, prediction_time_col)
         if pred_num != is_numeric:
             raise ValueError(f"{prediction_time_col!r} dtype must match {time_col!r}.")
-        if tz_normalized and not is_numeric:
-            te_pred = _normalize_same_tz(te_pred_raw, True)
-        elif pred_tz and not tz_normalized and not is_numeric:
-            train_times = _normalize_same_tz(train_raw, True)
-            test_times = _normalize_same_tz(test_raw, True)
-            tz_normalized = True
-            test_cutoff = test_times.min()
+        tr_pair_viol, tr_pred_pos_mask = _pair_violation_count_and_train_mask(train_df, time_col, prediction_time_col)
+        te_pair_viol, _ = _pair_violation_count_and_train_mask(test_df, time_col, prediction_time_col)
 
-        tr_pair_mask = train_df[time_col].notna() & train_df[prediction_time_col].notna()
-        te_pair_mask = test_df[time_col].notna() & test_df[prediction_time_col].notna()
-        tr_pair_viol = 0
-        te_pair_viol = 0
-        if bool(tr_pair_mask.any()):
-            t_tr_sub, p_tr_sub, _, _ = _parse_temporal_pair(
-                train_df.loc[tr_pair_mask, time_col],
-                train_df.loc[tr_pair_mask, prediction_time_col],
-                prediction_time_col,
-            )
-            tr_pair_viol = int((t_tr_sub.to_numpy() > p_tr_sub.to_numpy()).sum())
-        if bool(te_pair_mask.any()):
-            t_te_sub, p_te_sub, _, _ = _parse_temporal_pair(
-                test_df.loc[te_pair_mask, time_col],
-                test_df.loc[te_pair_mask, prediction_time_col],
-                prediction_time_col,
-            )
-            te_pair_viol = int((t_te_sub.to_numpy() > p_te_sub.to_numpy()).sum())
-        pred_order_violations = tr_pair_viol + te_pair_viol
+    tr_label: pd.Series | None = None
+    tr_label_raw: pd.Series | None = None
+    label_tz = False
+    if label_end_col is not None:
+        if label_end_col not in train_df.columns:
+            raise ValueError(f"Label end column {label_end_col!r} not found in training dataset.")
+        tr_label_raw = train_df[label_end_col].dropna()
+        if not tr_label_raw.empty:
+            tr_label, label_num, label_tz = _parse_single_temporal_series(tr_label_raw, label_end_col)
+            if label_num != is_numeric:
+                raise ValueError(f"{label_end_col!r} dtype must match {time_col!r}.")
+
+    if not is_numeric and (tz_normalized or pred_tz or label_tz):
+        tz_normalized = True
+        train_times = _normalize_same_tz(train_raw, True)
+        test_times = _normalize_same_tz(test_raw, True)
+        if te_pred_raw is not None:
+            te_pred = _normalize_same_tz(te_pred_raw, True)
+        if tr_label_raw is not None:
+            tr_label = _normalize_same_tz(tr_label_raw, True)
+
+    pred_order_violations = tr_pair_viol + te_pair_viol
+    test_cutoff = test_times.min()
+    if te_pred is not None:
         test_cutoff = min(test_cutoff, te_pred.min())
 
+    train_non_null_positions = np.flatnonzero(train_series.notna().to_numpy())
     strictly_future_mask = train_times > test_cutoff
     boundary_tie_mask = train_times == test_cutoff
     strictly_future_rows = int(strictly_future_mask.sum())
@@ -230,63 +297,53 @@ def check_temporal_leakage(
         embargo_mask = base_leak_mask
         embargo_violation_rows = 0
 
-    label_window_leak_rows = 0
-    label_leak_idx: set[Any] = set()
-    label_end_max_str: str | None = None
-    if label_end_col is not None:
-        if label_end_col not in train_df.columns:
-            raise ValueError(f"Label end column {label_end_col!r} not found in training dataset.")
-        tr_label_raw = train_df[label_end_col].dropna()
-        if not tr_label_raw.empty:
-            tr_label, label_num, label_tz = _parse_single_temporal_series(tr_label_raw, label_end_col)
-            if label_num != is_numeric:
-                raise ValueError(f"{label_end_col!r} dtype must match {time_col!r}.")
-            if not is_numeric and (tz_normalized or label_tz):
-                if not tz_normalized:
-                    train_times = _normalize_same_tz(train_raw, True)
-                    test_times = _normalize_same_tz(test_raw, True)
-                    tz_normalized = True
-                    test_cutoff = test_times.min()
-                    embargo_cutoff = test_cutoff - gap_delta
-                tr_label = _normalize_same_tz(tr_label_raw, True)
-            label_end_max_str = str(tr_label.max())
-            lw_mask = (tr_label > embargo_cutoff) if allow_boundary_ties else (tr_label >= embargo_cutoff)
-            label_window_leak_rows = int(lw_mask.sum())
-            label_leak_idx = set(tr_label.index[lw_mask].tolist())
+    train_violating_pos_mask = np.zeros(len(train_df), dtype=bool)
+    train_violating_pos_mask[train_non_null_positions[(base_leak_mask | embargo_mask).to_numpy()]] = True
+    train_violating_pos_mask |= tr_pred_pos_mask
 
-    violating_indices = set(train_times.index[base_leak_mask | embargo_mask].tolist()) | label_leak_idx
-    total_violations = len(violating_indices) + pred_order_violations
-    affected_rows = len(violating_indices)
+    label_window_leak_rows = 0
+    label_end_max_str: str | None = None
+    if tr_label is not None and label_end_col is not None:
+        label_end_max_str = str(tr_label.max())
+        lw_mask = (tr_label > embargo_cutoff) if allow_boundary_ties else (tr_label >= embargo_cutoff)
+        label_window_leak_rows = int(lw_mask.sum())
+        label_non_null_positions = np.flatnonzero(train_df[label_end_col].notna().to_numpy())
+        train_violating_pos_mask[label_non_null_positions[lw_mask.to_numpy()]] = True
+
+    violating_positions = np.flatnonzero(train_violating_pos_mask)
+    affected_rows = int(len(violating_positions))
+    total_violations = affected_rows + te_pair_viol
     affected_rate = round(affected_rows / len(train_df), 4)
-    sample_violating_indices = sorted(str(idx) for idx in violating_indices)[:10]
+    sample_violating_indices = sorted(str(train_df.index[pos]) for pos in violating_positions)[:10]
     failed = total_violations > max_future_leak_rows
     high_nulls = train_null_rate > max_null_rate or test_null_rate > max_null_rate
 
-    if failed:
-        status = CheckStatus.FAIL
-        message = (
-            f"Detected {total_violations} temporal violation(s) against test cutoff {test_cutoff} in '{time_col}' "
-            f"(affecting {affected_rows}/{len(train_df)} train row(s) [{affected_rate:.2%}]; "
-            f"future={strictly_future_rows}, ties={boundary_tie_rows}, embargo={embargo_violation_rows}, "
-            f"label_window={label_window_leak_rows}, pred_order={pred_order_violations}; max allowed {max_future_leak_rows})."
-        )
-    elif high_nulls:
-        status = CheckStatus.WARN
-        message = (
-            f"High null rate in time column '{time_col}' "
-            f"(train={train_null_rate:.1%}, test={test_null_rate:.1%}); "
-            f"{total_violations} non-null violations found."
-        )
-    else:
-        status = CheckStatus.PASS
-        message = f"No disallowed temporal leakage in '{time_col}' ({total_violations} violations)."
+    status = CheckStatus.FAIL if failed else (CheckStatus.WARN if high_nulls else CheckStatus.PASS)
+    message = _format_temporal_message(
+        status=status,
+        time_col=time_col,
+        test_cutoff=test_cutoff,
+        total_violations=total_violations,
+        affected_rows=affected_rows,
+        n_train=len(train_df),
+        affected_rate=affected_rate,
+        strictly_future_rows=strictly_future_rows,
+        boundary_tie_rows=boundary_tie_rows,
+        embargo_violation_rows=embargo_violation_rows,
+        label_window_leak_rows=label_window_leak_rows,
+        pred_order_violations=pred_order_violations,
+        te_pair_viol=te_pair_viol,
+        max_future_leak_rows=max_future_leak_rows,
+        train_null_rate=train_null_rate,
+        test_null_rate=test_null_rate,
+    )
 
     temporal_details: dict[str, Any] = {
         "time_col": time_col,
         "prediction_time_col": prediction_time_col,
         "label_end_col": label_end_col,
         "min_time_gap": None if min_time_gap is None else str(min_time_gap),
-        "future_train_rows": total_violations,
+        "future_train_rows": affected_rows,
         "affected_rows": affected_rows,
         "affected_rate": affected_rate,
         "sample_violating_row_indices": sample_violating_indices,
@@ -295,6 +352,7 @@ def check_temporal_leakage(
         "embargo_violation_rows": embargo_violation_rows,
         "label_window_leak_rows": label_window_leak_rows,
         "pred_order_violations": pred_order_violations,
+        "test_pred_order_violations": te_pair_viol,
         "allow_boundary_ties": allow_boundary_ties,
         "tz_normalized_utc": tz_normalized,
         "train_min": str(train_times.min()),

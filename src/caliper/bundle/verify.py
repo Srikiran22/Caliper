@@ -355,14 +355,14 @@ def _verify_manifest_hashes_stage(
     manifest_doc: dict[str, Any],
     *,
     max_file_bytes: int,
-    capture_rel_path: str | None,
+    capture_rel_paths: frozenset[str],
     is_signed: bool,
     verified_key_id: str | None,
-) -> tuple[CheckResult, int, bytes | None]:
+) -> tuple[CheckResult, int, dict[str, bytes]]:
     """Verify declared file paths, exact byte lengths, SHA-256 digests, and reject unlisted files."""
     declared_paths: set[str] = set()
     files_verified = 0
-    captured_bytes: bytes | None = None
+    captured_bytes: dict[str, bytes] = {}
 
     for entry in manifest_doc["files"]:
         if not isinstance(entry, dict):
@@ -404,8 +404,8 @@ def _verify_manifest_hashes_stage(
             )
 
         raw_candidate: bytes | None = None
-        if capture_rel_path is not None and rel_path == capture_rel_path:
-            # Read bounded artifact bytes ONCE into memory so verification and loading share identical bytes (no TOCTOU).
+        if rel_path in capture_rel_paths:
+            # Read bounded artifact bytes ONCE into memory so verification and downstream parsing share identical bytes.
             raw_candidate = _read_bounded_bytes(target, max_file_bytes)
             if raw_candidate is None:
                 raise _BundleStageFailure(
@@ -435,7 +435,7 @@ def _verify_manifest_hashes_stage(
                 verified_key_id=verified_key_id,
             )
         if raw_candidate is not None:
-            captured_bytes = raw_candidate
+            captured_bytes[rel_path] = raw_candidate
         declared_paths.add(rel_path)
         files_verified += 1
 
@@ -470,9 +470,9 @@ def _verify_bundle_impl(
     max_file_bytes: int = MAX_BUNDLE_FILE_BYTES,
     max_total_bytes: int = MAX_BUNDLE_TOTAL_BYTES,
     include_timestamp: bool = True,
-    capture_rel_path: str | None = None,
-) -> tuple[VerifyReport, bytes | None]:
-    """Internal fail-closed verifier optionally returning the exact verified bytes for one file."""
+    capture_rel_paths: tuple[str, ...] = (),
+) -> tuple[VerifyReport, dict[str, bytes]]:
+    """Internal fail-closed verifier optionally returning exact verified bytes for selected files."""
     b_dir = Path(bundle_dir)
     try:
         # Step 1: Enforce file count/entry/byte bounds and canonical manifest structure BEFORE signature checks.
@@ -500,7 +500,7 @@ def _verify_bundle_impl(
             disk_files,
             manifest_doc,
             max_file_bytes=max_file_bytes,
-            capture_rel_path=capture_rel_path,
+            capture_rel_paths=frozenset(capture_rel_paths),
             is_signed=is_signed,
             verified_key_id=verified_key_id,
         )
@@ -514,7 +514,7 @@ def _verify_bundle_impl(
                 verified_key_id=exc.verified_key_id,
                 include_timestamp=include_timestamp,
             ),
-            None,
+            {},
         )
 
     gen_ts = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if include_timestamp else None
@@ -581,9 +581,37 @@ def verify_bundle(
         max_file_bytes=max_file_bytes,
         max_total_bytes=max_total_bytes,
         include_timestamp=include_timestamp,
-        capture_rel_path=None,
+        capture_rel_paths=(),
     )
     return report
+
+
+def verify_bundle_with_evidence(
+    bundle_dir: Path | str,
+    *,
+    capture_rel_paths: tuple[str, ...] = ("audit.json", "evaluation.json", "drift.json"),
+    keyring_path: Path | str | None = None,
+    require_signature: bool = True,
+    now: datetime.datetime | None = None,
+    max_files: int = MAX_BUNDLE_FILES,
+    max_entries: int = MAX_BUNDLE_ENTRIES,
+    max_file_bytes: int = MAX_BUNDLE_FILE_BYTES,
+    max_total_bytes: int = MAX_BUNDLE_TOTAL_BYTES,
+    include_timestamp: bool = True,
+) -> tuple[VerifyReport, dict[str, bytes]]:
+    """Verify bundle integrity and capture exact verified bytes for ``capture_rel_paths`` in one pass."""
+    return _verify_bundle_impl(
+        bundle_dir,
+        keyring_path=keyring_path,
+        require_signature=require_signature,
+        now=now,
+        max_files=max_files,
+        max_entries=max_entries,
+        max_file_bytes=max_file_bytes,
+        max_total_bytes=max_total_bytes,
+        include_timestamp=include_timestamp,
+        capture_rel_paths=capture_rel_paths,
+    )
 
 
 def assert_verified_bundle(
@@ -614,15 +642,16 @@ def read_verified_artifact_bytes(
     now: datetime.datetime | None = None,
 ) -> tuple[VerifyReport, bytes]:
     """Atomically verify the bundle and return the exact verified bytes for ``rel_path``."""
-    report, artifact_bytes = _verify_bundle_impl(
+    report, captured = _verify_bundle_impl(
         bundle_dir,
         keyring_path=keyring_path,
         require_signature=require_signature,
         now=now,
-        capture_rel_path=rel_path,
+        capture_rel_paths=(rel_path,),
     )
     if not report.passed:
         raise BundleVerificationError(report.error or "Bundle verification failed.")
+    artifact_bytes = captured.get(rel_path)
     if artifact_bytes is None:
         raise BundleVerificationError(f"Verified bundle does not declare or contain {rel_path!r}.")
     return report, artifact_bytes
