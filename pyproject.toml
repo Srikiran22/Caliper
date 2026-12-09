@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77.0.0"]
+requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -49,8 +49,8 @@ data = ["pyarrow>=14.0.0", "openpyxl>=3.1.0", "xlrd>=2.0.1"]
 ui = ["streamlit>=1.52.0", "plotly>=5.18.0", "statsmodels>=0.14.0"]
 report = ["reportlab>=4.0.0", "matplotlib>=3.7.0"]
 security = ["cryptography>=42.0.0"]
-docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.6", "mkdocstrings[python]>=0.28", "mike>=2.1"]
-dev = ["ruff", "mypy", "pytest", "pytest-cov", "jsonschema", "hypothesis>=6.100"]
+docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.8.2", "mkdocstrings[python]>=1.0.8", "mike>=2.2.0"]
+dev = ["ruff", "mypy", "pytest", "pytest-cov", "jsonschema", "hypothesis>=6.170.29"]
 all = [
     "pyarrow>=14.0.0",
     "openpyxl>=3.1.0",
