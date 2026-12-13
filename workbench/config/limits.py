@@ -79,11 +79,11 @@ __all__ = [
     "PROJECT_ROOT",
     "REPORTS_DIR",
     "REPORT_TEMPLATES_DIR",
-    "MissingOptionalDependencyError",
-    "ResourcePolicy",
     "SUPPORTED_DATASET_EXTENSIONS",
     "TABULAR_EXTENSIONS",
     "TEXT_EXTENSIONS",
     "WINDOWS_RESERVED_NAMES",
+    "MissingOptionalDependencyError",
+    "ResourcePolicy",
     "UnstructuredInputError",
 ]

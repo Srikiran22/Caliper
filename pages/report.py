@@ -62,7 +62,7 @@ with col_right, st.container(border=True):
     applied_template = None
     if saved_templates:
         chosen_template = st.selectbox(
-            "Load template", ["(none)"] + saved_templates, help="Templates store title, author, and chart settings."
+            "Load template", ["(none)", *saved_templates], help="Templates store title, author, and chart settings."
         )
         if chosen_template != "(none)":
             try:
@@ -157,7 +157,7 @@ with col_right, st.container(border=True):
                 st.success("PDF report generated.")
                 st.code(f"Reports/{pdf_filename}", language=None)
             except Exception as e:
-                st.error(f"PDF generation failed: {str(e)}")
+                st.error(f"PDF generation failed: {e!s}")
 
     pdf_result = st.session_state.get("last_pdf_report")
     if pdf_result and results_match_active(
@@ -201,7 +201,7 @@ with col_right, st.container(border=True):
             atomic_write(template_file, json.dumps(config, indent=2), mode="w", encoding="utf-8")
             st.success(f"Template `{safe_template}` saved.")
         except Exception as e:
-            st.error(f"Template save failed: {str(e)}")
+            st.error(f"Template save failed: {e!s}")
 
 st.markdown("---")
 with st.container(border=True):
@@ -252,7 +252,7 @@ with st.container(border=True):
                 )
                 generated.append(filename_out)
             except Exception as e:
-                failures.append(f"{file_name}: {str(e)}")
+                failures.append(f"{file_name}: {e!s}")
             progress.progress((index + 1) / max(len(all_files), 1))
 
         progress.empty()

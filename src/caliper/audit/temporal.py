@@ -228,8 +228,8 @@ def _prepare_prediction_time_column(
                 "train_rows": len(train_df),
                 "test_rows": len(test_df),
                 "prediction_time_col": prediction_time_col,
-                "prediction_time_train_non_null_rows": int(len(tr_pred_raw)),
-                "prediction_time_test_non_null_rows": int(len(te_pred_raw)),
+                "prediction_time_train_non_null_rows": len(tr_pred_raw),
+                "prediction_time_test_non_null_rows": len(te_pred_raw),
             },
             details={
                 "time_col": time_col,
@@ -311,7 +311,7 @@ def _prepare_label_end_column(
         is_tz_aware=label_is_tz_aware,
         train_null_rows=train_null_rows,
         train_null_rate=train_null_rate,
-        evaluated_rows=int(len(tr_label_raw)),
+        evaluated_rows=len(tr_label_raw),
         high_null_note=(f"{label_end_col}(train={train_null_rate:.1%})" if train_null_rate > max_null_rate else None),
     )
 
@@ -382,8 +382,8 @@ def check_temporal_leakage(
             evidence={
                 "train_rows": len(train_df),
                 "test_rows": len(test_df),
-                "train_non_null_rows": int(len(train_raw)),
-                "test_non_null_rows": int(len(test_raw)),
+                "train_non_null_rows": len(train_raw),
+                "test_non_null_rows": len(test_raw),
             },
             details={
                 "time_col": time_col,
@@ -471,7 +471,7 @@ def check_temporal_leakage(
         train_violating_pos_mask[label_non_null_positions[label_window_leak_mask.to_numpy()]] = True
 
     violating_positions = np.flatnonzero(train_violating_pos_mask)
-    affected_rows = int(len(violating_positions))
+    affected_rows = len(violating_positions)
     total_violations = affected_rows + pred_info.test_violations
     affected_rate = round(affected_rows / len(train_df), 4)
     sample_violating_indices = sorted(str(train_df.index[pos]) for pos in violating_positions)[:10]
@@ -526,8 +526,8 @@ def check_temporal_leakage(
         "test_null_rows": test_null_rows,
         "train_null_rate": train_null_rate,
         "test_null_rate": test_null_rate,
-        "time_train_evaluated_rows": int(len(train_raw)),
-        "time_test_evaluated_rows": int(len(test_raw)),
+        "time_train_evaluated_rows": len(train_raw),
+        "time_test_evaluated_rows": len(test_raw),
         "prediction_time_train_null_rows": pred_info.train_null_rows,
         "prediction_time_test_null_rows": pred_info.test_null_rows,
         "prediction_time_train_null_rate": pred_info.train_null_rate,
@@ -559,8 +559,8 @@ def check_temporal_leakage(
         evidence={
             "train_rows": len(train_df),
             "test_rows": len(test_df),
-            "train_non_null_rows": int(len(train_raw)),
-            "test_non_null_rows": int(len(test_raw)),
+            "train_non_null_rows": len(train_raw),
+            "test_non_null_rows": len(test_raw),
             "allow_boundary_ties": allow_boundary_ties,
             "min_time_gap": None if min_time_gap is None else str(min_time_gap),
         },

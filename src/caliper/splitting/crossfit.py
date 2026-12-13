@@ -333,8 +333,8 @@ def collect_oof_predictions(
         fold_metrics.append(
             {
                 "fold": fold_num,
-                "train_rows": int(len(train_idx)),
-                "val_rows": int(len(val_idx)),
+                "train_rows": len(train_idx),
+                "val_rows": len(val_idx),
                 "val_positives": _positive_count(y_val, positive_class) if resolved_classes else None,
             }
         )

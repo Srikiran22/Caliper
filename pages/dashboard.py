@@ -165,7 +165,7 @@ with tab_filter:
                             has_nulls = bool(df[fcol].isna().any())
                             null_label = "(Missing / Null)"
                             base_vals = sorted(df[fcol].dropna().astype(str).unique().tolist())
-                            unique_vals = [null_label] + base_vals if has_nulls else base_vals
+                            unique_vals = [null_label, *base_vals] if has_nulls else base_vals
                             chosen_vals = st.multiselect(f"{fcol}:", unique_vals, default=unique_vals)
                             if len(chosen_vals) < len(unique_vals):
                                 keep_nulls = null_label in chosen_vals

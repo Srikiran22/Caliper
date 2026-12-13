@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import importlib.metadata
 import json
@@ -166,7 +167,7 @@ def input_metadata(df: pd.DataFrame, *, path: Path | None = None) -> dict[str, A
     """Build standardized input dataset metadata block for Caliper envelopes."""
     digest = sha256_file(path) if path is not None and path.is_file() else dataframe_fingerprint(df)
     return {
-        "rows": int(len(df)),
+        "rows": len(df),
         "cols": int(df.shape[1]),
         "sha256": digest,
         "schema_fingerprint": schema_fingerprint(df),
@@ -183,6 +184,10 @@ def policy_metadata(policy_path: Path | None) -> dict[str, str | None]:
 def tool_metadata() -> dict[str, str]:
     """Return tool identity and version block."""
     return {"name": "caliper", "version": get_caliper_version()}
+
+
+def _utc_timestamp() -> str:
+    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def environment_metadata() -> dict[str, str]:

@@ -145,7 +145,7 @@ def evaluate_regression_task(
         threshold=threshold_val,
         check_version="1",
         sufficient_evidence=len(y_test_arr) > 0,
-        evidence={"metric": primary_metric, "n_holdout_rows": int(len(y_test_arr))},
+        evidence={"metric": primary_metric, "n_holdout_rows": len(y_test_arr)},
     )
 
     cal_check, cal_summary = evaluate_calibration_gate(

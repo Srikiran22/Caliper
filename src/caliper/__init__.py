@@ -198,7 +198,6 @@ else:
 
 
 __all__ = [
-    "__version__",
     "AuditPolicy",
     "AuditReport",
     "BundleVerificationError",
@@ -215,6 +214,7 @@ __all__ = [
     "ReleasePolicy",
     "TrustedKeyEntry",
     "VerifyReport",
+    "__version__",
     "add_key_to_keyring",
     "assert_verified_bundle",
     "audit",

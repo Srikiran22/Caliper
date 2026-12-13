@@ -384,7 +384,6 @@ def save_and_activate_dataset(
     target_path = datasets_dir / unique_name
 
     out_df = sanitize_for_csv_export(df) if sanitize else df
-    assert out_df is not None
     csv_payload = out_df.to_csv(index=False) or ""
     atomic_write(target_path, csv_payload, mode="w", encoding="utf-8")
 

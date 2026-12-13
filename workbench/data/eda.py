@@ -114,7 +114,7 @@ def detect_tukey_outliers(
         "iqr": iqr,
         "lower_bound": lb,
         "upper_bound": ub,
-        "outlier_count": int(len(iqr_outliers)),
+        "outlier_count": len(iqr_outliers),
         "outlier_percent": float(outlier_pct),
         "zscore_outlier_count": z_outliers,
         "outlier_indices": iqr_outliers.index.tolist(),
@@ -125,7 +125,7 @@ def detect_tukey_outliers(
         "IQR": round(iqr, 3),
         "Lower Bound": round(lb, 3),
         "Upper Bound": round(ub, 3),
-        "IQR Outlier Count": int(len(iqr_outliers)),
+        "IQR Outlier Count": len(iqr_outliers),
         "IQR Outlier %": f"{outlier_pct:.2f}%",
         "Z-Score (|Z| ≥ 3) Count": z_outliers,
     }

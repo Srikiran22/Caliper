@@ -23,14 +23,14 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
 import workbench.ml.contracts as contracts
-from caliper.evaluation.estimators import enforce_encoded_cell_limit
+from caliper.evaluation.estimators import enforce_encoded_cell_limit, non_finite_columns
 from caliper.splitting.strategies import looks_like_datetime_series, sort_frame_by_time
 from workbench.config.logging import get_logger, timed_operation
 from workbench.ml.evaluation import (
     evaluate_classification,
     evaluate_regression,
 )
-from workbench.ml.features import _datetime_to_epoch, _non_finite_columns, extract_feature_schema
+from workbench.ml.features import _datetime_to_epoch, extract_feature_schema
 from workbench.ml.importances import extract_feature_importances, extract_hyperparameters
 
 logger = get_logger("ML")
@@ -235,9 +235,9 @@ def _build_estimator(problem_type: str, model_name: str, random_state: int) -> t
             n_estimators=100, max_depth=15, min_samples_leaf=2, random_state=random_state
         ),
         "Gradient Boosting": lambda: GradientBoostingRegressor(random_state=random_state),
-        "Ridge Regression": lambda: Ridge(),
-        "Linear Regression": lambda: LinearRegression(),
-        "Default": lambda: LinearRegression(),
+        "Ridge Regression": Ridge,
+        "Linear Regression": LinearRegression,
+        "Default": LinearRegression,
     }
     factory = regressors.get(model_name)
     if factory is None:
@@ -277,7 +277,7 @@ def train_and_evaluate_model(
         X = clean_df[feature_cols].copy()
         _datetime_to_epoch(X)
 
-        bad_features = _non_finite_columns(X, feature_cols)
+        bad_features = non_finite_columns(X, feature_cols)
         if bad_features:
             raise ValueError(
                 "Feature columns contain infinity or overflow-sized values: "

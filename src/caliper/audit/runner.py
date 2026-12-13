@@ -12,10 +12,10 @@ from caliper.audit.contract import check_feature_contract
 from caliper.audit.duplicates import check_conflicting_labels, check_exact_duplicate_overlap
 from caliper.audit.groups import check_group_leakage
 from caliper.audit.proxy import check_target_proxy
-from caliper.audit.report import AuditReport, _utc_timestamp, compute_decision, compute_exit_code
+from caliper.audit.report import AuditReport, compute_decision, compute_exit_code
 from caliper.audit.schema_checks import check_schema_novelty
 from caliper.audit.temporal import check_temporal_leakage
-from caliper.fingerprint import input_metadata, policy_metadata
+from caliper.fingerprint import _utc_timestamp, input_metadata, policy_metadata
 from caliper.io.readers import read_tabular
 from caliper.policy import AuditPolicy, load_policy
 from caliper.results import CheckResult, CheckStatus

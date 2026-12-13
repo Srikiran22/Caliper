@@ -208,6 +208,52 @@ def _stream_root_array(cursor: _JsonStreamCursor, nrows: int) -> list[Any] | Non
     return records
 
 
+def _stream_record_list_under_key(
+    cursor: _JsonStreamCursor,
+    nrows: int,
+    record_keys: list[str],
+    col_name: str,
+) -> tuple[list[Any], bool]:
+    record_keys.append(col_name)
+    if len(record_keys) > 1:
+        keys = sorted(record_keys)
+        raise ValueError(
+            f"Ambiguous JSON structure: multiple top-level record lists found ({', '.join(keys)}). "
+            "Extract the target list before ingestion."
+        )
+    rows: list[Any] = []
+    truncated = False
+    while len(rows) < nrows:
+        elem_ch = cursor.skip_ws_and_commas()
+        if elem_ch is None or elem_ch == "]":
+            break
+        try:
+            rows.append(cursor.decode_value())
+        except json.JSONDecodeError as err:
+            tail = cursor.buf[cursor.pos :].strip()
+            if tail and not tail.startswith("]") and not rows:
+                raise ValueError(f"Malformed JSON dataset: {err}") from err
+            truncated = True
+            break
+    return rows, truncated
+
+
+def _stream_column_values(cursor: _JsonStreamCursor, nrows: int) -> list[Any] | None:
+    col_vals: list[Any] = []
+    while len(col_vals) < nrows:
+        elem_ch = cursor.skip_ws_and_commas()
+        if elem_ch is None or elem_ch == "]":
+            break
+        try:
+            val = cursor.decode_value()
+        except json.JSONDecodeError:
+            return None
+        if isinstance(val, (dict, list)):
+            return None
+        col_vals.append(val)
+    return col_vals
+
+
 def _stream_root_object(cursor: _JsonStreamCursor, nrows: int) -> list[dict[str, Any]] | dict[str, list[Any]] | None:
     cursor.consume_char()  # consume '{'
     record_keys: list[str] = []
@@ -218,24 +264,19 @@ def _stream_root_object(cursor: _JsonStreamCursor, nrows: int) -> list[dict[str,
 
     while True:
         ch = cursor.skip_ws_and_commas()
-        if ch is None or ch == "}":
-            break
         if ch != '"':
             break
         try:
             col_name = cursor.decode_value()
         except (json.JSONDecodeError, ValueError):
             break
-        if not isinstance(col_name, str):
-            break
-        if cursor.skip_ws() != ":":
+        if not isinstance(col_name, str) or cursor.skip_ws() != ":":
             break
         cursor.consume_char()
 
         val_ch = cursor.skip_ws()
         if val_ch is None:
             break
-
         if val_ch != "[":
             has_scalar_keys = True
             if not cursor.skip_value():
@@ -247,44 +288,15 @@ def _stream_root_object(cursor: _JsonStreamCursor, nrows: int) -> list[dict[str,
         first_elem_ch = cursor.skip_ws()
         if first_elem_ch is None:
             break
-
         if first_elem_ch == "]":
-            # Empty list `[]`
             cursor.consume_char()
             if not has_scalar_keys and not record_keys and not has_non_columnar_array:
                 columns_data[col_name] = []
             continue
 
         if first_elem_ch == "{":
-            record_keys.append(col_name)
-            if len(record_keys) > 1:
-                keys = sorted(record_keys)
-                raise ValueError(
-                    f"Ambiguous JSON structure: multiple top-level record lists found ({', '.join(keys)}). "
-                    "Extract the target list before ingestion."
-                )
-            rows: list[Any] = []
-            truncated = False
-            while len(rows) < nrows:
-                elem_ch = cursor.skip_ws_and_commas()
-                if elem_ch is None or elem_ch == "]":
-                    break
-                try:
-                    rows.append(cursor.decode_value())
-                except json.JSONDecodeError as err:
-                    tail = cursor.buf[cursor.pos :].strip()
-                    if tail and not tail.startswith("]"):
-                        if rows:
-                            truncated = True
-                            break
-                        raise ValueError(f"Malformed JSON dataset: {err}") from err
-                    truncated = True
-                    break
-            record_rows = rows
-            if truncated:
-                break
-            # Check remaining array elements to detect ambiguous second record-array keys.
-            if not cursor.skip_rest_of_array():
+            record_rows, truncated = _stream_record_list_under_key(cursor, nrows, record_keys, col_name)
+            if truncated or not cursor.skip_rest_of_array():
                 break
             continue
 
@@ -294,31 +306,14 @@ def _stream_root_object(cursor: _JsonStreamCursor, nrows: int) -> list[dict[str,
                 break
             continue
 
-        col_vals: list[Any] = []
-        valid_col = True
-        while len(col_vals) < nrows:
-            elem_ch = cursor.skip_ws_and_commas()
-            if elem_ch is None or elem_ch == "]":
-                break
-            try:
-                val = cursor.decode_value()
-            except json.JSONDecodeError:
-                valid_col = False
-                break
-            if isinstance(val, (dict, list)):
-                valid_col = False
-                break
-            col_vals.append(val)
-
-        if valid_col and col_vals:
+        col_vals = _stream_column_values(cursor, nrows)
+        if col_vals:
             columns_data[col_name] = col_vals
-            if not cursor.skip_rest_of_array():
-                break
         else:
             has_non_columnar_array = True
             columns_data.clear()
-            if not cursor.skip_rest_of_array():
-                break
+        if not cursor.skip_rest_of_array():
+            break
 
     if record_rows is not None:
         return record_rows

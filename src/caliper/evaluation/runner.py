@@ -391,9 +391,9 @@ def evaluate(
         "test_size": test_size,
         "seed": seed,
         "n_splits": n_splits,
-        "train_rows": int(len(X_train)),
-        "holdout_rows": int(len(X_test)),
-        "feature_count": int(len(resolved_features)),
+        "train_rows": len(X_train),
+        "holdout_rows": len(X_test),
+        "feature_count": len(resolved_features),
         "group_col": group_col,
         "time_col": time_col,
     }

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import datetime
 import json
 import sys
 from collections.abc import Sequence
@@ -12,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from caliper.fingerprint import (
+    _utc_timestamp,
     environment_metadata,
     get_caliper_version,
     policy_metadata,
@@ -319,10 +319,6 @@ def _build_parser() -> argparse.ArgumentParser:
     _register_drift_subparser(subparsers)
     _register_bundle_and_release_subparsers(subparsers)
     return parser
-
-
-def _utc_timestamp() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _write_output_file(path: Path | None, payload: dict[str, Any]) -> None:
@@ -818,7 +814,7 @@ def launch_ui(argv: Sequence[str] | None = None) -> int:
         )
         return 2
 
-    proc = subprocess.run([sys.executable, "-m", "streamlit", "run", str(app_path), *extra_args])
+    proc = subprocess.run([sys.executable, "-m", "streamlit", "run", str(app_path), *extra_args], check=False)
     return int(proc.returncode)
 
 

@@ -343,7 +343,7 @@ def _read_html_from_buffer(buffer: io.BytesIO | io.IOBase | Any, nrows: int | No
     rows = best_table[1:]
     if nrows is not None and len(rows) > nrows:
         rows = rows[:nrows]
-    width = max(len(row) for row in [header] + rows) if rows else len(header)
+    width = max(len(row) for row in [header, *rows]) if rows else len(header)
     header += [f"column_{i}" for i in range(len(header), width)]
     normalized = [row + [""] * (width - len(row)) for row in rows]
     return normalize_and_deduplicate_columns(pd.DataFrame(normalized, columns=header))

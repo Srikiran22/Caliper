@@ -126,6 +126,27 @@ def get_dataset_row_count(dataset: str) -> int | None:
     return row_count
 
 
+def _read_delimited_text_candidate(buffer: Any, *, fetch_rows: int) -> pd.DataFrame | None:
+    buffer.seek(0)
+    sample_text = decode_text_buffer(io.BytesIO(buffer.read(65536)))
+    if read_delimited_text(sample_text, nrows=fetch_rows) is None:
+        return None
+    sample_lines = [line for line in sample_text.splitlines() if line.strip()][:20]
+    try:
+        dialect = csv.Sniffer().sniff("\n".join(sample_lines), delimiters=",;\t|")
+        for encoding in CSV_ENCODINGS:
+            try:
+                buffer.seek(0)
+                return pd.read_csv(buffer, sep=dialect.delimiter, encoding=encoding, nrows=fetch_rows)
+            except UnicodeDecodeError:
+                continue
+        buffer.seek(0)
+        return pd.read_csv(buffer, sep=dialect.delimiter, nrows=fetch_rows)
+    except Exception as exc:
+        logger.debug("suppressed error in %s: %s", "read_tabular", exc)
+        return None
+
+
 def read_tabular(
     source: Any,
     filename: str | None = None,
@@ -161,7 +182,6 @@ def read_tabular(
         limit_check = max_rows is None
         fetch_rows = (max_ing_rows + 1) if max_rows is None else min(max_rows, max_ing_rows)
 
-        df: pd.DataFrame | None = None
         if suffix == ".xml":
             df = _read_xml_from_buffer(buffer, nrows=fetch_rows)
         elif suffix in {".html", ".htm"}:
@@ -169,28 +189,8 @@ def read_tabular(
             if max_rows is not None and len(df) > max_rows:
                 df = df.head(max_rows)
         elif suffix in TEXT_EXTENSIONS:
-            buffer.seek(0)
-            sample_text = decode_text_buffer(io.BytesIO(buffer.read(65536)))
-
-            delimited_candidate = read_delimited_text(sample_text, nrows=fetch_rows)
-            if delimited_candidate is not None:
-                sample_lines = [line for line in sample_text.splitlines() if line.strip()][:20]
-                try:
-                    dialect = csv.Sniffer().sniff("\n".join(sample_lines), delimiters=",;\t|")
-                    for encoding in CSV_ENCODINGS:
-                        try:
-                            buffer.seek(0)
-                            df = pd.read_csv(buffer, sep=dialect.delimiter, encoding=encoding, nrows=fetch_rows)
-                            break
-                        except UnicodeDecodeError:
-                            continue
-                    if df is None:
-                        buffer.seek(0)
-                        df = pd.read_csv(buffer, sep=dialect.delimiter, nrows=fetch_rows)
-                except Exception as exc:
-                    logger.debug("suppressed error in %s: %s", "read_tabular", exc)
-
-            if df is None:
+            parsed = _read_delimited_text_candidate(buffer, fetch_rows=fetch_rows)
+            if parsed is None:
                 buffer.seek(0)
                 extracted = decode_text_buffer(io.BytesIO(buffer.read(MAX_TEXT_EXTRACT_CHARS * 4)))
                 raise UnstructuredInputError(
@@ -198,6 +198,7 @@ def read_tabular(
                     raw_text=extracted[:MAX_TEXT_EXTRACT_CHARS],
                     filename=name,
                 )
+            df = parsed
         else:
             raise UnstructuredInputError(
                 f"Unsupported dataset format: {suffix or 'none'}",
@@ -205,23 +206,21 @@ def read_tabular(
                 filename=name,
             )
 
-        if df is not None:
-            if not limit_check and max_rows is not None and len(df) > max_rows:
-                df = df.head(max_rows)
-            df_deep_bytes = int(df.memory_usage(index=True, deep=True).sum())
-            _enforce_tabular_limits(
-                row_count=len(df),
-                col_count=df.shape[1],
-                deep_bytes=df_deep_bytes,
-                max_rows=max_ing_rows if limit_check else None,
-                max_cols=max_ing_cols,
-                max_cells=max_ing_cells if limit_check else None,
-            )
-            op_fields["row_count"] = len(df)
-            op_fields["col_count"] = df.shape[1]
-            op_fields["deep_bytes"] = df_deep_bytes
-            return normalize_and_deduplicate_columns(df)
-        raise UnstructuredInputError("Unsupported tabular payload.", raw_text="", filename=name)
+        if not limit_check and max_rows is not None and len(df) > max_rows:
+            df = df.head(max_rows)
+        df_deep_bytes = int(df.memory_usage(index=True, deep=True).sum())
+        _enforce_tabular_limits(
+            row_count=len(df),
+            col_count=df.shape[1],
+            deep_bytes=df_deep_bytes,
+            max_rows=max_ing_rows if limit_check else None,
+            max_cols=max_ing_cols,
+            max_cells=max_ing_cells if limit_check else None,
+        )
+        op_fields["row_count"] = len(df)
+        op_fields["col_count"] = df.shape[1]
+        op_fields["deep_bytes"] = df_deep_bytes
+        return normalize_and_deduplicate_columns(df)
 
 
 def _enforce_tabular_limits(

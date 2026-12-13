@@ -199,7 +199,7 @@ def compute_calibration_metrics(
     )
 
     return {
-        "n_rows": int(len(y_bin)),
+        "n_rows": len(y_bin),
         "n_positives": int(y_bin.sum()),
         "n_bins": int(n_bins),
         "binning": norm_binning,

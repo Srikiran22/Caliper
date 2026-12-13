@@ -72,7 +72,7 @@ with tab_dist:
             with c2:
                 target_col = st.selectbox("Feature to inspect", numeric_cols, key="dist_target")
             with c3:
-                hue_choice = st.selectbox("Group by (hue)", ["None"] + cat_ranked_cols, key="dist_hue")
+                hue_choice = st.selectbox("Group by (hue)", ["None", *cat_ranked_cols], key="dist_hue")
                 hue = None if hue_choice == "None" else hue_choice
 
             marginal: str | None = None
@@ -96,7 +96,7 @@ with tab_dist:
                         points_opt = "outliers"
                 with c_grp:
                     group_choice = st.selectbox(
-                        "Categorical axis (optional)", ["None"] + cat_ranked_cols, key="box_group"
+                        "Categorical axis (optional)", ["None", *cat_ranked_cols], key="box_group"
                     )
                     group_col = None if group_choice == "None" else group_choice
 
@@ -132,12 +132,12 @@ with tab_rel:
             with r2:
                 y_axis = st.selectbox("Y-axis feature", numeric_cols, index=min(1, len(numeric_cols) - 1), key="rel_y")
             with r3:
-                color_by = st.selectbox("Color by (hue)", ["None"] + cat_ranked_cols, key="rel_color")
+                color_by = st.selectbox("Color by (hue)", ["None", *cat_ranked_cols], key="rel_color")
                 color_by = None if color_by == "None" else color_by
             with r4:
                 size_by = None
                 if rel_type == "Scatter / Bubble Plot":
-                    size_by = st.selectbox("Size by (bubble)", ["None"] + numeric_cols, key="rel_size")
+                    size_by = st.selectbox("Size by (bubble)", ["None", *numeric_cols], key="rel_size")
                     size_by = None if size_by == "None" else size_by
 
             if rel_type == "Scatter / Bubble Plot":
@@ -196,7 +196,7 @@ with tab_cat:
                 cat_name = st.selectbox("Category / labels column", cat_ranked_cols, index=0, key="pie_labels")
             with p2:
                 val_choice = st.selectbox(
-                    "Value column (optional)", ["Count (Frequency)"] + numeric_cols, key="pie_vals"
+                    "Value column (optional)", ["Count (Frequency)", *numeric_cols], key="pie_vals"
                 )
                 val_col = None if val_choice == "Count (Frequency)" else val_choice
 

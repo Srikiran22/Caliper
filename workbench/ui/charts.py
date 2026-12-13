@@ -98,7 +98,6 @@ def create_histogram_plot(
     color_discrete_sequence: list[str] | None = None,
 ) -> go.Figure:
     df_sample, is_sampled, _ = sample_for_visualization(df)
-    assert df_sample is not None
     plot_df = _cap_hue_column(df_sample, hue_col)
     fig = px.histogram(
         plot_df,
@@ -129,7 +128,6 @@ def create_box_violin_plot(
     points: bool | str = "outliers",
 ) -> go.Figure:
     df_sample, is_sampled, _ = sample_for_visualization(df)
-    assert df_sample is not None
     plot_df = _cap_hue_column(df_sample, hue_col)
     if x_col and x_col in plot_df.columns:
         plot_df = _cap_hue_column(plot_df, x_col, max_categories=MAX_HUE_CATEGORIES)
@@ -175,7 +173,6 @@ def create_scatter_plot(
     add_trendline: bool = False,
 ) -> go.Figure:
     df_sample, _, _ = sample_for_visualization(df)
-    assert df_sample is not None
     # OLS only makes sense when both axes are numeric and finite
     can_fit_trendline = pd.api.types.is_numeric_dtype(df_sample[x_col]) and pd.api.types.is_numeric_dtype(
         df_sample[y_col]
@@ -422,7 +419,6 @@ def create_pie_treemap_plot(
     df: pd.DataFrame, names_col: str, values_col: str | None = None, plot_type: str = "Pie"
 ) -> go.Figure:
     df_sample, _, _ = sample_for_visualization(df)
-    assert df_sample is not None
     plot_df = df_sample
     # Defend against unhashable elements in names_col
     if names_col in plot_df.columns and plot_df[names_col].apply(lambda v: isinstance(v, (list, dict, set))).any():

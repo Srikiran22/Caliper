@@ -76,7 +76,7 @@ def _run_domain_classifier_drift(
             message="Multivariate domain-classifier check skipped: need >= 20 rows in each split and >= 1 common feature.",
             check_version="1",
             sufficient_evidence=False,
-            evidence={"ref_rows": int(len(ref_df)), "current_rows": int(len(cur_df))},
+            evidence={"ref_rows": len(ref_df), "current_rows": len(cur_df)},
         )
 
     X_comb = pd.concat([ref_df[common_cols], cur_df[common_cols]], axis=0, ignore_index=True)
@@ -135,7 +135,7 @@ def _run_domain_classifier_drift(
             message=f"Multivariate domain-classifier check skipped: {exc}",
             check_version="1",
             sufficient_evidence=False,
-            evidence={"ref_rows": int(len(ref_df)), "current_rows": int(len(cur_df))},
+            evidence={"ref_rows": len(ref_df), "current_rows": len(cur_df)},
         )
 
     pipe = Pipeline(
@@ -359,7 +359,7 @@ def _evaluate_feature_record(
     ref_miss = float(prof_col["missing_rate"])
     cur_miss = float(cur_s.isna().mean())
     miss_shift = round(cur_miss - ref_miss, 6)
-    n_cur_rows = int(len(cur_s))
+    n_cur_rows = len(cur_s)
 
     reasons: list[str] = []
     if not dtype_match:
@@ -804,7 +804,7 @@ def run_drift(
             list(ref_raw.columns), cur_raw, excluded, feature_cols
         )
         ref_sampled, ref_was_sampled = sample_frame_bounded(ref_raw, max_rows=drift_policy.max_sample_rows, seed=seed)
-        ref_total_rows, ref_sample_rows = int(len(ref_raw)), int(len(ref_sampled))
+        ref_total_rows, ref_sample_rows = len(ref_raw), len(ref_sampled)
         active_profile = loaded_profile or build_reference_profile(
             ref_sampled,
             feature_cols=ref_cols,
@@ -896,7 +896,7 @@ def run_drift(
         critical_set=critical_set,
         sample_note=sample_note,
         ref_total_rows=ref_total_rows,
-        cur_total_rows=int(len(cur_raw)),
+        cur_total_rows=len(cur_raw),
         drift_policy=drift_policy,
         multivariate=multivariate,
         ref_sampled=ref_sampled,
@@ -926,8 +926,8 @@ def run_drift(
             "reference_rows": ref_total_rows,
             "reference_analyzed_rows": ref_sample_rows,
             "reference_sampled": ref_was_sampled,
-            "current_rows": int(len(cur_raw)),
-            "current_analyzed_rows": int(len(cur_sampled)),
+            "current_rows": len(cur_raw),
+            "current_analyzed_rows": len(cur_sampled),
             "current_sampled": cur_was_sampled,
             "min_samples_for_significance": drift_policy.min_samples_for_significance,
             "sample_size_note": sample_note,

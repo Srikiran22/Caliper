@@ -22,11 +22,6 @@ def _datetime_to_epoch(df: pd.DataFrame) -> None:
             df[column] = converted[column]
 
 
-def _non_finite_columns(frame: pd.DataFrame, columns: list[str]) -> list[str]:
-    """Return numeric-parseable columns containing infinity or overflow values."""
-    return non_finite_columns(frame, columns)
-
-
 def detect_problem_type(df: pd.DataFrame | None, target_col: str | None) -> Literal["Classification", "Regression"]:
     """Heuristic classification-vs-regression choice for a target column.
 
@@ -120,7 +115,7 @@ def coerce_and_validate_inference_features(
                 )
             X[col] = coerced
 
-    bad_features = _non_finite_columns(X, features)
+    bad_features = non_finite_columns(X, features)
     if bad_features:
         raise ValueError(
             "Inference features contain infinity or overflow-sized values: "

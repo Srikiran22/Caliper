@@ -174,8 +174,8 @@ def check_group_leakage(
             evidence={
                 "train_rows": len(train_df),
                 "test_rows": len(test_df),
-                "train_non_null_rows": int(len(train_non_null)),
-                "test_non_null_rows": int(len(test_non_null)),
+                "train_non_null_rows": len(train_non_null),
+                "test_non_null_rows": len(test_non_null),
             },
             details={
                 "group_col": group_col,

@@ -69,8 +69,8 @@ def run_evaluation_kit(
         "environment": env,
         "dataset": {
             "path": str(csv_path.name),
-            "rows": int(len(df)),
-            "columns": int(len(df.columns)),
+            "rows": len(df),
+            "columns": len(df.columns),
             "target_col": target_col,
             "group_col": group_col,
             "time_col": time_col,

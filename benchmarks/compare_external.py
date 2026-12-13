@@ -126,6 +126,214 @@ def _dc_failed(check_obj: Any, ds_tr: Any, ds_te: Any | None = None) -> tuple[bo
     return (not bool(res.passed_conditions())), time.perf_counter() - t0, peak / (1024 * 1024)
 
 
+def _measure_caliper(rec: dict[str, Any], fn: Any) -> Any:
+    t0 = time.perf_counter()
+    tracemalloc.start()
+    out = fn()
+    _, pk = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    rec["caliper_time_s"] += time.perf_counter() - t0
+    rec["caliper_peak_mb"] = max(rec["caliper_peak_mb"], pk / (1024 * 1024))
+    return out
+
+
+def _record_dc(rec: dict[str, Any], check_obj: Any, dc_tr: Any, dc_te: Any | None = None) -> None:
+    hit_dc, dt_dc, pk_dc = _dc_failed(check_obj, dc_tr, dc_te)
+    rec["deepchecks_time_s"] += dt_dc
+    rec["deepchecks_peak_mb"] = max(rec["deepchecks_peak_mb"], pk_dc)
+    if hit_dc:
+        rec["deepchecks_hits"] += 1
+
+
+def _record_ev(rec: dict[str, Any], ref_df: pd.DataFrame, cur_df: pd.DataFrame, target_col: str | None) -> None:
+    ev = _evidently_drift(ref_df, cur_df)
+    rec["evidently_time_s"] += ev["elapsed_s"]
+    rec["evidently_peak_mb"] = max(rec["evidently_peak_mb"], ev["peak_mb"])
+    if (target_col is not None and target_col in ev["drifted_cols"]) or (target_col is None and ev["any_col_drifted"]):
+        rec["evidently_col_hits"] += 1
+    if ev["preset_drifted"]:
+        rec["evidently_preset_hits"] += 1
+
+
+def _run_fault_trial(
+    ds: BenchmarkDataset,
+    sc: str,
+    seed: int,
+    feats: list[str],
+    cat_feats: list[str],
+    rec: dict[str, Any],
+    dc_checks: Any,
+) -> None:
+    rng = np.random.default_rng(seed)
+    rec["trials"] += 1
+
+    if sc in {"F1_exact_duplicate_overlap", "F2_type_normalized_duplicate", "F7_near_duplicate_noise"}:
+        tr, te = _clean_disjoint_split(ds, seed)
+        copied = tr.iloc[rng.choice(len(tr), size=max(4, int(0.06 * len(tr))), replace=False)].copy()
+        if sc == "F2_type_normalized_duplicate":
+            for c in feats:
+                if pd.api.types.is_integer_dtype(copied[c]):
+                    copied[c] = copied[c].astype("float64")
+            if ds.id_col and ds.id_col in copied.columns:
+                copied[ds.id_col] = [f"fresh_{i}" for i in range(len(copied))]
+        elif sc == "F7_near_duplicate_noise":
+            for c in feats:
+                if pd.api.types.is_numeric_dtype(copied[c]) and not pd.api.types.is_bool_dtype(copied[c]):
+                    std = max(float(tr[c].std()), 1.0)
+                    copied[c] = copied[c].astype(float) + rng.normal(0.0, 1e-3 * std, size=len(copied))
+        te_inj = pd.concat([te, copied], ignore_index=True)
+
+        res = _measure_caliper(
+            rec,
+            lambda: {
+                r.check_id: r
+                for r in run_audit(tr, te_inj, target_col=ds.target_col, id_col=ds.id_col, feature_cols=feats)
+            },
+        )
+        if res["exact_duplicate_overlap"].status == CheckStatus.FAIL:
+            rec["caliper_hits"] += 1
+        _record_dc(
+            rec,
+            dc_checks.TrainTestSamplesMix().add_condition_duplicates_ratio_less_or_equal(0.0),
+            _make_dc_dataset(tr[feats]),
+            _make_dc_dataset(te_inj[feats]),
+        )
+        rec["evidently_supported"] = False
+        return
+
+    if sc in {"F3_group_leakage", "F8_renamed_group_ids"}:
+        assert ds.group_col is not None
+        strat = (
+            ds.df[ds.target_col]
+            if ds.problem_type == "Classification" and int(ds.df[ds.target_col].value_counts().min()) >= 2
+            else None
+        )
+        tr, te = train_test_split(ds.df, test_size=0.25, stratify=strat, random_state=seed)
+        te = te.copy()
+        if sc == "F8_renamed_group_ids":
+            te[ds.group_col] = [f"opaque_{v}" for v in te[ds.group_col]]
+
+        res = _measure_caliper(
+            rec,
+            lambda: {
+                r.check_id: r
+                for r in run_audit(
+                    tr.reset_index(drop=True),
+                    te.reset_index(drop=True),
+                    group_col=ds.group_col,
+                    target_col=ds.target_col,
+                    id_col=ds.id_col,
+                    feature_cols=feats,
+                )
+            },
+        )
+        if res["group_leakage"].status == CheckStatus.FAIL:
+            rec["caliper_hits"] += 1
+        rec["deepchecks_supported"] = False
+        rec["evidently_supported"] = False
+        return
+
+    if sc == "F4_temporal_lookahead":
+        assert ds.time_col is not None
+        ts_df = ds.df.sort_values(by=ds.time_col, kind="mergesort").reset_index(drop=True)
+        split_at = int(len(ts_df) * 0.75)
+        tr = ts_df.iloc[:split_at].copy().reset_index(drop=True)
+        te = ts_df.iloc[split_at:].copy().reset_index(drop=True)
+        move_idx = set(rng.choice(len(te), size=min(4, max(1, len(te) - 1)), replace=False).tolist())
+        moved = te.iloc[sorted(move_idx)].copy()
+        te_rem = te.loc[[i not in move_idx for i in range(len(te))]].copy().reset_index(drop=True)
+        tr_leak = pd.concat([tr, moved], ignore_index=True)
+
+        res = _measure_caliper(
+            rec,
+            lambda: {
+                r.check_id: r
+                for r in run_audit(
+                    tr_leak,
+                    te_rem,
+                    time_col=ds.time_col,
+                    target_col=ds.target_col,
+                    id_col=ds.id_col,
+                    feature_cols=feats,
+                )
+            },
+        )
+        if res["temporal_leakage"].status == CheckStatus.FAIL:
+            rec["caliper_hits"] += 1
+        dc_cols = [*feats, ds.time_col]
+        _record_dc(
+            rec,
+            dc_checks.DateTrainTestLeakageOverlap().add_condition_leakage_ratio_less_or_equal(0.0),
+            _make_dc_dataset(tr_leak[dc_cols], datetime_name=ds.time_col),
+            _make_dc_dataset(te_rem[dc_cols], datetime_name=ds.time_col),
+        )
+        rec["evidently_supported"] = False
+        return
+
+    if sc == "F6_target_proxy_feature":
+        tr, te = _clean_disjoint_split(ds, seed)
+        tr, te = tr.copy(), te.copy()
+        for frame in (tr, te):
+            frame["post_outcome_signal"] = pd.to_numeric(frame[ds.target_col], errors="coerce").to_numpy(
+                dtype=float
+            ) + rng.normal(0.0, 0.01, size=len(frame))
+
+        res = _measure_caliper(
+            rec,
+            lambda: {
+                r.check_id: r
+                for r in run_audit(
+                    tr,
+                    te,
+                    group_col=ds.group_col,
+                    target_col=ds.target_col,
+                    time_col=ds.time_col,
+                    id_col=ds.id_col,
+                    feature_cols=[*feats, "post_outcome_signal"],
+                )
+            },
+        )
+        if res["target_proxy"].status in {CheckStatus.WARN, CheckStatus.FAIL}:
+            rec["caliper_hits"] += 1
+        _record_dc(
+            rec,
+            dc_checks.FeatureLabelCorrelation().add_condition_feature_pps_less_than(0.8),
+            _make_dc_dataset(tr[[*feats, "post_outcome_signal", ds.target_col]], label=ds.target_col),
+        )
+        rec["evidently_supported"] = False
+        return
+
+    tr, te = _iid_clean_split(ds, seed)
+    cur = te.copy()
+    target_feat: str | None = None
+    dc_check = dc_checks.FeatureDrift().add_condition_drift_score_less_than()
+    if sc in {"F10_covariate_drift_1.5sd", "F10b_covariate_drift_0.5sd"}:
+        shift_sd = 1.5 if sc == "F10_covariate_drift_1.5sd" else 0.5
+        target_feat = _select_drift_feature(tr, ds)
+        std = max(float(tr[target_feat].std()), 1e-3)
+        cur[target_feat] = cur[target_feat].astype(float) + shift_sd * std
+    elif sc == "F11_unseen_categorical_15pct":
+        target_feat = cat_feats[0]
+        mask = rng.uniform(size=len(cur)) < 0.15
+        if not mask.any():
+            mask[0] = True
+        cur[target_feat] = np.where(mask, "UNSEEN_NEW_CATEGORY", cur[target_feat].astype(object))
+        dc_check = dc_checks.NewCategoryTrainTest().add_condition_new_category_ratio_less_or_equal(0.02)
+
+    drep = _measure_caliper(
+        rec, lambda: run_drift(reference=tr[feats], current=cur[feats], seed=seed, include_timestamp=False)
+    )
+    hit = (
+        (target_feat in drep.summary["drifted_features"])
+        if target_feat is not None
+        else (drep.summary["drifted_features_count"] > 0)
+    )
+    if hit:
+        rec["caliper_hits"] += 1
+    _record_dc(rec, dc_check, _make_dc_dataset(tr[feats]), _make_dc_dataset(cur[feats]))
+    _record_ev(rec, tr[feats], cur[feats], target_feat)
+
+
 def _run_fault_comparison(
     ds_names: list[str],
     *,
@@ -189,287 +397,7 @@ def _run_fault_comparison(
 
             rec = agg[sc]
             for seed in range(n_seeds):
-                rng = np.random.default_rng(seed)
-                rec["trials"] += 1
-
-                if sc in {"F1_exact_duplicate_overlap", "F2_type_normalized_duplicate", "F7_near_duplicate_noise"}:
-                    tr, te = _clean_disjoint_split(ds, seed)
-                    sample_idx = rng.choice(len(tr), size=max(4, int(0.06 * len(tr))), replace=False)
-                    copied = tr.iloc[sample_idx].copy()
-                    if sc == "F2_type_normalized_duplicate":
-                        for c in feats:
-                            if pd.api.types.is_integer_dtype(copied[c]):
-                                copied[c] = copied[c].astype("float64")
-                        if ds.id_col and ds.id_col in copied.columns:
-                            copied[ds.id_col] = [f"fresh_{i}" for i in range(len(copied))]
-                    elif sc == "F7_near_duplicate_noise":
-                        for c in feats:
-                            if pd.api.types.is_numeric_dtype(copied[c]) and not pd.api.types.is_bool_dtype(copied[c]):
-                                std = max(float(tr[c].std()), 1.0)
-                                copied[c] = copied[c].astype(float) + rng.normal(0.0, 1e-3 * std, size=len(copied))
-                    te_inj = pd.concat([te, copied], ignore_index=True)
-
-                    t0 = time.perf_counter()
-                    tracemalloc.start()
-                    res = {
-                        r.check_id: r
-                        for r in run_audit(tr, te_inj, target_col=ds.target_col, id_col=ds.id_col, feature_cols=feats)
-                    }
-                    _, pk = tracemalloc.get_traced_memory()
-                    tracemalloc.stop()
-                    rec["caliper_time_s"] += time.perf_counter() - t0
-                    rec["caliper_peak_mb"] = max(rec["caliper_peak_mb"], pk / (1024 * 1024))
-                    if res["exact_duplicate_overlap"].status == CheckStatus.FAIL:
-                        rec["caliper_hits"] += 1
-
-                    # Deepchecks TrainTestSamplesMix checks exact row feature match across splits
-                    dc_tr = _make_dc_dataset(tr[feats])
-                    dc_te = _make_dc_dataset(te_inj[feats])
-                    hit_dc, dt_dc, pk_dc = _dc_failed(
-                        dc_checks.TrainTestSamplesMix().add_condition_duplicates_ratio_less_or_equal(0.0),
-                        dc_tr,
-                        dc_te,
-                    )
-                    rec["deepchecks_time_s"] += dt_dc
-                    rec["deepchecks_peak_mb"] = max(rec["deepchecks_peak_mb"], pk_dc)
-                    if hit_dc:
-                        rec["deepchecks_hits"] += 1
-
-                    rec["evidently_supported"] = False
-
-                elif sc in {"F3_group_leakage", "F8_renamed_group_ids"}:
-                    assert ds.group_col is not None
-                    if ds.problem_type == "Classification" and int(ds.df[ds.target_col].value_counts().min()) >= 2:
-                        tr, te = train_test_split(
-                            ds.df, test_size=0.25, stratify=ds.df[ds.target_col], random_state=seed
-                        )
-                    else:
-                        tr, te = train_test_split(ds.df, test_size=0.25, random_state=seed)
-                    te = te.copy()
-                    if sc == "F8_renamed_group_ids":
-                        te[ds.group_col] = [f"opaque_{v}" for v in te[ds.group_col]]
-
-                    t0 = time.perf_counter()
-                    tracemalloc.start()
-                    res = {
-                        r.check_id: r
-                        for r in run_audit(
-                            tr.reset_index(drop=True),
-                            te.reset_index(drop=True),
-                            group_col=ds.group_col,
-                            target_col=ds.target_col,
-                            id_col=ds.id_col,
-                            feature_cols=feats,
-                        )
-                    }
-                    _, pk = tracemalloc.get_traced_memory()
-                    tracemalloc.stop()
-                    rec["caliper_time_s"] += time.perf_counter() - t0
-                    rec["caliper_peak_mb"] = max(rec["caliper_peak_mb"], pk / (1024 * 1024))
-                    if res["group_leakage"].status == CheckStatus.FAIL:
-                        rec["caliper_hits"] += 1
-
-                    # Deepchecks IndexTrainTestLeakage requires id/index; without dedicated group_col API it treats group as regular col
-                    rec["deepchecks_supported"] = False
-                    rec["evidently_supported"] = False
-
-                elif sc == "F4_temporal_lookahead":
-                    assert ds.time_col is not None
-                    ts_df = ds.df.sort_values(by=ds.time_col, kind="mergesort").reset_index(drop=True)
-                    split_at = int(len(ts_df) * 0.75)
-                    tr = ts_df.iloc[:split_at].copy().reset_index(drop=True)
-                    te = ts_df.iloc[split_at:].copy().reset_index(drop=True)
-                    move_idx = set(rng.choice(len(te), size=min(4, max(1, len(te) - 1)), replace=False).tolist())
-                    moved = te.iloc[sorted(move_idx)].copy()
-                    te_rem = te.loc[[i not in move_idx for i in range(len(te))]].copy().reset_index(drop=True)
-                    tr_leak = pd.concat([tr, moved], ignore_index=True)
-
-                    t0 = time.perf_counter()
-                    tracemalloc.start()
-                    res = {
-                        r.check_id: r
-                        for r in run_audit(
-                            tr_leak,
-                            te_rem,
-                            time_col=ds.time_col,
-                            target_col=ds.target_col,
-                            id_col=ds.id_col,
-                            feature_cols=feats,
-                        )
-                    }
-                    _, pk = tracemalloc.get_traced_memory()
-                    tracemalloc.stop()
-                    rec["caliper_time_s"] += time.perf_counter() - t0
-                    rec["caliper_peak_mb"] = max(rec["caliper_peak_mb"], pk / (1024 * 1024))
-                    if res["temporal_leakage"].status == CheckStatus.FAIL:
-                        rec["caliper_hits"] += 1
-
-                    dc_cols = [*feats, ds.time_col]
-                    dc_tr = _make_dc_dataset(tr_leak[dc_cols], datetime_name=ds.time_col)
-                    dc_te = _make_dc_dataset(te_rem[dc_cols], datetime_name=ds.time_col)
-                    hit_dc, dt_dc, pk_dc = _dc_failed(
-                        dc_checks.DateTrainTestLeakageOverlap().add_condition_leakage_ratio_less_or_equal(0.0),
-                        dc_tr,
-                        dc_te,
-                    )
-                    rec["deepchecks_time_s"] += dt_dc
-                    rec["deepchecks_peak_mb"] = max(rec["deepchecks_peak_mb"], pk_dc)
-                    if hit_dc:
-                        rec["deepchecks_hits"] += 1
-
-                    rec["evidently_supported"] = False
-
-                elif sc == "F6_target_proxy_feature":
-                    tr, te = _clean_disjoint_split(ds, seed)
-                    tr, te = tr.copy(), te.copy()
-                    tr["post_outcome_signal"] = pd.to_numeric(tr[ds.target_col], errors="coerce").to_numpy(
-                        dtype=float
-                    ) + rng.normal(0.0, 0.01, size=len(tr))
-                    te["post_outcome_signal"] = pd.to_numeric(te[ds.target_col], errors="coerce").to_numpy(
-                        dtype=float
-                    ) + rng.normal(0.0, 0.01, size=len(te))
-
-                    t0 = time.perf_counter()
-                    tracemalloc.start()
-                    res = {
-                        r.check_id: r
-                        for r in run_audit(
-                            tr,
-                            te,
-                            group_col=ds.group_col,
-                            target_col=ds.target_col,
-                            time_col=ds.time_col,
-                            id_col=ds.id_col,
-                            feature_cols=[*feats, "post_outcome_signal"],
-                        )
-                    }
-                    _, pk = tracemalloc.get_traced_memory()
-                    tracemalloc.stop()
-                    rec["caliper_time_s"] += time.perf_counter() - t0
-                    rec["caliper_peak_mb"] = max(rec["caliper_peak_mb"], pk / (1024 * 1024))
-                    if res["target_proxy"].status in {CheckStatus.WARN, CheckStatus.FAIL}:
-                        rec["caliper_hits"] += 1
-
-                    dc_tr = _make_dc_dataset(tr[[*feats, "post_outcome_signal", ds.target_col]], label=ds.target_col)
-                    hit_dc, dt_dc, pk_dc = _dc_failed(
-                        dc_checks.FeatureLabelCorrelation().add_condition_feature_pps_less_than(0.8),
-                        dc_tr,
-                    )
-                    rec["deepchecks_time_s"] += dt_dc
-                    rec["deepchecks_peak_mb"] = max(rec["deepchecks_peak_mb"], pk_dc)
-                    if hit_dc:
-                        rec["deepchecks_hits"] += 1
-
-                    rec["evidently_supported"] = False
-
-                elif sc in {"F10_covariate_drift_1.5sd", "F10b_covariate_drift_0.5sd"}:
-                    shift_sd = 1.5 if sc == "F10_covariate_drift_1.5sd" else 0.5
-                    tr, te = _iid_clean_split(ds, seed)
-                    tfeat = _select_drift_feature(tr, ds)
-                    std = max(float(tr[tfeat].std()), 1e-3)
-                    te_s = te.copy()
-                    te_s[tfeat] = te_s[tfeat].astype(float) + shift_sd * std
-
-                    t0 = time.perf_counter()
-                    tracemalloc.start()
-                    drep = run_drift(reference=tr[feats], current=te_s[feats], seed=seed, include_timestamp=False)
-                    _, pk = tracemalloc.get_traced_memory()
-                    tracemalloc.stop()
-                    rec["caliper_time_s"] += time.perf_counter() - t0
-                    rec["caliper_peak_mb"] = max(rec["caliper_peak_mb"], pk / (1024 * 1024))
-                    if tfeat in drep.summary["drifted_features"]:
-                        rec["caliper_hits"] += 1
-
-                    dc_tr = _make_dc_dataset(tr[feats])
-                    dc_te = _make_dc_dataset(te_s[feats])
-                    hit_dc, dt_dc, pk_dc = _dc_failed(
-                        dc_checks.FeatureDrift().add_condition_drift_score_less_than(),
-                        dc_tr,
-                        dc_te,
-                    )
-                    rec["deepchecks_time_s"] += dt_dc
-                    rec["deepchecks_peak_mb"] = max(rec["deepchecks_peak_mb"], pk_dc)
-                    if hit_dc:
-                        rec["deepchecks_hits"] += 1
-
-                    ev = _evidently_drift(tr[feats], te_s[feats])
-                    rec["evidently_time_s"] += ev["elapsed_s"]
-                    rec["evidently_peak_mb"] = max(rec["evidently_peak_mb"], ev["peak_mb"])
-                    if tfeat in ev["drifted_cols"]:
-                        rec["evidently_col_hits"] += 1
-                    if ev["preset_drifted"]:
-                        rec["evidently_preset_hits"] += 1
-
-                elif sc == "F11_unseen_categorical_15pct":
-                    tr, te = _iid_clean_split(ds, seed)
-                    cfeat = cat_feats[0]
-                    te_u = te.copy()
-                    mask = rng.uniform(size=len(te_u)) < 0.15
-                    if not mask.any():
-                        mask[0] = True
-                    te_u[cfeat] = np.where(mask, "UNSEEN_NEW_CATEGORY", te_u[cfeat].astype(object))
-
-                    t0 = time.perf_counter()
-                    tracemalloc.start()
-                    drep = run_drift(reference=tr[feats], current=te_u[feats], seed=seed, include_timestamp=False)
-                    _, pk = tracemalloc.get_traced_memory()
-                    tracemalloc.stop()
-                    rec["caliper_time_s"] += time.perf_counter() - t0
-                    rec["caliper_peak_mb"] = max(rec["caliper_peak_mb"], pk / (1024 * 1024))
-                    if cfeat in drep.summary["drifted_features"]:
-                        rec["caliper_hits"] += 1
-
-                    dc_tr = _make_dc_dataset(tr[feats])
-                    dc_te = _make_dc_dataset(te_u[feats])
-                    hit_dc, dt_dc, pk_dc = _dc_failed(
-                        dc_checks.NewCategoryTrainTest().add_condition_new_category_ratio_less_or_equal(0.02),
-                        dc_tr,
-                        dc_te,
-                    )
-                    rec["deepchecks_time_s"] += dt_dc
-                    rec["deepchecks_peak_mb"] = max(rec["deepchecks_peak_mb"], pk_dc)
-                    if hit_dc:
-                        rec["deepchecks_hits"] += 1
-
-                    ev = _evidently_drift(tr[feats], te_u[feats])
-                    rec["evidently_time_s"] += ev["elapsed_s"]
-                    rec["evidently_peak_mb"] = max(rec["evidently_peak_mb"], ev["peak_mb"])
-                    if cfeat in ev["drifted_cols"]:
-                        rec["evidently_col_hits"] += 1
-                    if ev["preset_drifted"]:
-                        rec["evidently_preset_hits"] += 1
-
-                elif sc == "N1_iid_no_shift":
-                    tr, te = _iid_clean_split(ds, seed)
-                    t0 = time.perf_counter()
-                    tracemalloc.start()
-                    drep = run_drift(reference=tr[feats], current=te[feats], seed=seed, include_timestamp=False)
-                    _, pk = tracemalloc.get_traced_memory()
-                    tracemalloc.stop()
-                    rec["caliper_time_s"] += time.perf_counter() - t0
-                    rec["caliper_peak_mb"] = max(rec["caliper_peak_mb"], pk / (1024 * 1024))
-                    if drep.summary["drifted_features_count"] > 0:
-                        rec["caliper_hits"] += 1
-
-                    dc_tr = _make_dc_dataset(tr[feats])
-                    dc_te = _make_dc_dataset(te[feats])
-                    hit_dc, dt_dc, pk_dc = _dc_failed(
-                        dc_checks.FeatureDrift().add_condition_drift_score_less_than(),
-                        dc_tr,
-                        dc_te,
-                    )
-                    rec["deepchecks_time_s"] += dt_dc
-                    rec["deepchecks_peak_mb"] = max(rec["deepchecks_peak_mb"], pk_dc)
-                    if hit_dc:
-                        rec["deepchecks_hits"] += 1
-
-                    ev = _evidently_drift(tr[feats], te[feats])
-                    rec["evidently_time_s"] += ev["elapsed_s"]
-                    rec["evidently_peak_mb"] = max(rec["evidently_peak_mb"], ev["peak_mb"])
-                    if ev["any_col_drifted"]:
-                        rec["evidently_col_hits"] += 1
-                    if ev["preset_drifted"]:
-                        rec["evidently_preset_hits"] += 1
+                _run_fault_trial(ds, sc, seed, feats, cat_feats, rec, dc_checks)
 
     return [
         {

@@ -153,7 +153,7 @@ def select_oof_threshold(
         "selection_source": "oof_probabilities",
         "threshold_metric": metric,
         "oof_score": round(float(best_score), 6),
-        "candidates_evaluated": int(len(candidates)),
+        "candidates_evaluated": len(candidates),
     }
 
 

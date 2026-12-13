@@ -41,7 +41,7 @@ def _model_fingerprint(model_name: str | None) -> str:
         try:
             sig_data = json.loads(sig_path.read_text(encoding="utf-8"))
             return f"hmac:{sig_data.get('signature', '')}"
-        except Exception:
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
             pass
     if model_path.is_file():
         stat = model_path.stat()

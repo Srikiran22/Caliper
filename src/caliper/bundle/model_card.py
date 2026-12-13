@@ -88,7 +88,7 @@ def build_model_card(
         "dataset": {
             "audit_inputs": audit_doc.get("inputs", {}),
             "evaluation_inputs": eval_doc.get("inputs", {}),
-            "feature_count": int(len(feature_schema.get("feature_columns", []))),
+            "feature_count": len(feature_schema.get("feature_columns", [])),
         },
         "split_protocol": eval_doc.get("splits", {}),
         "performance": {

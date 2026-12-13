@@ -379,6 +379,6 @@ def evaluate_drift_effect_trial(
     return {
         "detected": bool(detected),
         "target_feature": target_feat,
-        "ref_rows": int(len(tr)),
-        "current_rows": int(len(te)),
+        "ref_rows": len(tr),
+        "current_rows": len(te),
     }

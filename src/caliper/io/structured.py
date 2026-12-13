@@ -161,7 +161,7 @@ def _inspect_jsonl_header_width(
                     )
     except ValueError:
         raise
-    except Exception:
+    except (OSError, AttributeError, io.UnsupportedOperation, UnicodeDecodeError):
         pass
     finally:
         buffer.seek(0)

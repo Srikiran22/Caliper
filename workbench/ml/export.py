@@ -72,6 +72,6 @@ def generate_standalone_inference_code(
     )
     return script.replace(
         _META_PLACEHOLDER,
-        f"BUNDLE_META: dict[str, Any] = json.loads({repr(json.dumps(meta, default=_json_default))})",
+        f"BUNDLE_META: dict[str, Any] = json.loads({json.dumps(meta, default=_json_default)!r})",
         1,
     )

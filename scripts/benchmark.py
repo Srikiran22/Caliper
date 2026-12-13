@@ -367,6 +367,40 @@ def _make_drift_pair(
     return _sample(False), _sample(True)
 
 
+def _sweep_numeric_ks(
+    n_rows: int,
+    n_trials: int,
+    rng: np.random.Generator,
+    *,
+    mean_shift_sigma: float = 0.0,
+    std_scale: float = 1.0,
+) -> tuple[float, float | None, float | None]:
+    tp = 0
+    tp_total = 0
+    bystander_fp = 0
+    bystander_total = 0
+    ks_stats: list[float] = []
+    for _ in range(n_trials):
+        df_a, df_b = _make_drift_pair(n_rows, rng, mean_shift_sigma=mean_shift_sigma, std_scale=std_scale)
+        for row in column_drift_rows(df_a, df_b):
+            col = row["Column"]
+            flagged = row["KS p-adj (FDR)"] is not None and row["KS p-adj (FDR)"] < 0.05
+            if col in {"num_0", "num_1"}:
+                tp_total += 1
+                if flagged:
+                    tp += 1
+                if row["KS Stat"] is not None:
+                    ks_stats.append(float(row["KS Stat"]))
+            elif col.startswith("num_"):
+                bystander_total += 1
+                if flagged:
+                    bystander_fp += 1
+    power = round(tp / max(1, tp_total), 4)
+    bystander_fpr = round(bystander_fp / max(1, bystander_total), 4) if bystander_total else None
+    mean_ks = round(statistics.mean(ks_stats), 4) if ks_stats else None
+    return power, bystander_fpr, mean_ks
+
+
 def run_drift_benchmark(
     n_rows: int = 2_000,
     n_trials: int = 30,
@@ -376,13 +410,8 @@ def run_drift_benchmark(
     rng = np.random.default_rng(seed)
 
     # 1. Null unshifted scenario
-    num_fp = 0
-    num_total = 0
-    cat_fp = 0
-    cat_total = 0
-    trial_any_fp = 0
+    num_fp = num_total = cat_fp = cat_total = trial_any_fp = 0
     drift_times_ms: list[float] = []
-
     for _ in range(n_trials):
         df_a, df_b = _make_drift_pair(n_rows, rng)
         t0 = time.perf_counter()
@@ -415,57 +444,27 @@ def run_drift_benchmark(
     }
 
     # 2. Controlled numeric mean shifts
-    numeric_mean_sweeps: list[dict[str, Any]] = []
+    numeric_mean_sweeps = []
     for sigma in (0.05, 0.10, 0.20, 0.35, 0.50):
-        tp = 0
-        tp_total = 0
-        bystander_fp = 0
-        bystander_total = 0
-        ks_stats: list[float] = []
-        for _ in range(n_trials):
-            df_a, df_b = _make_drift_pair(n_rows, rng, mean_shift_sigma=sigma)
-            for row in column_drift_rows(df_a, df_b):
-                col = row["Column"]
-                flagged = row["KS p-adj (FDR)"] is not None and row["KS p-adj (FDR)"] < 0.05
-                if col in {"num_0", "num_1"}:
-                    tp_total += 1
-                    if flagged:
-                        tp += 1
-                    if row["KS Stat"] is not None:
-                        ks_stats.append(float(row["KS Stat"]))
-                elif col.startswith("num_"):
-                    bystander_total += 1
-                    if flagged:
-                        bystander_fp += 1
+        power, bystander_fpr, mean_ks = _sweep_numeric_ks(n_rows, n_trials, rng, mean_shift_sigma=sigma)
         numeric_mean_sweeps.append(
             {
                 "mean_shift_sigma": sigma,
-                "detection_power": round(tp / max(1, tp_total), 4),
-                "bystander_fpr": round(bystander_fp / max(1, bystander_total), 4),
-                "mean_ks_stat": round(statistics.mean(ks_stats), 4) if ks_stats else None,
+                "detection_power": power,
+                "bystander_fpr": bystander_fpr,
+                "mean_ks_stat": mean_ks,
             }
         )
 
     # 3. Controlled numeric variance shifts (zero mean shift)
-    numeric_var_sweeps: list[dict[str, Any]] = []
+    numeric_var_sweeps = []
     for scale in (1.5, 2.0):
-        tp = 0
-        tp_total = 0
-        ks_stats = []
-        for _ in range(n_trials):
-            df_a, df_b = _make_drift_pair(n_rows, rng, mean_shift_sigma=0.0, std_scale=scale)
-            for row in column_drift_rows(df_a, df_b):
-                if row["Column"] in {"num_0", "num_1"}:
-                    tp_total += 1
-                    if row["KS p-adj (FDR)"] is not None and row["KS p-adj (FDR)"] < 0.05:
-                        tp += 1
-                    if row["KS Stat"] is not None:
-                        ks_stats.append(float(row["KS Stat"]))
+        power, _, mean_ks = _sweep_numeric_ks(n_rows, n_trials, rng, std_scale=scale)
         numeric_var_sweeps.append(
             {
                 "std_scale": scale,
-                "detection_power": round(tp / max(1, tp_total), 4),
-                "mean_ks_stat": round(statistics.mean(ks_stats), 4) if ks_stats else None,
+                "detection_power": power,
+                "mean_ks_stat": mean_ks,
             }
         )
 

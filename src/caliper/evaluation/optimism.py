@@ -6,6 +6,7 @@ import datetime
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -436,10 +437,10 @@ def _run_paired_split_repeats(
                 "naive_score": round(naive_score, 6),
                 "safe_score": round(safe_score, 6),
                 "gap": round(gap, 6),
-                "naive_train_rows": int(len(naive_tr)),
-                "naive_test_rows": int(len(naive_te)),
-                "safe_train_rows": int(len(safe_tr)),
-                "safe_test_rows": int(len(safe_te)),
+                "naive_train_rows": len(naive_tr),
+                "naive_test_rows": len(naive_te),
+                "safe_train_rows": len(safe_tr),
+                "safe_test_rows": len(safe_te),
             }
         )
 
@@ -447,7 +448,7 @@ def _run_paired_split_repeats(
     if norm_strategy == "time" and len(completed_time_windows) >= 2:
         overlaps = [
             max(0, min(pe, ce) - max(ps, cs)) / max(min(pe - ps, ce - cs), 1)
-            for (ps, pe), (cs, ce) in zip(completed_time_windows[:-1], completed_time_windows[1:])
+            for (ps, pe), (cs, ce) in pairwise(completed_time_windows)
         ]
         window_overlap_fraction = float(np.mean(overlaps)) if overlaps else 0.0
 
