@@ -44,9 +44,7 @@ from workbench.ui.session import (
 class SecurityBoundaryAndIsolationTests(unittest.TestCase):
     """Adversarial and correctness test suite for security boundaries and isolation."""
 
-    # -------------------------------------------------------------------------
     # Filesystem path containment and ADS protection
-    # -------------------------------------------------------------------------
     def test_resolve_dataset_path_rejects_alternate_data_streams(self):
         with self.assertRaises(ValueError) as ctx:
             resolve_dataset_path("valid_file.csv:hidden_stream")
@@ -57,9 +55,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
             delete_dataset("valid_file.csv:stream")
         self.assertIn("Invalid character ':'", str(ctx.exception))
 
-    # -------------------------------------------------------------------------
     # Spreadsheet formula-injection neutralization
-    # -------------------------------------------------------------------------
     def test_formula_injection_strips_leading_whitespace_triggers(self):
         df = pd.DataFrame({"col": ["  =cmd|' /C calc'!A0", "\t+123", "\r-456", "   @SUM(A1:A5)", "normal text"]})
         sanitized = sanitize_for_csv_export(df)
@@ -69,9 +65,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         self.assertTrue(sanitized["col"].iloc[3].startswith("'"))
         self.assertEqual(sanitized["col"].iloc[4], "normal text")
 
-    # -------------------------------------------------------------------------
     # Active filename reservation release
-    # -------------------------------------------------------------------------
     def test_release_filename_reservation_removes_marker(self):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
@@ -82,9 +76,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
             release_filename_reservation(res_name, directory=tmp_dir)
             self.assertFalse(reserve_file.exists())
 
-    # -------------------------------------------------------------------------
     # Session vs Disk dataset identity
-    # -------------------------------------------------------------------------
     def test_dataset_identity_distinguishes_session_from_disk(self):
         df_mem = pd.DataFrame({"a": [1, 2, 3]})
         fp_mem = dataframe_fingerprint(df_mem)
@@ -100,9 +92,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         df_mutated = pd.DataFrame({"a": [9, 9, 9]})
         self.assertFalse(results_match_active(result_state, "sales.csv", df=df_mutated))
 
-    # -------------------------------------------------------------------------
     # AI continuation schema validation
-    # -------------------------------------------------------------------------
     def test_ai_continuation_strict_schema_enforcement(self):
         base_df = pd.DataFrame(columns=["id", "date", "customer", "amount"])
         chunk_df = pd.DataFrame(columns=["id", "customer"])
@@ -110,9 +100,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         norm_expected_cols = [str(c).strip().lower() for c in base_df.columns]
         self.assertNotEqual(set(norm_chunk_cols), set(norm_expected_cols))
 
-    # -------------------------------------------------------------------------
     # ML TimeSeriesSplit chronological sorting & holdout isolation
-    # -------------------------------------------------------------------------
     def test_ml_temporal_chronological_sort_and_train_cv(self):
         # Shuffled timestamps
         dates = pd.to_datetime(["2026-01-05", "2026-01-01", "2026-01-04", "2026-01-02", "2026-01-03", "2026-01-06"])
@@ -137,18 +125,14 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         self.assertIsNotNone(res.get("test_size_fraction"))
         self.assertIsNotNone(res.get("test_rows"))
 
-    # -------------------------------------------------------------------------
     # Drift detection categorical vs numeric classification
-    # -------------------------------------------------------------------------
     def test_numeric_looking_categorical_not_classified_as_numeric(self):
         s_code = pd.Series(["001", "002", "003", "004"])
         self.assertFalse(_is_numeric_series(s_code))
         s_real = pd.Series([1.5, 2.5, 3.5, 4.5])
         self.assertTrue(_is_numeric_series(s_real))
 
-    # -------------------------------------------------------------------------
     # Imputation does not create infinity
-    # -------------------------------------------------------------------------
     def test_fill_missing_values_handles_inf(self):
         df = pd.DataFrame({"val": [1.0, np.inf, np.nan, 3.0]})
         filled = fill_missing_values(df, numeric_strategy="mean")
@@ -157,9 +141,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         self.assertEqual(filled["val"].iloc[1], 2.0)  # inf imputed with mean of finite values (1.0 and 3.0)
         self.assertEqual(filled["val"].iloc[2], 2.0)  # nan imputed with mean of finite values (1.0 and 3.0)
 
-    # -------------------------------------------------------------------------
     # Mutable DataFrame cache copy-on-read
-    # -------------------------------------------------------------------------
     def test_cache_copy_on_read_prevents_mutation(self):
         cache = BoundedDatasetMemoryCache(max_bytes=10_000_000)
         original_df = pd.DataFrame({"col": [1, 2, 3]})
@@ -173,9 +155,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         second_df = cache.get("ds.csv")
         self.assertEqual(second_df["col"].tolist(), [1, 2, 3])
 
-    # -------------------------------------------------------------------------
     # Feature importance parent grouping avoids prefix collision
-    # -------------------------------------------------------------------------
     def test_feature_importance_prefix_collision(self):
         df = pd.DataFrame(
             {
@@ -197,9 +177,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         for k in grouped:
             self.assertIn(k, ["cat", "category_type"])
 
-    # -------------------------------------------------------------------------
     # P-04, P-05, P-11: Chart visualization self-sampling
-    # -------------------------------------------------------------------------
     def test_charts_self_sample_large_datasets(self):
         large_df = pd.DataFrame(
             {
@@ -220,9 +198,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         fig_pie = create_pie_treemap_plot(large_df, names_col="cat")
         self.assertIsNotNone(fig_pie)
 
-    # -------------------------------------------------------------------------
     # Time series downsample hard upper bound
-    # -------------------------------------------------------------------------
     def test_downsample_timeseries_strictly_obeys_max_points(self):
         n = 10_000
         df = pd.DataFrame(
@@ -235,9 +211,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         downsampled = downsample_timeseries(df, x_col="t", y_col="y", hue_col="hue", max_points=1000)
         self.assertLessEqual(len(downsampled), 1000)
 
-    # -------------------------------------------------------------------------
     # Drive-relative and Windows reserved name rejection
-    # -------------------------------------------------------------------------
     def test_resolve_dataset_path_rejects_drive_relative(self):
         with self.assertRaises(ValueError) as ctx:
             resolve_dataset_path("C:secret.txt")
@@ -248,9 +222,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
             delete_dataset("CON.csv")
         self.assertIn("Windows reserved device name", str(ctx.exception))
 
-    # -------------------------------------------------------------------------
     # PDF population integrity updates analyzed_rows on sampling
-    # -------------------------------------------------------------------------
     def test_pdf_sampling_updates_analyzed_rows(self):
         df = pd.DataFrame({"a": range(55_000), "b": range(55_000)})
         pdf_bytes = generate_pdf_report(
@@ -263,9 +235,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         )
         self.assertGreater(len(pdf_bytes), 1000)
 
-    # -------------------------------------------------------------------------
     # Scatter plot trendline renders successfully on sampled data
-    # -------------------------------------------------------------------------
     def test_scatter_plot_trendline_on_large_sampled_df(self):
         df = pd.DataFrame(
             {
@@ -276,9 +246,7 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         fig = create_scatter_plot(df, x_col="x", y_col="y", add_trendline=True)
         self.assertIsNotNone(fig)
 
-    # -------------------------------------------------------------------------
     # Fingerprint freshness with adversarial mtime/size content swap
-    # -------------------------------------------------------------------------
     def test_fingerprint_freshness_under_identical_size_mtime(self):
         import os
         from unittest.mock import patch
@@ -522,9 +490,10 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
 
         # 1 high-cardinality column, 9 low-cardinality columns
         rows = 100
-        lines = ["high,c1,c2,c3,c4,c5,c6,c7,c8,c9"]
-        for _ in range(rows):
-            lines.append(f"{uuid.uuid4().hex},0,0,0,0,0,0,0,0,0")
+        lines = [
+            "high,c1,c2,c3,c4,c5,c6,c7,c8,c9",
+            *(f"{uuid.uuid4().hex},0,0,0,0,0,0,0,0,0" for _ in range(rows)),
+        ]
         buf = io.BytesIO("\n".join(lines).encode("utf-8"))
         # Patch limit to 50 cells so the 100 high-cardinality cells trigger rejection
         with patch.object(ResourcePolicy, "MAX_HIGH_CARDINALITY_STRING_CELLS", 50):

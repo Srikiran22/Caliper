@@ -507,8 +507,7 @@ class ConcurrencyAndManifestHardeningTests(unittest.TestCase):
 
             with concurrent.futures.ThreadPoolExecutor(max_workers=num_threads) as executor:
                 futures = [executor.submit(worker) for _ in range(num_threads)]
-                for f in concurrent.futures.as_completed(futures):
-                    names.append(f.result())
+                names.extend(f.result() for f in concurrent.futures.as_completed(futures))
 
             self.assertEqual(len(names), num_threads)
             self.assertEqual(len(set(names)), num_threads, "Concurrent reservations produced duplicate names!")

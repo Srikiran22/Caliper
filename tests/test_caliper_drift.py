@@ -1,4 +1,4 @@
-"""Tests for Phase 4: evidence-first drift, Wasserstein-IQR, profiles, and status rules."""
+"""Tests for evidence-first drift, Wasserstein-IQR, profiles, and status rules."""
 
 from __future__ import annotations
 

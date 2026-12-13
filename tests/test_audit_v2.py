@@ -1,4 +1,4 @@
-"""Tests for Phase 2 Audit v2 checks, splitting strategies, policy rules, and HTML output."""
+"""Tests for Audit v2 checks, splitting strategies, policy rules, and HTML output."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Tests for Phase 3: evaluate, cross-fitting, calibration, worst-slice CIs, and compare-splits."""
+"""Tests for evaluate, cross-fitting, calibration, worst-slice CIs, and compare-splits."""
 
 from __future__ import annotations
 

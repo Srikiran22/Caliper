@@ -1,4 +1,4 @@
-"""Tests for the Phase 6 multi-dataset benchmark harness, Wilson CIs, and honesty checks."""
+"""Tests for multi-dataset benchmark harness, Wilson CIs, and honesty checks."""
 
 from __future__ import annotations
 

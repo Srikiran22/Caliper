@@ -66,9 +66,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.test_dir, ignore_errors=True)
 
-    # -------------------------------------------------------------------------
     # Finding A: Model deserialization trust boundary
-    # -------------------------------------------------------------------------
     def test_unsigned_model_rejected(self):
         """Unsigned model in allowed_dir is rejected before loading."""
         model_file = self.test_path / "model.joblib"
@@ -261,9 +259,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         self.assertNotIn("EXPLOIT EXECUTED", str(ctx.exception))
         self.assertIn("authenticity signature", str(ctx.exception).lower())
 
-    # -------------------------------------------------------------------------
     # Finding B: Model-signing key race (Atomic create-if-absent)
-    # -------------------------------------------------------------------------
     def test_signing_key_concurrency(self):
         """Concurrent workers converge on the exact same key without overwriting."""
         key_dir = self.test_path / "keys"
@@ -293,9 +289,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
             self.assertEqual(len(set(keys)), 1, f"Iteration {iteration}: diverging keys")
             self.assertEqual(len(keys[0]), 32, f"Iteration {iteration}: invalid key length")
 
-    # -------------------------------------------------------------------------
     # Finding C: Batch PDF report privacy & AI propagation
-    # -------------------------------------------------------------------------
     def test_batch_report_privacy_propagation(self):
         """Batch report generation excludes PII columns and handles AI insights."""
         df = pd.DataFrame(
@@ -319,9 +313,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         self.assertIsInstance(pdf_bytes, bytes)
         self.assertGreater(len(pdf_bytes), 1000)
 
-    # -------------------------------------------------------------------------
     # Finding D: Timezone-aware datetime ML handling
-    # -------------------------------------------------------------------------
     def test_timezone_aware_normalization(self):
         """Timezone-aware timestamps are normalized to UTC epoch seconds."""
         # 2026-01-01 12:00:00 UTC == 2026-01-01 07:00:00 US/Eastern
@@ -342,9 +334,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         self.assertTrue(np.isnan(df["utc_date"].iloc[1]))
         self.assertTrue(np.isnan(df["est_date"].iloc[1]))
 
-    # -------------------------------------------------------------------------
     # Finding F: Global ingestion cell budget
-    # -------------------------------------------------------------------------
     def test_cell_budget_enforced(self):
         """read_tabular rejects files exceeding MAX_INGESTION_CELLS."""
         # 1 row × 3 columns = 3 cells > 2 cells
@@ -354,9 +344,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
                 read_tabular(buf, filename="test.csv")
             self.assertIn("exceeds the maximum supported limit", str(ctx.exception).lower())
 
-    # -------------------------------------------------------------------------
     # Finding M: CSV Delimiter detection
-    # -------------------------------------------------------------------------
     def test_csv_delimiter_detection(self):
         """Delimiter detection supports ;, tab, pipe, while preserving 1-col CSVs."""
         # Semicolon
@@ -372,9 +360,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         # Quoted comma within single column
         self.assertEqual(_detect_csv_delimiter('"quoted, comma, value"\n"another, one"'), ",")
 
-    # -------------------------------------------------------------------------
     # Finding J: Bounded JSON streaming
-    # -------------------------------------------------------------------------
     def test_bounded_json_streaming(self):
         """JSON reader reads bounded rows and fails closed on unstreamable large payloads."""
         # Valid JSON array
@@ -382,9 +368,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         df = read_tabular(valid_json, filename="data.json", max_rows=10)
         self.assertEqual(len(df), 10)
 
-    # -------------------------------------------------------------------------
     # Finding K: get_dataset_row_count behavior
-    # -------------------------------------------------------------------------
     def test_get_dataset_row_count_cheap(self):
         """get_dataset_row_count returns cheap line count for CSV, None if not cheap."""
         with patch("workbench.config.limits.DATASETS_DIR", self.test_path):
@@ -392,9 +376,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
             csv_path.write_text("a,b\n1,2\n3,4\n", encoding="utf-8")
             self.assertEqual(get_dataset_row_count("test.csv"), 2)
 
-    # -------------------------------------------------------------------------
     # Finding L: Ready datasets filtering
-    # -------------------------------------------------------------------------
     def test_ready_datasets_excludes_unstructured_files(self):
         """list_ready_datasets returns only structured tabular files."""
         datasets_dir = self.test_path / "Datasets"
@@ -413,9 +395,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
 
             self.assertEqual(ready, tabular_files)
 
-    # -------------------------------------------------------------------------
     # Finding P: Safe filename stem
-    # -------------------------------------------------------------------------
     def test_safe_stem_windows_reserved_and_length(self):
         """safe_stem handles Windows reserved names, component lengths, and path traversal."""
         # Windows reserved names
@@ -433,9 +413,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         long_stem = safe_stem("a" * 200)
         self.assertLessEqual(len(long_stem), 100)
 
-    # -------------------------------------------------------------------------
     # Finding Q: Report template schema validation
-    # -------------------------------------------------------------------------
     def test_template_schema_validation(self):
         """validate_report_template parses string booleans and rejects invalid types."""
         # String 'false' should parse to False, not bool('false') == True
@@ -460,9 +438,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_report_template(["not", "a", "dict"])
 
-    # -------------------------------------------------------------------------
     # Findings R & S: Model metadata & Category drift
-    # -------------------------------------------------------------------------
     def test_metadata_and_category_drift(self):
         """Model training captures metadata and inference detects unseen category drift."""
         df_train = pd.DataFrame(
@@ -508,9 +484,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         self.assertIn("category", pred_df.attrs["category_drift"])
         self.assertIn("C", pred_df.attrs["category_drift"]["category"])
 
-    # -------------------------------------------------------------------------
     # Rule 3: Formula sanitization boundary
-    # -------------------------------------------------------------------------
     def test_formula_sanitization_boundary(self):
         """Internal analytical data preserves formulas; export sanitizes them."""
         df = pd.DataFrame(
@@ -570,9 +544,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
             self.assertIn("CON_safe", saved_path.name)
             self.assertTrue(saved_path.is_file())
 
-    # -------------------------------------------------------------------------
     # Finding X: Plotly HTML escaping
-    # -------------------------------------------------------------------------
     def test_plotly_html_escaping(self):
         """Malicious column names are safely escaped in Plotly chart titles."""
         malicious_col = "<script>alert('xss')</script>"
@@ -581,9 +553,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         self.assertNotIn("<script>", fig.layout.title.text)
         self.assertIn(html.escape(malicious_col), fig.layout.title.text)
 
-    # -------------------------------------------------------------------------
     # Shared Sampling Policy (Findings G, H, I, Y)
-    # -------------------------------------------------------------------------
     def test_shared_sampling_policy(self):
         """sample_for_visualization and sample_for_analysis bound large dataframes."""
         large_df = pd.DataFrame({"x": range(100_000)})
@@ -601,18 +571,14 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         self.assertFalse(is_small_sampled)
         self.assertEqual(len(small_sampled), 100)
 
-    # -------------------------------------------------------------------------
     # Finding 2.1 & 2.2: Alternate data stream filename rejection
-    # -------------------------------------------------------------------------
     def test_alternate_stream_filename_rejected(self):
         """Model loader rejects filenames with alternate data stream colons."""
         with self.assertRaises(ValueError) as ctx:
             load_trained_model(self.test_path / "model.joblib:stream", allowed_dir=self.test_path)
         self.assertIn("Invalid character ':'", str(ctx.exception))
 
-    # -------------------------------------------------------------------------
     # Finding 2.13: Temporal preprocessing (no lookahead bias by default)
-    # -------------------------------------------------------------------------
     def test_temporal_preprocessing_no_lookahead(self):
         """fill_missing_values defaults to ffill for temporal data to avoid lookahead bias."""
         ts_df = pd.DataFrame(
@@ -639,17 +605,13 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             fill_missing_values(ts_df, datetime_strategy="invalid_strat")
 
-    # -------------------------------------------------------------------------
     # Finding 2.17: Template version in schema
-    # -------------------------------------------------------------------------
     def test_template_version_in_schema(self):
         """validate_report_template includes explicit template_version."""
         validated = validate_report_template({"title": "Test Report"})
         self.assertEqual(validated.get("template_version"), 1)
 
-    # -------------------------------------------------------------------------
     # Finding 2.25: Benjamini-Hochberg FDR correction in drift analysis
-    # -------------------------------------------------------------------------
     def test_benjamini_hochberg_correction_math(self):
         """benjamini_hochberg_correction produces valid monotonic FDR adjusted p-values."""
         pvals = [0.001, 0.04, 0.02, 0.50]
@@ -709,9 +671,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         self.assertIn("KS p-adj (FDR)", rows[0])
         self.assertIsNotNone(rows[0]["KS p-adj (FDR)"])
 
-    # -------------------------------------------------------------------------
     # Finding 2.26: ML Time-Series Split & Temporal Warning
-    # -------------------------------------------------------------------------
     def test_ml_cross_validation_temporal_awareness(self):
         """train_and_evaluate_model detects temporal structure and supports TimeSeriesSplit."""
         dates = pd.date_range("2026-01-01", periods=30, freq="D")
@@ -748,9 +708,7 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
         self.assertIsNone(res_ts.get("temporal_warning"))
         self.assertEqual(res_ts.get("cv_strategy"), "TimeSeriesSplit")
 
-    # -------------------------------------------------------------------------
     # Finding 3.11: Centralized semantic design tokens
-    # -------------------------------------------------------------------------
     def test_semantic_design_tokens(self):
         """workbench.ui.theme exposes structured semantic color tokens and chart palettes."""
         tokens_light = get_semantic_tokens(dark=False)

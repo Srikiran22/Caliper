@@ -1,4 +1,4 @@
-"""Tests for Phase 5: Ed25519 bundles, canary tamper rejection, model cards, and release check."""
+"""Tests for Ed25519 bundles, canary tamper rejection, model cards, and release check."""
 
 from __future__ import annotations
 

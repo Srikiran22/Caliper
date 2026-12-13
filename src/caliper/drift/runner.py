@@ -509,6 +509,154 @@ def _apply_bh_fdr(
                 rec["drifted"] = True
 
 
+def _build_feature_drift_check(
+    *,
+    common_cols: list[str],
+    drifted_features: list[str],
+    critical_drifted: list[str],
+    small_sample_features: list[str],
+    sample_note: str | None,
+    ref_total_rows: int,
+    cur_total_rows: int,
+    drift_policy: DriftPolicy,
+) -> CheckResult:
+    if not common_cols:
+        return CheckResult(
+            check_id="feature_drift",
+            status=CheckStatus.SKIPPED,
+            message="Feature drift skipped: zero common non-excluded columns between reference and current data.",
+            check_version="1",
+            sufficient_evidence=False,
+            evidence={"ref_rows": ref_total_rows, "current_rows": cur_total_rows},
+        )
+    if drifted_features:
+        should_fail = drift_policy.fail_on_drift or bool(critical_drifted)
+        crit_note = f"; critical feature(s) affected: {', '.join(critical_drifted)}" if critical_drifted else ""
+        msg = (
+            f"Detected distribution shift in {len(drifted_features)}/{len(common_cols)} feature(s): "
+            f"{', '.join(drifted_features[:10])}{crit_note}."
+        )
+        if sample_note:
+            msg += f" Note: {sample_note}."
+        return CheckResult(
+            check_id="feature_drift",
+            status=CheckStatus.FAIL if should_fail else CheckStatus.WARN,
+            message=msg,
+            metric=len(drifted_features),
+            threshold=0 if should_fail else None,
+            check_version="1",
+            sufficient_evidence=len(small_sample_features) < len(common_cols),
+            evidence={
+                "ref_rows": ref_total_rows,
+                "current_rows": cur_total_rows,
+                "features_tested": len(common_cols),
+                "fdr_alpha": drift_policy.fdr_alpha,
+                "fail_on_drift": drift_policy.fail_on_drift,
+            },
+            details={"drifted_features": drifted_features, "critical_drifted": critical_drifted},
+        )
+    status = CheckStatus.PASS if len(small_sample_features) < len(common_cols) else CheckStatus.SKIPPED
+    msg = (
+        f"No significant or practical drift detected across {len(common_cols)} feature(s)."
+        if status == CheckStatus.PASS
+        else f"All {len(common_cols)} feature(s) had fewer than {drift_policy.min_samples_for_significance} non-null rows for significance testing."
+    )
+    return CheckResult(
+        check_id="feature_drift",
+        status=status,
+        message=msg,
+        metric=0,
+        check_version="1",
+        sufficient_evidence=status == CheckStatus.PASS,
+        evidence={
+            "ref_rows": ref_total_rows,
+            "current_rows": cur_total_rows,
+            "features_tested": len(common_cols),
+            "small_sample_features": small_sample_features,
+        },
+    )
+
+
+def _build_unseen_category_check(
+    categorical_unseen_rates: list[tuple[str, float, bool]],
+    critical_set: set[str],
+    drift_policy: DriftPolicy,
+) -> CheckResult:
+    if not categorical_unseen_rates:
+        return CheckResult(
+            check_id="unseen_categories",
+            status=CheckStatus.NOT_APPLICABLE,
+            message="Unseen-category check not applicable: no categorical features present.",
+            check_version="1",
+        )
+    worst_cat_col, worst_unseen_rate, _ = max(categorical_unseen_rates, key=lambda x: x[1])
+    offending_unseen = [c for c, _, flag in categorical_unseen_rates if flag]
+    if offending_unseen:
+        crit_unseen = sorted(set(offending_unseen) & critical_set)
+        should_fail_unseen = drift_policy.fail_on_drift or bool(crit_unseen)
+        return CheckResult(
+            check_id="unseen_categories",
+            status=CheckStatus.FAIL if should_fail_unseen else CheckStatus.WARN,
+            message=(
+                f"Unseen category rate reached {worst_unseen_rate:.4f} in '{worst_cat_col}' "
+                f"(> max_unseen_category_rate={drift_policy.max_unseen_category_rate:.4f})."
+            ),
+            metric=round(worst_unseen_rate, 6),
+            threshold=drift_policy.max_unseen_category_rate,
+            check_version="1",
+            sufficient_evidence=True,
+            details={"offending_columns": offending_unseen},
+        )
+    return CheckResult(
+        check_id="unseen_categories",
+        status=CheckStatus.PASS,
+        message=f"Max unseen category rate={worst_unseen_rate:.4f} <= {drift_policy.max_unseen_category_rate:.4f}.",
+        metric=round(worst_unseen_rate, 6),
+        threshold=drift_policy.max_unseen_category_rate,
+        check_version="1",
+        sufficient_evidence=True,
+    )
+
+
+def _build_schema_alignment_check(
+    *,
+    ref_cols: list[str],
+    missing_in_current: list[str],
+    extra_in_current: list[str],
+    dtype_shifts: list[str],
+    critical_set: set[str],
+    drift_policy: DriftPolicy,
+) -> CheckResult:
+    if missing_in_current or dtype_shifts:
+        crit_schema = sorted((set(missing_in_current) | set(dtype_shifts)) & critical_set)
+        should_fail_schema = drift_policy.fail_on_drift or bool(crit_schema)
+        return CheckResult(
+            check_id="schema_alignment",
+            status=CheckStatus.FAIL if should_fail_schema else CheckStatus.WARN,
+            message=(
+                f"Schema drift detected: missing_in_current={len(missing_in_current)}, "
+                f"extra_in_current={len(extra_in_current)}, dtype_shifts={len(dtype_shifts)}."
+            ),
+            metric=len(missing_in_current) + len(dtype_shifts),
+            check_version="1",
+            sufficient_evidence=True,
+            details={
+                "missing_in_current": missing_in_current,
+                "extra_in_current": extra_in_current,
+                "dtype_shifts": dtype_shifts,
+            },
+        )
+    return CheckResult(
+        check_id="schema_alignment",
+        status=CheckStatus.PASS,
+        message=f"All {len(ref_cols)} reference column(s) present with matching dtypes (extra={len(extra_in_current)}).",
+        metric=0,
+        check_version="1",
+        sufficient_evidence=True,
+        details={"extra_in_current": extra_in_current},
+    )
+
+
 def _build_drift_checks(
     *,
     common_cols: list[str],
@@ -530,130 +678,25 @@ def _build_drift_checks(
     cur_sampled: pd.DataFrame,
     seed: int,
 ) -> tuple[CheckResult, CheckResult, CheckResult, CheckResult]:
-    if not common_cols:
-        feat_check = CheckResult(
-            check_id="feature_drift",
-            status=CheckStatus.SKIPPED,
-            message="Feature drift skipped: zero common non-excluded columns between reference and current data.",
-            check_version="1",
-            sufficient_evidence=False,
-            evidence={"ref_rows": ref_total_rows, "current_rows": cur_total_rows},
-        )
-    elif drifted_features:
-        should_fail = drift_policy.fail_on_drift or bool(critical_drifted)
-        crit_note = f"; critical feature(s) affected: {', '.join(critical_drifted)}" if critical_drifted else ""
-        msg = (
-            f"Detected distribution shift in {len(drifted_features)}/{len(common_cols)} feature(s): "
-            f"{', '.join(drifted_features[:10])}{crit_note}."
-        )
-        if sample_note:
-            msg += f" Note: {sample_note}."
-        feat_check = CheckResult(
-            check_id="feature_drift",
-            status=CheckStatus.FAIL if should_fail else CheckStatus.WARN,
-            message=msg,
-            metric=len(drifted_features),
-            threshold=0 if should_fail else None,
-            check_version="1",
-            sufficient_evidence=len(small_sample_features) < len(common_cols),
-            evidence={
-                "ref_rows": ref_total_rows,
-                "current_rows": cur_total_rows,
-                "features_tested": len(common_cols),
-                "fdr_alpha": drift_policy.fdr_alpha,
-                "fail_on_drift": drift_policy.fail_on_drift,
-            },
-            details={"drifted_features": drifted_features, "critical_drifted": critical_drifted},
-        )
-    else:
-        status = CheckStatus.PASS if len(small_sample_features) < len(common_cols) else CheckStatus.SKIPPED
-        msg = (
-            f"No significant or practical drift detected across {len(common_cols)} feature(s)."
-            if status == CheckStatus.PASS
-            else f"All {len(common_cols)} feature(s) had fewer than {drift_policy.min_samples_for_significance} non-null rows for significance testing."
-        )
-        feat_check = CheckResult(
-            check_id="feature_drift",
-            status=status,
-            message=msg,
-            metric=0,
-            check_version="1",
-            sufficient_evidence=status == CheckStatus.PASS,
-            evidence={
-                "ref_rows": ref_total_rows,
-                "current_rows": cur_total_rows,
-                "features_tested": len(common_cols),
-                "small_sample_features": small_sample_features,
-            },
-        )
-
-    if not categorical_unseen_rates:
-        unseen_check = CheckResult(
-            check_id="unseen_categories",
-            status=CheckStatus.NOT_APPLICABLE,
-            message="Unseen-category check not applicable: no categorical features present.",
-            check_version="1",
-        )
-    else:
-        worst_cat_col, worst_unseen_rate, _ = max(categorical_unseen_rates, key=lambda x: x[1])
-        offending_unseen = [c for c, _, flag in categorical_unseen_rates if flag]
-        if offending_unseen:
-            crit_unseen = sorted(set(offending_unseen) & critical_set)
-            should_fail_unseen = drift_policy.fail_on_drift or bool(crit_unseen)
-            unseen_check = CheckResult(
-                check_id="unseen_categories",
-                status=CheckStatus.FAIL if should_fail_unseen else CheckStatus.WARN,
-                message=(
-                    f"Unseen category rate reached {worst_unseen_rate:.4f} in '{worst_cat_col}' "
-                    f"(> max_unseen_category_rate={drift_policy.max_unseen_category_rate:.4f})."
-                ),
-                metric=round(worst_unseen_rate, 6),
-                threshold=drift_policy.max_unseen_category_rate,
-                check_version="1",
-                sufficient_evidence=True,
-                details={"offending_columns": offending_unseen},
-            )
-        else:
-            unseen_check = CheckResult(
-                check_id="unseen_categories",
-                status=CheckStatus.PASS,
-                message=f"Max unseen category rate={worst_unseen_rate:.4f} <= {drift_policy.max_unseen_category_rate:.4f}.",
-                metric=round(worst_unseen_rate, 6),
-                threshold=drift_policy.max_unseen_category_rate,
-                check_version="1",
-                sufficient_evidence=True,
-            )
-
-    if missing_in_current or dtype_shifts:
-        crit_schema = sorted((set(missing_in_current) | set(dtype_shifts)) & critical_set)
-        should_fail_schema = drift_policy.fail_on_drift or bool(crit_schema)
-        schema_check = CheckResult(
-            check_id="schema_alignment",
-            status=CheckStatus.FAIL if should_fail_schema else CheckStatus.WARN,
-            message=(
-                f"Schema drift detected: missing_in_current={len(missing_in_current)}, "
-                f"extra_in_current={len(extra_in_current)}, dtype_shifts={len(dtype_shifts)}."
-            ),
-            metric=len(missing_in_current) + len(dtype_shifts),
-            check_version="1",
-            sufficient_evidence=True,
-            details={
-                "missing_in_current": missing_in_current,
-                "extra_in_current": extra_in_current,
-                "dtype_shifts": dtype_shifts,
-            },
-        )
-    else:
-        schema_check = CheckResult(
-            check_id="schema_alignment",
-            status=CheckStatus.PASS,
-            message=f"All {len(ref_cols)} reference column(s) present with matching dtypes (extra={len(extra_in_current)}).",
-            metric=0,
-            check_version="1",
-            sufficient_evidence=True,
-            details={"extra_in_current": extra_in_current},
-        )
-
+    feat_check = _build_feature_drift_check(
+        common_cols=common_cols,
+        drifted_features=drifted_features,
+        critical_drifted=critical_drifted,
+        small_sample_features=small_sample_features,
+        sample_note=sample_note,
+        ref_total_rows=ref_total_rows,
+        cur_total_rows=cur_total_rows,
+        drift_policy=drift_policy,
+    )
+    unseen_check = _build_unseen_category_check(categorical_unseen_rates, critical_set, drift_policy)
+    schema_check = _build_schema_alignment_check(
+        ref_cols=ref_cols,
+        missing_in_current=missing_in_current,
+        extra_in_current=extra_in_current,
+        dtype_shifts=dtype_shifts,
+        critical_set=critical_set,
+        drift_policy=drift_policy,
+    )
     if multivariate and ref_sampled is not None:
         multi_check = _run_domain_classifier_drift(
             ref_sampled, cur_sampled, common_cols, policy=drift_policy, seed=seed
@@ -673,7 +716,6 @@ def _build_drift_checks(
             message="Multivariate domain-classifier check not enabled (pass --multivariate to run).",
             check_version="1",
         )
-
     return feat_check, unseen_check, schema_check, multi_check
 
 

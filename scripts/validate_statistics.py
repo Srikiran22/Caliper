@@ -447,7 +447,7 @@ def simulate_group_and_slice_fdr(
             "slice_cols": ("cat1",),
             "expect": "alt",
         },
-        # 5. Expanded Phase 5A.1 scenarios: G=4, G=6 unequal, high heterogeneity, heavy imbalance (G_eff<4), partial null, near-threshold
+        # Clustered worst-slice scenarios: G=4, G=6 unequal, high heterogeneity, heavy imbalance (G_eff<4), partial null, near-threshold
         {
             "scenario": "cluster_null_g4_group_boot",
             "kind": "cluster_null",

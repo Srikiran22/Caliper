@@ -118,8 +118,7 @@ def _extract_imported_modules(
     extracted: list[tuple[int, str, list[str]]] = []
     for node in nodes:
         if isinstance(node, ast.Import):
-            for alias in node.names:
-                extracted.append((node.lineno, alias.name, []))
+            extracted.extend((node.lineno, alias.name, []) for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
             resolved = _resolve_import_from_module(path, node, base_root=base_root)
             names = [alias.name for alias in node.names]
@@ -143,17 +142,15 @@ def _extract_private_caliper_attr_accesses(path: Path, *, base_root: Path | None
                 for alias in node.names:
                     caliper_aliases[alias.asname or alias.name] = f"{resolved}.{alias.name}"
 
-    hits: list[tuple[int, str]] = []
-    for node in ast.walk(tree):
-        if (
-            isinstance(node, ast.Attribute)
-            and node.attr.startswith("_")
-            and not node.attr.startswith("__")
-            and isinstance(node.value, ast.Name)
-            and node.value.id in caliper_aliases
-        ):
-            hits.append((node.lineno, f"{caliper_aliases[node.value.id]}.{node.attr}"))
-    return hits
+    return [
+        (node.lineno, f"{caliper_aliases[node.value.id]}.{node.attr}")
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Attribute)
+        and node.attr.startswith("_")
+        and not node.attr.startswith("__")
+        and isinstance(node.value, ast.Name)
+        and node.value.id in caliper_aliases
+    ]
 
 
 def _find_import_cycles(files: list[Path], *, base_root: Path | None = None) -> list[str]:
@@ -290,11 +287,11 @@ class ArchitectureBoundaryTests(unittest.TestCase):
                         and target_layer is None
                         and any(name in WORKBENCH_LAYER_DEPS for name in imported_names)
                     ):
-                        for name in imported_names:
-                            if name in WORKBENCH_LAYER_DEPS and name != src_layer and name not in allowed_layers:
-                                violations.append(
-                                    f"{rel}:{lineno}: workbench.{src_layer} must not depend on workbench.{name} ('workbench.{name}')"
-                                )
+                        violations.extend(
+                            f"{rel}:{lineno}: workbench.{src_layer} must not depend on workbench.{name} ('workbench.{name}')"
+                            for name in imported_names
+                            if name in WORKBENCH_LAYER_DEPS and name != src_layer and name not in allowed_layers
+                        )
                     elif (
                         src_layer is not None
                         and target_layer in WORKBENCH_LAYER_DEPS

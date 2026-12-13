@@ -406,9 +406,11 @@ class PDFPIIRedactionTests(unittest.TestCase):
                 if isinstance(item, Paragraph):
                     captured_text.append(item.text)
                 elif isinstance(item, Table):
-                    for row in item._cellvalues:
-                        for cell in row:
-                            captured_text.append(cell.text if isinstance(cell, Paragraph) else str(cell))
+                    captured_text.extend(
+                        cell.text if isinstance(cell, Paragraph) else str(cell)
+                        for row in item._cellvalues
+                        for cell in row
+                    )
             return orig_build(doc_self, flowables, *args, **kwargs)
 
         # Create dataset with sensitive SSN column
