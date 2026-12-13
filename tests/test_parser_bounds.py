@@ -733,6 +733,31 @@ class JSONAndJSONLStreamingHardeningTests(unittest.TestCase):
         df_cp = read_tabular(io.BytesIO(cp1252_payload), filename="cp1252.jsonl")
         self.assertEqual(df_cp["city"].tolist(), ["München", "Café"])
 
+    def test_multichunk_delimited_reader_reserves_concat_headroom(self):
+        from caliper.io.bounds import _read_chunked_delimited_buffer
+
+        rows = "\n".join(f"{i},val_{i}" for i in range(6))
+        payload = f"a,b\n{rows}\n".encode()
+        orig_read_csv = pd.read_csv
+
+        def _small_chunks(*args, **kwargs):
+            if "chunksize" in kwargs:
+                kwargs["chunksize"] = 2
+            return orig_read_csv(*args, **kwargs)
+
+        single_chunk_df = orig_read_csv(io.BytesIO(payload))
+        total_bytes = int(single_chunk_df.memory_usage(index=True, deep=True).sum())
+        # Cap just above total_bytes (1.1x) passes single-chunk, but multi-chunk (2x concat) must reject.
+        with (
+            patch("caliper.io.bounds.pd.read_csv", side_effect=_small_chunks),
+            patch("workbench.config.limits.ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES", int(total_bytes * 1.1)),
+        ):
+            with self.assertRaisesRegex(ValueError, "concatenation headroom"):
+                _read_chunked_delimited_buffer(
+                    io.BytesIO(payload),
+                    limits_mod=__import__("workbench.config.limits", fromlist=["ResourcePolicy"]),
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

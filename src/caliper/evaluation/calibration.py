@@ -9,6 +9,7 @@ from typing import Any
 import numpy as np
 from sklearn.metrics import brier_score_loss, log_loss
 
+from caliper.evaluation.thresholds import validate_probability_array
 from caliper.policy import EvaluationPolicy
 from caliper.results import CheckResult, CheckStatus
 
@@ -146,15 +147,18 @@ def compute_calibration_metrics(
     Raises:
         ValueError: If arrays are empty, ``binning`` is unsupported, or probabilities are non-finite.
     """
-    if len(y_true) == 0:
+    if isinstance(n_bins, bool) or not isinstance(n_bins, int) or n_bins < 1:
+        raise ValueError(f"n_bins must be an integer >= 1; got {n_bins!r}")
+    y_true_arr = np.asarray(y_true)
+    if y_true_arr.ndim != 1:
+        raise ValueError(f"Expected 1-D y_true array, got shape {y_true_arr.shape}.")
+    if len(y_true_arr) == 0:
         raise ValueError("Cannot compute calibration metrics on empty arrays.")
     norm_binning = binning.strip().lower()
     if norm_binning not in {"uniform", "quantile"}:
         raise ValueError(f"binning must be 'uniform' or 'quantile'; got {binning!r}")
-    y_bin = (np.asarray(y_true) == positive_class).astype(int)
-    probs = np.clip(np.asarray(y_prob_pos, dtype=float), 0.0, 1.0)
-    if not np.isfinite(probs).all():
-        raise ValueError("Predicted probabilities contain non-finite values.")
+    y_bin = (y_true_arr == positive_class).astype(int)
+    probs = validate_probability_array(y_prob_pos, expected_len=len(y_true_arr), require_1d=True)
 
     brier = float(brier_score_loss(y_bin, probs))
     clipped = np.clip(probs, 1e-15, 1.0 - 1e-15)

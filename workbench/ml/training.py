@@ -23,6 +23,8 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
 import workbench.ml.contracts as contracts
+from caliper.evaluation.estimators import enforce_encoded_cell_limit
+from caliper.splitting.strategies import looks_like_datetime_series, sort_frame_by_time
 from workbench.config.logging import get_logger, timed_operation
 from workbench.ml.evaluation import (
     evaluate_classification,
@@ -63,13 +65,16 @@ def _validate_training_inputs(
     return clean_df
 
 
+def _detect_temporal_columns(df: pd.DataFrame) -> list[str]:
+    """Return datetime64 or parseable timestamp-string columns in frame column order."""
+    return [col for col in df.columns if looks_like_datetime_series(df[col])]
+
+
 def _build_temporal_warning(df: pd.DataFrame | None, time_series_cv: bool) -> str | None:
-    """Warn when datetime columns or DatetimeIndex are present without TimeSeriesSplit."""
+    """Warn when datetime columns are present without TimeSeriesSplit, or vice versa."""
     if df is None:
         return None
-    has_temporal = isinstance(df.index, pd.DatetimeIndex) or any(
-        pd.api.types.is_datetime64_any_dtype(df[col]) for col in df.columns
-    )
+    has_temporal = isinstance(df.index, pd.DatetimeIndex) or bool(_detect_temporal_columns(df))
     if has_temporal and not time_series_cv:
         return (
             "Temporal data detected: The dataset contains datetime features or a DatetimeIndex. "
@@ -77,16 +82,21 @@ def _build_temporal_warning(df: pd.DataFrame | None, time_series_cv: bool) -> st
             "observations and may produce overly optimistic estimates due to temporal autocorrelation. "
             "Consider enabling TimeSeriesSplit."
         )
+    if time_series_cv and not has_temporal:
+        return (
+            "TimeSeriesSplit enabled without a parseable datetime column or DatetimeIndex; "
+            "training and evaluation will preserve existing row order."
+        )
     return None
 
 
 def _sort_chronologically(clean_df: pd.DataFrame) -> pd.DataFrame:
     """Sort rows chronologically when TimeSeriesSplit is enabled."""
-    datetime_cols = [col for col in clean_df.columns if pd.api.types.is_datetime64_any_dtype(clean_df[col])]
     if isinstance(clean_df.index, pd.DatetimeIndex):
         return clean_df.sort_index(kind="mergesort")
-    if datetime_cols:
-        return clean_df.sort_values(by=datetime_cols[0], kind="mergesort")
+    temporal_cols = _detect_temporal_columns(clean_df)
+    if temporal_cols:
+        return sort_frame_by_time(clean_df, temporal_cols[0])
     return clean_df
 
 
@@ -129,19 +139,13 @@ def _enforce_encoded_cell_limit(
     categorical_features: list[str],
 ) -> None:
     """Block dense one-hot encoding matrices that exceed ML_MAX_TRAIN_CELLS."""
-    estimated_encoded_columns = len(numeric_features) + sum(
-        max(int(X[col].nunique(dropna=True)), 1) for col in categorical_features
+    enforce_encoded_cell_limit(
+        len(clean_df),
+        X,
+        numeric_features,
+        categorical_features,
+        max_cells=contracts.ML_MAX_TRAIN_CELLS,
     )
-    max_cells = contracts.ML_MAX_TRAIN_CELLS
-    if len(clean_df) * estimated_encoded_columns > max_cells:
-        high_card = [col for col in categorical_features if X[col].nunique(dropna=True) > 50]
-        hint = f" (high-cardinality features: {', '.join(high_card)})" if high_card else ""
-        raise ValueError(
-            f"Training on {len(clean_df):,} rows with estimated {estimated_encoded_columns:,} "
-            f"encoded features ({len(clean_df) * estimated_encoded_columns:,} cells) exceeds the "
-            f"{max_cells:,}-cell safety limit{hint}. One-hot encoding would risk memory "
-            "exhaustion. Sample the dataset, reduce features, or drop high-cardinality categories."
-        )
 
 
 def _split_train_test(
@@ -269,6 +273,7 @@ def train_and_evaluate_model(
             clean_df = _sort_chronologically(clean_df)
 
         y = _prepare_target(clean_df, target_col, problem_type, test_size)
+        datetime_features = [col for col in feature_cols if pd.api.types.is_datetime64_any_dtype(clean_df[col])]
         X = clean_df[feature_cols].copy()
         _datetime_to_epoch(X)
 
@@ -329,6 +334,7 @@ def train_and_evaluate_model(
             )
 
         res.update(extract_feature_schema(X_train, feature_cols, numeric_features, categorical_features))
+        res["datetime_features"] = datetime_features
         res.update(
             extract_feature_importances(
                 pipe, numeric_features, categorical_features, feature_cols, res.get("problem_type")

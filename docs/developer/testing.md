@@ -50,12 +50,6 @@
 
 ## 3. Running checks & CI parity
 
-```bash
-ruff check .
-mypy workbench pages app.py scripts src/caliper benchmarks
-python scripts/verify_pipeline.py --check-only
-pytest --cov=workbench --cov=src/caliper --cov-report=term-missing --cov-fail-under=80
-mkdocs build --strict
-```
+Run `make gate` (`scripts/check_gate.sh` on POSIX, `scripts/check_gate.ps1` on Windows PowerShell) or individual `Makefile` targets (`make lint`, `make typecheck`, `make verify`, `make docs`, `make test`; see [Development Setup](setup.md)).
 
 GitHub Actions (`.github/workflows/ci.yml`) enforces parallel jobs across `lint-and-types`, `docs`, `tests` (Python `3.11`, `3.12`, `3.13`), and `docker-build`.

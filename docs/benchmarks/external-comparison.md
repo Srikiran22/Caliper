@@ -51,6 +51,6 @@ Comparing `caliper.evaluation.evaluate_slices` against Deepchecks `WeakSegmentsP
 
 ## 4. Capability & Limitation Summary
 
-1. **What Caliper provides uniquely:** Paired `compare-splits` optimism quantification with overlap-adjusted Bartlett HAC intervals (`overlap_hac_t`), FWER-controlled simultaneous worst-slice gates with cluster bootstrap, cross-fitted calibration noise-floor checks (`debiased_rms_ce`, `INCONCLUSIVE` on underpowered holdouts), Ed25519 signed release bundles, and native Python `3.11–3.15` compatibility.
+1. **What Caliper provides uniquely:** Paired `compare-splits` optimism quantification with overlap-adjusted Bartlett HAC intervals (`overlap_hac_t`), FWER-controlled simultaneous worst-slice gates with cluster bootstrap, cross-fitted calibration noise-floor checks (`debiased_rms_ce`, `INCONCLUSIVE` on underpowered holdouts), Ed25519 signed release bundles, and CI-verified Python `3.11–3.13` compatibility (newer versions may work where wheels exist).
 2. **Where competitors lead:** Deepchecks offers broader model-training suites (`BoostingOverfit`, `TrainTestPerformance` multi-model comparisons) and HTML visual widgets; Evidently provides hosted dashboard UIs, multi-metric LLM/text drift suites, and production monitoring time-series storage.
 3. **What ALL three tools miss:** Sub-threshold perturbed near-duplicates (`10^{-3}\sigma` noise), bijectively obfuscated entity keys (`F8_renamed_group_ids`), causal/label-free concept drift without ground-truth labels, and finite-sample L1 calibration noise on tiny imbalanced cohorts.

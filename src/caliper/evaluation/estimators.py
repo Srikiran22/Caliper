@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import inspect
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import numpy as np
@@ -20,6 +21,8 @@ from sklearn.linear_model import LinearRegression, LogisticRegression, Ridge
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
+
+from caliper.io.limits import ML_MAX_TRAIN_CELLS
 
 _CLASSIFIER_FACTORIES: dict[str, Callable[[int], BaseEstimator]] = {
     "logistic_regression": lambda seed: LogisticRegression(max_iter=1000, random_state=seed, class_weight="balanced"),
@@ -164,6 +167,31 @@ def non_finite_columns(frame: pd.DataFrame, columns: list[str]) -> list[str]:
     return bad
 
 
+def enforce_encoded_cell_limit(
+    n_rows: int,
+    frame: pd.DataFrame,
+    numeric_features: Sequence[str],
+    categorical_features: Sequence[str],
+    *,
+    max_cells: int | None = None,
+) -> None:
+    """Reject dense one-hot matrices whose estimated cell count exceeds ``max_cells``."""
+    limit = ML_MAX_TRAIN_CELLS if max_cells is None else max_cells
+    estimated_encoded_columns = len(numeric_features) + sum(
+        max(int(frame[col].nunique(dropna=True)), 1) for col in categorical_features
+    )
+    estimated_cells = int(n_rows) * estimated_encoded_columns
+    if estimated_cells > limit:
+        high_card = [col for col in categorical_features if frame[col].nunique(dropna=True) > 50]
+        hint = f" (high-cardinality features: {', '.join(high_card)})" if high_card else ""
+        raise ValueError(
+            f"Training on {n_rows:,} rows with estimated {estimated_encoded_columns:,} "
+            f"encoded features ({estimated_cells:,} cells) exceeds the "
+            f"{limit:,}-cell safety limit{hint}. One-hot encoding would risk memory "
+            "exhaustion. Sample the dataset, reduce features, or drop high-cardinality categories."
+        )
+
+
 def build_preprocessor(numeric_features: list[str], categorical_features: list[str]) -> ColumnTransformer:
     """Build fold-isolated preprocessing for numeric and categorical predictors."""
     num_tf = Pipeline(steps=[("imputer", SimpleImputer(strategy="median")), ("scaler", StandardScaler())])
@@ -206,10 +234,18 @@ def build_estimator_factory(
         )
 
     if callable(model):
-        try:
+        sig = inspect.signature(model)
+        positional = [
+            p
+            for p in sig.parameters.values()
+            if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        ]
+        has_var_pos = any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in sig.parameters.values())
+        takes_seed = has_var_pos or len(positional) >= 1
+        if takes_seed:
             probe = model(seed)  # type: ignore[call-arg]
             zero_arg: Callable[[], Any] = lambda: model(seed)  # type: ignore[call-arg]  # noqa: E731
-        except TypeError:
+        else:
             probe = model()  # type: ignore[call-arg]
             zero_arg = lambda: model()  # type: ignore[call-arg]  # noqa: E731
         if isinstance(probe, Pipeline):

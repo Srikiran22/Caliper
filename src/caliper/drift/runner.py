@@ -38,6 +38,7 @@ from caliper.drift.profile import (
     sample_frame_bounded,
     save_reference_profile,
 )
+from caliper.evaluation.estimators import enforce_encoded_cell_limit
 from caliper.fingerprint import (
     environment_metadata,
     input_metadata,
@@ -123,6 +124,18 @@ def _run_domain_classifier_drift(
             status=CheckStatus.NOT_APPLICABLE,
             message="No usable common features for multivariate domain-classifier check.",
             check_version="1",
+        )
+
+    try:
+        enforce_encoded_cell_limit(len(X_comb), X_comb, num_cols, cat_cols)
+    except ValueError as exc:
+        return CheckResult(
+            check_id="multivariate_drift",
+            status=CheckStatus.SKIPPED,
+            message=f"Multivariate domain-classifier check skipped: {exc}",
+            check_version="1",
+            sufficient_evidence=False,
+            evidence={"ref_rows": int(len(ref_df)), "current_rows": int(len(cur_df))},
         )
 
     pipe = Pipeline(

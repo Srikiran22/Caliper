@@ -96,7 +96,7 @@ with tab_univariate:
             st.dataframe(stats_df, width="stretch", hide_index=True)
 
         if cat_cols:
-            st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
+            st.space("small")
             section_card_header("Categorical Dimension Cardinality", "Unique levels and top frequency metrics")
             cat_summary = []
             for c in cat_cols:

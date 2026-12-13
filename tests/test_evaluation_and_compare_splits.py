@@ -900,3 +900,101 @@ class Phase3EvaluationTests(unittest.TestCase):
         self.assertEqual(spy.call_count, 2)
         for call in spy.call_args_list:
             self.assertEqual(call.kwargs.get("seed"), 123)
+
+    def test_temporal_sorting_parses_non_zero_padded_and_mixed_tz_strings(self) -> None:
+        from caliper.splitting.strategies import time_holdout_split
+
+        # Lexical order would put "2025-1-10" before "2025-1-2"; temporal parsing must sort chronologically.
+        dates = [f"2025-1-{day}" for day in range(1, 25)]
+        df = pd.DataFrame(
+            {
+                "ts": dates,
+                "x1": np.arange(24, dtype=float),
+                "target": ([0, 1] * 12),
+            }
+        ).sample(frac=1.0, random_state=7)
+
+        tr, te = time_holdout_split(df, time_col="ts", test_size=0.25)
+        self.assertLess(
+            pd.to_datetime(tr["ts"], format="mixed", utc=True).max(),
+            pd.to_datetime(te["ts"], format="mixed", utc=True).min(),
+        )
+
+        # Mixed timezone strings in evaluate(strategy="time") and compare_splits(strategy="time")
+        mixed_tz = [
+            f"2025-01-{day:02d}T12:00:00+02:00" if day % 2 == 0 else f"2025-01-{day:02d}T10:00:00Z"
+            for day in range(1, 31)
+        ]
+        df_tz = pd.DataFrame(
+            {
+                "ts": mixed_tz,
+                "x1": np.linspace(0.0, 1.0, 30),
+                "x2": np.linspace(1.0, 0.0, 30),
+                "y": np.linspace(0.0, 10.0, 30),
+            }
+        ).sample(frac=1.0, random_state=11)
+
+        rep = evaluate(df_tz, target_col="y", strategy="time", time_col="ts", model="ridge", test_size=0.2)
+        self.assertEqual(rep.strategy, "time")
+
+        cmp_rep = compare_splits(
+            df_tz,
+            target_col="y",
+            strategy="time",
+            time_col="ts",
+            model="ridge",
+            n_repeats=3,
+            include_timestamp=False,
+        )
+        self.assertEqual(cmp_rep.safe_strategy, "time")
+
+    def test_encoded_cell_budget_blocks_high_cardinality_dense_ohe(self) -> None:
+        df = pd.DataFrame(
+            {
+                "high_card": [f"cat_{i}" for i in range(60)],
+                "x": np.linspace(0.0, 1.0, 60),
+                "y": [0, 1] * 30,
+            }
+        )
+        with mock.patch("caliper.evaluation.estimators.ML_MAX_TRAIN_CELLS", 500):
+            with self.assertRaisesRegex(ValueError, "cell safety limit"):
+                evaluate(df, target_col="y", strategy="stratified", model="logistic_regression")
+            with self.assertRaisesRegex(ValueError, "cell safety limit"):
+                compare_splits(
+                    df.assign(grp=[f"g_{i // 2}" for i in range(60)]),
+                    target_col="y",
+                    strategy="group",
+                    group_col="grp",
+                    n_repeats=2,
+                )
+
+    def test_callable_estimator_factory_does_not_mask_internal_typeerror(self) -> None:
+        from caliper.evaluation.estimators import build_estimator_factory
+
+        calls = 0
+
+        def broken_factory(seed: int) -> LogisticRegression:
+            nonlocal calls
+            calls += 1
+            raise TypeError(f"internal factory bug for seed={seed}")
+
+        with self.assertRaisesRegex(TypeError, "internal factory bug"):
+            build_estimator_factory(
+                broken_factory,
+                problem_type="Classification",
+                numeric_features=["x"],
+                categorical_features=[],
+                seed=42,
+            )
+        self.assertEqual(calls, 1)
+
+    def test_calibration_metrics_rejects_non_finite_and_out_of_range_before_clipping(self) -> None:
+        y = np.array([0, 1, 0, 1])
+        with self.assertRaisesRegex(ValueError, "non-finite"):
+            compute_calibration_metrics(y, np.array([0.2, np.inf, 0.4, 0.8]), positive_class=1)
+        with self.assertRaisesRegex(ValueError, r"\[0\.0, 1\.0\]"):
+            compute_calibration_metrics(y, np.array([-0.2, 0.5, 0.4, 1.2]), positive_class=1)
+        with self.assertRaisesRegex(ValueError, "n_bins"):
+            compute_calibration_metrics(y, np.array([0.2, 0.5, 0.4, 0.8]), positive_class=1, n_bins=0)
+        with self.assertRaisesRegex(ValueError, "Expected 4 probability rows"):
+            compute_calibration_metrics(y, np.array([0.2, 0.5]), positive_class=1)

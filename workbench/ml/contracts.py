@@ -4,13 +4,12 @@ from __future__ import annotations
 
 from typing import Any, Literal, TypedDict
 
+from caliper.io.limits import ML_MAX_TRAIN_CELLS as ML_MAX_TRAIN_CELLS
+
 # joblib bundles unpickle arbitrary Python -- only ever load files you (or a
 # trusted trainer) produced. See SECURITY.md and README.md.
 MODEL_BUNDLE_VERSION = 1
 
-# Training cells above this risk multi-minute hangs in a blocking spinner;
-# users can sample or raise the constant consciously.
-ML_MAX_TRAIN_CELLS = 5_000_000
 MAX_MODEL_FILE_SIZE = 100 * 1024 * 1024  # 100 MB ceiling against decompression bombs
 
 
@@ -80,6 +79,7 @@ class ModelArtifactBundle(TypedDict, total=False):
     target_col: str | None
     target_column: str | None
     feature_cols: list[str]
+    datetime_features: list[str]
     numeric_features: list[str]
     categorical_features: list[str]
     decision_threshold: float

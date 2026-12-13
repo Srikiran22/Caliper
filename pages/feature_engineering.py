@@ -245,11 +245,10 @@ if active_fe_df is not None and active_fe_df.shape != df.shape:
         )
         st.dataframe(active_fe_df.head(10), width="stretch", hide_index=True)
 
-        c_save1, c_save2, c_save3 = st.columns([2, 1, 1])
+        c_save1, c_save2, c_save3 = st.columns([2, 1, 1], vertical_alignment="bottom")
         with c_save1:
             save_name_input = st.text_input("Save engineered dataset as", value=f"engineered_{selected_file}")
         with c_save2:
-            st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
             if st.button("Save & Activate Dataset", type="primary", key="btn_save_fe_dataset"):
                 try:
                     target_name = save_name_input.strip() or f"engineered_{selected_file}"
@@ -261,7 +260,6 @@ if active_fe_df is not None and active_fe_df.shape != df.shape:
                 except Exception as save_err:
                     st.error(f"Save failed: {save_err}")
         with c_save3:
-            st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
             if st.button("Discard Changes", key="btn_reset_fe_dataset"):
                 st.session_state["fe_working_df"] = df.copy()
                 st.rerun()

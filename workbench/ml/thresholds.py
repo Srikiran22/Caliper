@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from collections.abc import Sequence
 from typing import Any
 
@@ -17,7 +16,12 @@ from sklearn.metrics import (
     recall_score,
 )
 
-from caliper.evaluation import infer_default_positive_class, resolve_positive_class
+from caliper.evaluation import (
+    infer_default_positive_class,
+    resolve_positive_class,
+    validate_binary_threshold,
+    validate_probability_array,
+)
 
 __all__ = [
     "apply_binary_threshold",
@@ -50,11 +54,7 @@ def apply_binary_threshold(
     positive_class: Any | None = None,
 ) -> np.ndarray:
     """Apply a probability cutoff for binary classification, falling back only when predict_proba is unsupported."""
-    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not math.isfinite(float(threshold)):
-        raise ValueError(f"Decision threshold must be a finite number, got {threshold!r}.")
-    cutoff = float(threshold)
-    if not (0.0 <= cutoff <= 1.0):
-        raise ValueError(f"Decision threshold must be within [0.0, 1.0], got {threshold!r}.")
+    cutoff = validate_binary_threshold(threshold)
 
     target_classes = _resolve_estimator_classes(pipeline, classes)
     pos_class = resolve_positive_class(target_classes, positive_class)
@@ -66,8 +66,8 @@ def apply_binary_threshold(
     except (AttributeError, NotImplementedError):
         return np.asarray(pipeline.predict(X))
 
-    proba_arr = np.asarray(proba)
-    if proba_arr.ndim != 2 or proba_arr.shape[1] != 2 or proba_arr.shape[0] != len(X):
+    proba_arr = validate_probability_array(proba, expected_len=len(X), n_classes=2)
+    if proba_arr.ndim != 2 or proba_arr.shape[1] != 2:
         raise ValueError(f"Expected binary predict_proba output with shape ({len(X)}, 2), got {proba_arr.shape}.")
 
     pos_idx = target_classes.index(pos_class)
@@ -84,6 +84,7 @@ def evaluate_threshold_metrics(
     positive_class: Any | None = None,
 ) -> dict[str, Any]:
     """Calculate classification metrics at an arbitrary decision threshold for binary targets."""
+    cutoff = validate_binary_threshold(threshold)
     classes_list = list(classes)
     if len(classes_list) != 2:
         raise ValueError("Decision threshold tuning is only supported for binary classification.")
@@ -92,12 +93,12 @@ def evaluate_threshold_metrics(
     pos_idx = classes_list.index(pos_class)
     neg_idx = 1 - pos_idx
 
-    proba_arr = np.asarray(y_proba)
+    y_true_arr = np.asarray(y_true)
+    proba_arr = validate_probability_array(y_proba, expected_len=len(y_true_arr))
     if proba_arr.ndim == 2 and proba_arr.shape[1] != len(classes_list):
         raise ValueError(f"Expected y_proba with {len(classes_list)} columns, got shape {proba_arr.shape}.")
     pos_prob = proba_arr[:, pos_idx] if proba_arr.ndim > 1 else proba_arr
-    y_pred = np.where(pos_prob >= threshold, classes_list[pos_idx], classes_list[neg_idx])
-    y_true_arr = np.asarray(y_true)
+    y_pred = np.where(pos_prob >= cutoff, classes_list[pos_idx], classes_list[neg_idx])
     y_true_pos = y_true_arr == pos_class
     y_pred_pos = y_pred == pos_class
 

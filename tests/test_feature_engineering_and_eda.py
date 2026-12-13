@@ -64,6 +64,25 @@ class FeatureEngineeringTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             encode_features(self.df, ["cat_low"], "target-encoding")
 
+    def test_encode_features_preserves_missing_separately_from_literal_nan_string(self):
+        df_nan = pd.DataFrame(
+            {
+                "cat": ["a", "nan", np.nan, None, pd.NA, "b"],
+            }
+        )
+        oh_df, oh_cols = encode_features(df_nan, ["cat"], "onehot")
+        self.assertIn("cat_nan", oh_cols)
+        # Only row 1 (literal "nan") should have cat_nan == 1; actual missing rows 2..4 must be 0
+        self.assertEqual(oh_df["cat_nan"].tolist(), [0, 1, 0, 0, 0, 0])
+
+        ord_df, _ = encode_features(df_nan, ["cat"], "ordinal")
+        encoded = ord_df["cat_encoded"].tolist()
+        # Literal "nan" (row 1) has a distinct non-negative category code vs missing sentinel (-2.0) on rows 2..4
+        self.assertGreaterEqual(encoded[1], 0.0)
+        self.assertEqual(encoded[2], -2.0)
+        self.assertEqual(encoded[3], -2.0)
+        self.assertEqual(encoded[4], -2.0)
+
     def test_transform_power_handles_negative_values_and_methods(self):
         log_df, log_cols = transform_power(self.df, ["num_b"], "log1p")
         self.assertEqual(log_cols, ["num_b_log1p"])

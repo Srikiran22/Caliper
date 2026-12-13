@@ -136,7 +136,7 @@ def release_check(
     Args:
         bundle_dir: Signed (or policy-permitted unsigned) release bundle directory.
         policy: :class:`~caliper.policy.ReleasePolicy` or external ``caliper.toml`` path
-            (when ``None``, uses workspace ``./caliper.toml`` if present or strict defaults;
+            (when ``None``, uses built-in strict :class:`~caliper.policy.ReleasePolicy` defaults;
             never loads untrusted ``policy.toml`` from inside ``bundle_dir``).
         keyring: Pinned ``trusted-keys.json`` path used for signature verification.
         output_path: Optional destination JSON file where decision evidence is recorded.

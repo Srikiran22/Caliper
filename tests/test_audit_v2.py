@@ -539,6 +539,49 @@ class TemporalV2ContractProxySchemaTests(unittest.TestCase):
         self.assertAlmostEqual(res.metric, 0.92, places=2)
         self.assertEqual(res.threshold, 0.90)
 
+    def test_temporal_audit_auxiliary_nulls_emit_skipped_or_warn_and_track_coverage(self) -> None:
+        from caliper import CheckStatus
+        from caliper.audit import check_temporal_leakage
+
+        tr_all_null_label = pd.DataFrame(
+            {
+                "obs": ["2025-01-01", "2025-01-02"],
+                "label_end": [None, None],
+            }
+        )
+        te = pd.DataFrame({"obs": ["2025-01-10", "2025-01-11"]})
+        res_skip = check_temporal_leakage(tr_all_null_label, te, time_col="obs", label_end_col="label_end")
+        self.assertEqual(res_skip.status, CheckStatus.SKIPPED)
+        self.assertFalse(res_skip.sufficient_evidence)
+
+        # Partial auxiliary nulls exceeding max_null_rate emit WARN and record evaluated counts
+        tr_partial = pd.DataFrame(
+            {
+                "obs": ["2025-01-01", "2025-01-02", "2025-01-03", "2025-01-04"],
+                "pred": ["2025-01-02", None, None, None],
+                "label_end": ["2025-01-03", None, None, None],
+            }
+        )
+        te_partial = pd.DataFrame(
+            {
+                "obs": ["2025-01-10", "2025-01-11"],
+                "pred": ["2025-01-11", "2025-01-12"],
+            }
+        )
+        res_warn = check_temporal_leakage(
+            tr_partial,
+            te_partial,
+            time_col="obs",
+            prediction_time_col="pred",
+            label_end_col="label_end",
+            max_null_rate=0.50,
+        )
+        self.assertEqual(res_warn.status, CheckStatus.WARN)
+        self.assertEqual(res_warn.details["prediction_time_train_null_rows"], 3)
+        self.assertEqual(res_warn.details["prediction_time_train_evaluated_rows"], 1)
+        self.assertEqual(res_warn.details["label_end_train_null_rows"], 3)
+        self.assertEqual(res_warn.details["label_end_evaluated_rows"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -100,6 +100,71 @@ def stratified_group_kfold_split(
     return [(tr, val) for tr, val in splitter.split(df, y, groups=df[group_col])]
 
 
+def looks_like_datetime_series(series: pd.Series) -> bool:
+    """Return True for datetime64 series or string series containing parseable date/time tokens."""
+    if pd.api.types.is_datetime64_any_dtype(series):
+        return True
+    if pd.api.types.is_bool_dtype(series) or pd.api.types.is_numeric_dtype(series):
+        return False
+    non_null = series.dropna()
+    if non_null.empty:
+        return False
+    sample = non_null.iloc[:200]
+    as_text = sample.astype(str).str.strip()
+    if (as_text == "").any():
+        return False
+    if pd.to_numeric(as_text, errors="coerce").notna().all():
+        return False
+    if not as_text.str.contains(r"[-/:T]", regex=True).all():
+        return False
+    parsed = pd.to_datetime(as_text, errors="coerce", format="mixed", utc=True)
+    return bool(parsed.notna().all())
+
+
+def parse_temporal_sort_key(series: pd.Series, col_name: str = "time_col") -> pd.Series:
+    """Normalize numeric or timestamp series (including mixed-tz strings) into a sortable key."""
+    if pd.api.types.is_bool_dtype(series):
+        raise ValueError(f"Time column {col_name!r} cannot be boolean.")
+    if pd.api.types.is_numeric_dtype(series):
+        numeric = pd.to_numeric(series, errors="coerce")
+        non_null_mask = series.notna()
+        if numeric.loc[non_null_mask].isna().any():
+            raise ValueError(f"Time column {col_name!r} contains unparseable numeric values.")
+        vals = numeric.loc[non_null_mask].to_numpy(dtype=float)
+        if len(vals) > 0 and not np.isfinite(vals).all():
+            raise ValueError(f"Time column {col_name!r} contains non-finite (+/-inf) values.")
+        return numeric.astype(float)
+
+    non_null = series.dropna()
+    if non_null.empty:
+        return pd.Series(pd.NaT, index=series.index, dtype="datetime64[ns, UTC]")
+
+    if not pd.api.types.is_datetime64_any_dtype(series):
+        as_text = non_null.astype(str).str.strip()
+        numeric_coerced = pd.to_numeric(as_text, errors="coerce")
+        if numeric_coerced.notna().all() and not as_text.str.contains(r"[-/:T]", regex=True).any():
+            out_num = pd.Series(np.nan, index=series.index, dtype=float)
+            vals = numeric_coerced.to_numpy(dtype=float)
+            if not np.isfinite(vals).all():
+                raise ValueError(f"Time column {col_name!r} contains non-finite (+/-inf) values.")
+            out_num.loc[non_null.index] = vals
+            return out_num
+
+    parsed_non_null = pd.to_datetime(non_null, errors="coerce", format="mixed", utc=True)
+    if parsed_non_null.isna().any():
+        raise ValueError(f"Time column {col_name!r} contains unparseable timestamps.")
+    out_ts = pd.Series(pd.NaT, index=series.index, dtype="datetime64[ns, UTC]")
+    out_ts.loc[non_null.index] = parsed_non_null
+    return out_ts
+
+
+def sort_frame_by_time(df: pd.DataFrame, time_col: str) -> pd.DataFrame:
+    """Return a copy of ``df`` stably sorted chronologically on parsed ``time_col``."""
+    sort_key = parse_temporal_sort_key(df[time_col], time_col)
+    positions = sort_key.reset_index(drop=True).sort_values(kind="mergesort", na_position="last").index.to_numpy()
+    return df.iloc[positions].reset_index(drop=True)
+
+
 def time_holdout_split(
     df: pd.DataFrame,
     *,
@@ -123,7 +188,7 @@ def time_holdout_split(
         raise ValueError(f"Time column {time_col!r} not found in DataFrame.")
     if not (0.0 < test_size < 1.0):
         raise ValueError(f"test_size must be strictly between 0.0 and 1.0; got {test_size!r}")
-    ordered = df.sort_values(by=time_col, kind="mergesort").reset_index(drop=True)
+    ordered = sort_frame_by_time(df, time_col)
     split_at = int(round(len(ordered) * (1.0 - test_size)))
     split_at = max(1, min(len(ordered) - 1, split_at))
     return (

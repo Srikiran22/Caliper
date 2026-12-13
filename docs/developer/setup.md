@@ -81,12 +81,10 @@ Copy `.env.example` if you want custom defaults:
 
 ## 4. Local verification gates
 
+Run the full local verification gate (requires `.[all,dev,docs]`):
+
 ```bash
-ruff check .
-mypy workbench pages app.py scripts src/caliper benchmarks
-python scripts/verify_pipeline.py --check-only
-pytest --cov=workbench --cov=src/caliper --cov-report=term-missing --cov-fail-under=80
-mkdocs build --strict
+make gate          # POSIX / GNU Make
 ```
 
-Or run `make gate` (`scripts/check_gate.sh` on POSIX, `scripts/check_gate.ps1` on Windows PowerShell). See [Troubleshooting](../how-to/troubleshooting.md) for common error fixes.
+Or invoke the standalone scripts directly: `scripts/check_gate.sh` (POSIX) or `scripts/check_gate.ps1` (Windows PowerShell). Individual targets (`make lint`, `make typecheck`, `make verify`, `make docs`, `make test`) run `ruff`, `mypy`, `scripts/verify_pipeline.py --check-only`, `mkdocs build --strict`, and `pytest --cov` respectively. See [Troubleshooting](../how-to/troubleshooting.md) for common error fixes.

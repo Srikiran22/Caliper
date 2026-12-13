@@ -113,7 +113,7 @@ def _read_chunked_delimited_buffer(
         buffer.seek(0)
         return pd.read_csv(buffer, sep=sep, encoding=encoding, nrows=nrows)
 
-    chunks = []
+    chunks: list[pd.DataFrame] = []
     accumulated_rows = 0
     accumulated_deep_bytes = 0
     accumulated_high_cardinality_cells = 0
@@ -149,12 +149,6 @@ def _read_chunked_delimited_buffer(
             ]
 
         accumulated_deep_bytes += int(chunk.memory_usage(index=True, deep=True).sum())
-        if accumulated_deep_bytes > policy.MAX_DATAFRAME_MEMORY_BYTES:
-            raise ValueError(
-                f"Dataset in-memory footprint exceeds the maximum allowed memory budget "
-                f"of {policy.MAX_DATAFRAME_MEMORY_BYTES // (1024 * 1024)} MB. "
-                "Filter, sample, or downcast columns before ingestion."
-            )
 
         if string_cols and chunk_len >= 10:
             chunk_high_card_cells = sum(
@@ -169,6 +163,16 @@ def _read_chunked_delimited_buffer(
                         "High-cardinality text at this scale requires excessive RAM (>1.5 GB). "
                         "Filter, chunk, or downcast string columns before ingestion."
                     )
+
+        # Reserve 50% concatenation headroom once multiple chunks exist because pd.concat
+        # holds the chunk list and the concatenated DataFrame concurrently in memory.
+        effective_peak_bytes = int(accumulated_deep_bytes * 1.5) if chunks else accumulated_deep_bytes
+        if effective_peak_bytes > policy.MAX_DATAFRAME_MEMORY_BYTES:
+            raise ValueError(
+                f"Dataset in-memory footprint (including concatenation headroom) exceeds the maximum allowed memory budget "
+                f"of {policy.MAX_DATAFRAME_MEMORY_BYTES // (1024 * 1024)} MB. "
+                "Filter, sample, or downcast columns before ingestion."
+            )
 
         chunks.append(chunk)
 

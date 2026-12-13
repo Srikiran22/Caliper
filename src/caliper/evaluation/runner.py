@@ -18,6 +18,7 @@ from caliper.evaluation.classification import evaluate_classification_task
 from caliper.evaluation.estimators import (
     build_estimator_factory,
     datetime_to_epoch,
+    enforce_encoded_cell_limit,
     non_finite_columns,
     normalize_problem_type,
     prepare_target_series,
@@ -32,6 +33,7 @@ from caliper.fingerprint import (
 from caliper.io.readers import load_tabular_frame
 from caliper.policy import EvaluationPolicy, load_evaluation_policy, resolve_policy_with_forbidden
 from caliper.results import CheckResult
+from caliper.splitting.strategies import sort_frame_by_time
 
 _ALLOWED_STRATEGIES = frozenset({"stratified", "iid", "group", "time"})
 
@@ -286,9 +288,9 @@ def evaluate(
     if norm_strategy == "time":
         if not time_col or time_col not in clean_df.columns:
             raise ValueError(f"strategy='time' requires a valid time_col; got {time_col!r}")
-        if pd.api.types.is_bool_dtype(clean_df[time_col]):
-            raise ValueError(f"Time column {time_col!r} cannot be boolean.")
-        clean_df = clean_df.sort_values(by=time_col, kind="mergesort").reset_index(drop=True)
+        if clean_df[time_col].isna().any():
+            raise ValueError(f"Time column {time_col!r} contains null values; clean before time splitting.")
+        clean_df = sort_frame_by_time(clean_df, time_col)
 
     resolved_problem = normalize_problem_type(clean_df, target_col, problem_type)
     y = prepare_target_series(clean_df, target_col, resolved_problem)
@@ -311,6 +313,7 @@ def evaluate(
 
     numeric_features = [c for c in resolved_features if pd.api.types.is_numeric_dtype(X_raw[c])]
     categorical_features = [c for c in resolved_features if c not in numeric_features]
+    enforce_encoded_cell_limit(len(X_raw), X_raw, numeric_features, categorical_features)
 
     tr_idx, te_idx, split_notes = _split_train_holdout(
         clean_df,

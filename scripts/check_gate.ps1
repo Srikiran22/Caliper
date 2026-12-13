@@ -14,6 +14,9 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & $Python scripts/verify_pipeline.py --check-only
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+& $Python -m mkdocs build --strict --site-dir build/site
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
 & $Python -m pytest -q --cov=workbench --cov=src/caliper --cov-fail-under=80
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

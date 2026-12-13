@@ -167,29 +167,22 @@ Expected output: container builds cleanly as non-root `appuser`, binds `127.0.0.
 
 ---
 
-## Verification and commands
+## Verification
+
+Run the local quality gate (`make gate`, `scripts/check_gate.sh`, or `scripts/check_gate.ps1`) to execute `ruff`, `mypy`, `scripts/verify_pipeline.py --check-only`, `mkdocs build --strict`, and `pytest --cov`.
 
 | Command | Purpose |
 |---|---|
-| `caliper audit --train a.csv --test b.csv --group-col id --json` | Enforce release gates on train/test splits |
-| `python examples/ci_release_gate/run_release_gate.py` | Run complete `audit -> evaluate -> drift -> package -> release check` CI example |
+| `make gate` | Run lint, format, typecheck, pipeline check, strict docs build, and 80%-coverage test suite |
 | `python benchmarks/run.py --tier pr` | Reproduce fast multi-dataset fault-injection & negative-control benchmark |
-| `ruff check .` | Lint codebase per `pyproject.toml` |
-| `mypy workbench pages app.py scripts src/caliper benchmarks` | Run static typechecks across core SDK, UI, scripts, and benchmarks |
-| `pytest --cov=workbench --cov=src/caliper --cov-report=term-missing --cov-fail-under=80` | Run full test suite with 80% coverage gate |
-| `mkdocs build --strict` | Build canonical Diátaxis & auto-generated API docs (requires `.[docs]`) |
 | `python scripts/verify_pipeline.py` | Run layout, dependency, HMAC tamper-rejection, and unit tests |
 
 ---
 
 ## Documentation
 
-Browse the Diátaxis site locally (`mkdocs serve`) or start at the [Documentation Hub](docs/index.md):
+Browse the full Diátaxis site locally (`mkdocs serve`) or start at the [Documentation Hub](docs/index.md):
 
-- **Getting Started:** [Installation](docs/getting-started/installation.md) · [SDK vs. Workbench](docs/getting-started/sdk-vs-workbench.md) · [Quickstart & First Gate](docs/getting-started/quickstart.md)
-- **Tutorials & Examples:** [Leakage Detection](docs/tutorials/leakage-detection.md) · [CI Release Gate](docs/tutorials/ci-release-gate.md) · [Curated Examples](examples/README.md)
-- **How-To Guides:** [Configure Policy](docs/how-to/configure-policy.md) · [Split Strategies](docs/how-to/group-and-temporal-splits.md) · [Key Rotation](docs/how-to/signing-and-key-rotation.md) · [Troubleshooting](docs/how-to/troubleshooting.md)
-- **Reference:** [Python SDK API](docs/reference/python-api.md) · [CLI Reference](docs/reference/cli.md) · [Configuration (`caliper.toml`)](docs/reference/configuration.md) · [Checks Catalog](docs/reference/checks.md) · [JSON Schemas](docs/reference/schemas.md) · [Exit Codes](docs/reference/exit-codes.md) · [Exceptions & Warnings](docs/reference/exceptions-and-warnings.md) · [Environments](docs/reference/environments.md)
-- **Explanation:** [System Architecture](docs/ARCHITECTURE.md) · [Statistical & ML Methodology](docs/METHODOLOGY.md) · [Statistical Validation](docs/explanation/statistical-validation.md) · [Security Model](docs/SECURITY_MODEL.md) · [Measured Benchmarks](docs/BENCHMARKS.md) · [External Comparison](docs/benchmarks/external-comparison.md) · [ADRs (001-010)](docs/decisions/README.md)
-- **Developer:** [Setup](docs/developer/setup.md) · [Testing](docs/developer/testing.md) · [Releasing](docs/developer/releasing.md) · [Contributing](CONTRIBUTING.md) · [Internal Workbench API](docs/workbench/internal-api.md) · [Security Policy](SECURITY.md) · [Changelog](CHANGELOG.md)
-- [License (MIT)](LICENSE)
+- **Reference:** [Python SDK API](docs/reference/python-api.md) · [CLI Reference](docs/reference/cli.md) · [Configuration (`caliper.toml`)](docs/reference/configuration.md) · [Internal Workbench API](docs/workbench/internal-api.md)
+- **Architecture & Methodology:** [System Architecture](docs/ARCHITECTURE.md) · [Statistical & ML Methodology](docs/METHODOLOGY.md) · [Measured Benchmarks](docs/BENCHMARKS.md) · [ADRs](docs/decisions/README.md) · [Curated Examples](examples/README.md)
+- **Project & Security:** [Development Setup](docs/developer/setup.md) · [Security Policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [License (MIT)](LICENSE)

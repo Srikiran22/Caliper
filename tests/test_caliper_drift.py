@@ -306,3 +306,14 @@ class Phase4DriftTests(unittest.TestCase):
         )
         unseen_chk = next(c for c in rep_zero_tol.results if c.check_id == "unseen_categories")
         self.assertEqual(unseen_chk.status, CheckStatus.WARN)
+
+    def test_multivariate_drift_skips_when_encoded_cell_budget_exceeded(self) -> None:
+        from unittest.mock import patch
+
+        ref = pd.DataFrame({"cat": [f"r_{i}" for i in range(30)], "num": np.arange(30, dtype=float)})
+        cur = pd.DataFrame({"cat": [f"c_{i}" for i in range(30)], "num": np.arange(30, dtype=float)})
+        with patch("caliper.evaluation.estimators.ML_MAX_TRAIN_CELLS", 100):
+            rep = run_drift(reference=ref, current=cur, multivariate=True, seed=7)
+        mv = next(c for c in rep.results if c.check_id == "multivariate_drift")
+        self.assertEqual(mv.status, CheckStatus.SKIPPED)
+        self.assertFalse(mv.sufficient_evidence)

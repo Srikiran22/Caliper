@@ -11,6 +11,8 @@ MAX_INGESTION_CELLS = 20_000_000
 MAX_UPLOAD_FILES = 20
 MAX_AGGREGATE_UPLOAD_BYTES = 250 * 1024 * 1024
 MAX_COMBINED_ROWS = 1_000_000
+MAX_HIGH_CARDINALITY_STRING_CELLS = 5_000_000
+ML_MAX_TRAIN_CELLS = 5_000_000
 MAX_JSONL_LINE_BYTES = 10 * 1024 * 1024
 MAX_ZIP_MEMBERS = 10_000
 
@@ -29,8 +31,10 @@ class ResourcePolicy:
         MAX_VISUALIZATION_ROWS: Interactive plotting downsample cap (25,000 rows).
         MAX_ANALYSIS_ROWS: Statistical analysis deterministic sample cap (50,000 rows).
         MAX_MODEL_FILE_SIZE: Maximum serialized model file size (100 MB).
-        MAX_DATAFRAME_MEMORY_BYTES: Deep DataFrame memory ceiling (400 MB).
+        MAX_DATAFRAME_MEMORY_BYTES: Deep DataFrame footprint ceiling (400 MB), including
+            concatenation headroom for multi-chunk CSV reads.
         MAX_HIGH_CARDINALITY_STRING_CELLS: Object/string heap safety cap (5,000,000 cells).
+        ML_MAX_TRAIN_CELLS: Dense one-hot encoded training matrix cell budget (5,000,000 cells).
         MAX_JSONL_LINE_BYTES: Maximum single JSONL line size (10 MB).
         MAX_ZIP_MEMBERS: Maximum ZIP archive member entries (10,000).
     """
@@ -46,7 +50,8 @@ class ResourcePolicy:
     MAX_ANALYSIS_ROWS = 50_000
     MAX_MODEL_FILE_SIZE = 100 * 1024 * 1024
     MAX_DATAFRAME_MEMORY_BYTES = 400 * 1024 * 1024
-    MAX_HIGH_CARDINALITY_STRING_CELLS = 5_000_000
+    MAX_HIGH_CARDINALITY_STRING_CELLS = MAX_HIGH_CARDINALITY_STRING_CELLS
+    ML_MAX_TRAIN_CELLS = ML_MAX_TRAIN_CELLS
     MAX_JSONL_LINE_BYTES = MAX_JSONL_LINE_BYTES
     MAX_ZIP_MEMBERS = MAX_ZIP_MEMBERS
 

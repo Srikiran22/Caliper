@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from typing import Any
 
@@ -18,6 +19,43 @@ from sklearn.metrics import (
 )
 
 _POSITIVE_LABEL_TOKENS = frozenset({"1", "true", "yes", "churn", "churned", "positive"})
+
+
+def validate_binary_threshold(threshold: Any) -> float:
+    """Validate that a binary probability cutoff is a finite non-boolean number in [0.0, 1.0]."""
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not math.isfinite(float(threshold)):
+        raise ValueError(f"Decision threshold must be a finite number, got {threshold!r}.")
+    cutoff = float(threshold)
+    if not (0.0 <= cutoff <= 1.0):
+        raise ValueError(f"Decision threshold must be within [0.0, 1.0], got {threshold!r}.")
+    return cutoff
+
+
+def validate_probability_array(
+    y_proba: Any,
+    *,
+    expected_len: int | None = None,
+    n_classes: int | None = None,
+    require_1d: bool = False,
+) -> np.ndarray:
+    """Validate probability shape, finiteness, and [0.0, 1.0] bounds without silent clipping."""
+    try:
+        arr = np.asarray(y_proba, dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"Predicted probabilities must be numeric: {exc}") from exc
+    if require_1d and arr.ndim != 1:
+        raise ValueError(f"Expected 1-D predicted probability array, got shape {arr.shape}.")
+    if arr.ndim not in (1, 2):
+        raise ValueError(f"Expected 1-D or 2-D predicted probability array, got shape {arr.shape}.")
+    if expected_len is not None and arr.shape[0] != expected_len:
+        raise ValueError(f"Expected {expected_len} probability rows, got {arr.shape[0]}.")
+    if n_classes is not None and arr.ndim == 2 and arr.shape[1] != n_classes:
+        raise ValueError(f"Expected y_proba with {n_classes} columns, got shape {arr.shape}.")
+    if not np.isfinite(arr).all():
+        raise ValueError("Predicted probabilities contain non-finite values.")
+    if ((arr < 0.0) | (arr > 1.0)).any():
+        raise ValueError("Predicted probabilities must lie within [0.0, 1.0].")
+    return arr
 
 
 def infer_default_positive_class(classes: Sequence[Any]) -> Any:

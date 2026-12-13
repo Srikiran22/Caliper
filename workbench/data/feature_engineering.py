@@ -112,10 +112,11 @@ def encode_features(
     if "one-hot" in method_lower or "onehot" in method_lower or "dummies" in method_lower:
         encoded_frames: list[pd.DataFrame] = []
         for col in valid_cols:
-            col_series = res_df[col].astype(str)
-            if col_series.nunique() > max_categories:
-                top_cats = col_series.value_counts().nlargest(max_categories).index
-                col_series = col_series.where(col_series.isin(top_cats), other="Other")
+            na_mask = res_df[col].isna()
+            col_series = res_df[col].astype(object).where(na_mask, res_df[col].astype(str)).where(~na_mask, np.nan)
+            if col_series.dropna().nunique() > max_categories:
+                top_cats = col_series.dropna().value_counts().nlargest(max_categories).index
+                col_series = col_series.where(na_mask | col_series.isin(top_cats), other="Other")
             dummies = pd.get_dummies(col_series, prefix=col, drop_first=True, dtype=int)
             new_cols.extend(dummies.columns.tolist())
             encoded_frames.append(dummies)
@@ -124,8 +125,16 @@ def encode_features(
             res_df = pd.concat([res_df, *encoded_frames], axis=1)
 
     elif "ordinal" in method_lower or "integer" in method_lower:
-        ord_enc = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
-        ord_matrix = ord_enc.fit_transform(res_df[valid_cols].astype(str))
+        ord_input = pd.DataFrame(index=res_df.index)
+        for col in valid_cols:
+            na_mask = res_df[col].isna()
+            ord_input[col] = res_df[col].astype(object).where(na_mask, res_df[col].astype(str)).where(~na_mask, np.nan)
+        ord_enc = OrdinalEncoder(
+            handle_unknown="use_encoded_value",
+            unknown_value=-1,
+            encoded_missing_value=-2,
+        )
+        ord_matrix = ord_enc.fit_transform(ord_input)
         for idx, col in enumerate(valid_cols):
             col_name = f"{col}_encoded"
             res_df[col_name] = ord_matrix[:, idx]

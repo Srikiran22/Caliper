@@ -5,15 +5,7 @@ Keep changes small, tested, offline, and within existing module boundaries.
 ## Development setup
 
 1. Follow [docs/developer/setup.md](docs/developer/setup.md) to create `.venv` and install canonical dependencies (`pip install -e ".[all,dev,docs]"`). Optionally install the local hooks with `pre-commit install`.
-2. Run lint, typecheck, static checks, strict docs build, and tests before pushing:
-   ```bash
-   ruff check .
-   mypy workbench pages app.py scripts src/caliper benchmarks
-   python scripts/verify_pipeline.py --check-only
-   mkdocs build --strict
-   pytest --cov=workbench --cov=src/caliper --cov-report=term-missing --cov-fail-under=80
-   ```
-   Or use the `Makefile` shortcuts (`make lint`, `make typecheck`, `make verify`, `make test`, `make gate`). If running `mypy` locally on Python 3.13+ where newer NumPy stubs require 3.12+ syntax, pass `--python-version 3.12` (CI pins Python 3.11 in `pyproject.toml`).
+2. Run the full verification gate (`make gate`, `scripts/check_gate.sh`, or `scripts/check_gate.ps1`) or individual `Makefile` targets (`make lint`, `make typecheck`, `make verify`, `make docs`, `make test`) before pushing. If running `mypy` locally on Python 3.13+ where newer NumPy stubs require 3.12+ syntax, pass `--python-version 3.12` (CI pins Python 3.11 in `pyproject.toml`).
 
 ## Branching and review workflow
 

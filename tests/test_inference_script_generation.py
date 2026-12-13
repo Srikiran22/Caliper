@@ -126,13 +126,118 @@ class TestInferenceScriptGeneration(unittest.TestCase):
             text=True,
         )
         self.assertNotEqual(res.returncode, 0, "Script should fail on threshold > 1.0")
-        self.assertIn("must be strictly between", res.stderr)
+        self.assertIn("must be within [0.0, 1.0]", res.stderr)
 
     def test_standalone_script_deserializes_verified_bytes_and_bounds_csv(self):
         code = generate_standalone_inference_code(self.bundle, model_rel_path="model.joblib")
         self.assertIn("joblib.load(io.BytesIO(content))", code)
         self.assertNotIn("joblib.load(model_path)", code)
         self.assertIn("chunksize=", code)
+
+    def test_standalone_script_accepts_boundary_thresholds_and_rejects_unknown_positive_class(self):
+        bad_pos_bundle = dict(self.bundle, positive_class="missing_label")
+        model_path = save_trained_model(bad_pos_bundle, "test_bad_pos", directory=self.path)
+        input_csv = self.path / "input_bad_pos.csv"
+        self.test_df.to_csv(input_csv, index=False)
+        output_csv = self.path / "output_bad_pos.csv"
+
+        code = generate_standalone_inference_code(bad_pos_bundle, model_rel_path=model_path.name)
+        script_path = self.path / "predict_bad_pos.py"
+        script_path.write_text(code, encoding="utf-8")
+
+        res_bad_pos = subprocess.run(
+            [sys.executable, str(script_path), "--input", str(input_csv), "--output", str(output_csv)],
+            cwd=str(self.path),
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(res_bad_pos.returncode, 0)
+        self.assertIn("positive_class", res_bad_pos.stderr)
+
+        # Inclusive 0.0 and 1.0 must succeed on a valid bundle
+        good_model = save_trained_model(self.bundle, "test_boundary_thr", directory=self.path)
+        good_script = self.path / "predict_boundary.py"
+        good_script.write_text(
+            generate_standalone_inference_code(self.bundle, model_rel_path=good_model.name),
+            encoding="utf-8",
+        )
+        for thr in ("0.0", "1.0"):
+            res_ok = subprocess.run(
+                [
+                    sys.executable,
+                    str(good_script),
+                    "--input",
+                    str(input_csv),
+                    "--output",
+                    str(output_csv),
+                    "--threshold",
+                    thr,
+                ],
+                cwd=str(self.path),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res_ok.returncode, 0, msg=res_ok.stderr)
+
+    def test_standalone_script_datetime_roundtrip_parity_and_empty_csv(self):
+        from workbench.ml import predict_with_model, train_and_evaluate_model
+
+        df = pd.DataFrame(
+            {
+                "event_at": pd.date_range("2025-01-01", periods=16, freq="D"),
+                "amount": np.linspace(10.0, 160.0, 16),
+                "label": ["no", "yes"] * 8,
+            }
+        )
+        trained = train_and_evaluate_model(
+            df,
+            target_col="label",
+            feature_cols=["event_at", "amount"],
+            model_name="Logistic Regression",
+            problem_type="Classification",
+            test_size=0.25,
+            random_state=42,
+        )
+        model_path = save_trained_model(trained, "dt_parity_model", directory=self.path)
+
+        score_csv_df = pd.DataFrame(
+            {
+                "event_at": ["2025-01-03", "2025-01-12", "2025-01-15"],
+                "amount": [30.0, 120.0, 150.0],
+            }
+        )
+        input_csv = self.path / "dt_input.csv"
+        score_csv_df.to_csv(input_csv, index=False)
+        output_csv = self.path / "dt_output.csv"
+
+        script_path = self.path / "predict_dt.py"
+        script_path.write_text(
+            generate_standalone_inference_code(trained, model_rel_path=model_path.name),
+            encoding="utf-8",
+        )
+        res = subprocess.run(
+            [sys.executable, str(script_path), "--input", str(input_csv), "--output", str(output_csv)],
+            cwd=str(self.path),
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res.returncode, 0, msg=res.stderr)
+        cli_out = pd.read_csv(output_csv)
+        inproc_out = predict_with_model(trained, score_csv_df)
+        self.assertEqual(cli_out["prediction"].tolist(), inproc_out["prediction"].tolist())
+
+        # Empty CSV (header only) completes cleanly with prediction column
+        empty_csv = self.path / "empty_dt.csv"
+        empty_out = self.path / "empty_dt_out.csv"
+        score_csv_df.iloc[:0].to_csv(empty_csv, index=False)
+        res_empty = subprocess.run(
+            [sys.executable, str(script_path), "--input", str(empty_csv), "--output", str(empty_out)],
+            cwd=str(self.path),
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res_empty.returncode, 0, msg=res_empty.stderr)
+        self.assertIn("prediction", pd.read_csv(empty_out).columns)
 
 
 if __name__ == "__main__":

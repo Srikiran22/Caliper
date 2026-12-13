@@ -467,6 +467,57 @@ class MLInputValidationAndFeatureImportanceTests(unittest.TestCase):
         for key in grouped:
             self.assertIn(key, ["country", "age"])
 
+    def test_categorical_inf_strings_allowed_and_string_timestamps_sorted_for_ts_cv(self):
+        from workbench.ml import predict_with_model, train_and_evaluate_model
+
+        # String column with literal "inf" / "infinity" must not trigger non-finite rejection
+        df_inf_str = pd.DataFrame(
+            {
+                "label_txt": ["inf", "infinity", "normal", "inf", "normal", "infinity", "inf", "normal"],
+                "num": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
+                "target": [0, 1, 0, 1, 0, 1, 0, 1],
+            }
+        )
+        res_inf = train_and_evaluate_model(
+            df_inf_str, "target", ["label_txt", "num"], "Logistic Regression", "Classification", test_size=0.25
+        )
+        scored = predict_with_model(res_inf, df_inf_str[["label_txt", "num"]].head(3))
+        self.assertEqual(len(scored), 3)
+
+        # Non-zero-padded string timestamps must sort chronologically (2025-1-2 before 2025-1-10)
+        dates = [f"2025-1-{d}" for d in range(1, 21)]
+        df_ts = pd.DataFrame(
+            {
+                "date_str": dates,
+                "x": np.arange(20, dtype=float),
+                "target": [0, 1] * 8 + [1, 1, 1, 1],
+            }
+        ).sample(frac=1.0, random_state=3)
+        res_ts = train_and_evaluate_model(
+            df_ts,
+            "target",
+            ["x"],
+            "Logistic Regression",
+            "Classification",
+            test_size=0.2,
+            time_series_cv=True,
+        )
+        self.assertIsNone(res_ts.get("temporal_warning"))
+        # Holdout rows are the last 4 chronologically (2025-1-17..2025-1-20, all target=1)
+        self.assertEqual(res_ts["y_test"], [1, 1, 1, 1])
+
+        # TimeSeriesSplit without a datetime column emits a clear ordering warning
+        res_no_dt = train_and_evaluate_model(
+            df_ts[["x", "target"]],
+            "target",
+            ["x"],
+            "Logistic Regression",
+            "Classification",
+            test_size=0.2,
+            time_series_cv=True,
+        )
+        self.assertIn("preserve existing row order", res_no_dt.get("temporal_warning") or "")
+
 
 class DataHygieneReframingTests(unittest.TestCase):
     def test_hygiene_metrics_returns_heuristic_scores(self):

@@ -8,39 +8,23 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 
+from caliper.evaluation.estimators import datetime_to_epoch, non_finite_columns
+
 _ID_COLUMN_NAMES = frozenset({"id", "uuid", "guid", "index", "row_id", "pk", "key"})
 _ID_COLUMN_SUFFIXES = ("_id", "_uuid", "_guid", "_pk")
 
 
 def _datetime_to_epoch(df: pd.DataFrame) -> None:
-    """Convert datetime64 columns in-place to Unix epoch seconds (float64).
-
-    Normalizes timezone-aware series to UTC first so model pipelines receive a
-    consistent numeric scale across datetime resolutions.
-    """
+    """Convert datetime64 columns in-place to Unix epoch seconds (float64)."""
+    converted = datetime_to_epoch(df)
     for column in df.columns:
         if pd.api.types.is_datetime64_any_dtype(df[column]):
-            try:
-                ts = pd.to_datetime(df[column], errors="coerce")
-            except (ValueError, TypeError):
-                ts = pd.to_datetime(df[column], errors="coerce", utc=True)
-            if hasattr(ts.dt, "tz") and ts.dt.tz is not None:
-                ts = ts.dt.tz_convert("UTC").dt.tz_localize(None)
-            epoch = ts.astype("datetime64[s]").astype("int64").astype("float64")
-            epoch.loc[ts.isna()] = np.nan
-            df[column] = epoch
+            df[column] = converted[column]
 
 
 def _non_finite_columns(frame: pd.DataFrame, columns: list[str]) -> list[str]:
-    """Return columns whose numeric entries contain infinity or overflow values."""
-    bad: list[str] = []
-    for column in columns:
-        if column not in frame.columns:
-            continue
-        finite = pd.to_numeric(frame[column], errors="coerce").dropna()
-        if len(finite) and not np.isfinite(finite).all():
-            bad.append(column)
-    return bad
+    """Return numeric-parseable columns containing infinity or overflow values."""
+    return non_finite_columns(frame, columns)
 
 
 def detect_problem_type(df: pd.DataFrame | None, target_col: str | None) -> Literal["Classification", "Regression"]:
@@ -106,10 +90,27 @@ def coerce_and_validate_inference_features(
         raise ValueError("Model bundle has no recorded feature columns.")
 
     X = df[features].copy()
+    datetime_trained = set(bundle.get("datetime_features") or bundle.get("datetime_cols") or [])
+    for col, dtype_name in (bundle.get("feature_dtypes") or {}).items():
+        if str(dtype_name).startswith("datetime64"):
+            datetime_trained.add(col)
+
+    for col in datetime_trained:
+        if col in X.columns and not pd.api.types.is_datetime64_any_dtype(X[col]):
+            parsed = pd.to_datetime(X[col], errors="coerce", format="mixed", utc=True)
+            if parsed.isna().sum() > X[col].isna().sum():
+                raise ValueError(
+                    f"Feature '{col}' was trained as a datetime feature, but the input dataset contains "
+                    "unparseable timestamp values."
+                )
+            X[col] = parsed
+
     _datetime_to_epoch(X)
 
     numeric_trained = bundle.get("numeric_features") or []
     for col in numeric_trained:
+        if col in datetime_trained:
+            continue
         if col in X.columns and not pd.api.types.is_numeric_dtype(X[col]):
             coerced = pd.to_numeric(X[col], errors="coerce")
             if (coerced.isna().sum() > X[col].isna().sum()) or (coerced.isna().all() and not X[col].isna().all()):

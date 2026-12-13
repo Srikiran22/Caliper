@@ -1,7 +1,6 @@
 """Caliper UI styling and theme utilities.
 
-Provides geometric brand elements, semantic design tokens, and Plotly figure
-styling without brittle DOM overrides.
+Provides geometric brand elements, semantic CSS design tokens, and Plotly figure styling.
 """
 
 from __future__ import annotations
@@ -270,10 +269,6 @@ def apply_theme() -> None:
         padding-bottom: 2.5rem;
         max-width: 1320px;
       }}
-      [data-testid="stSidebar"] {{
-        padding-top: 0.75rem;
-      }}
-      [data-testid="stMetricValue"],
       .stDataFrame {{
         font-variant-numeric: tabular-nums;
       }}
@@ -366,4 +361,4 @@ def apply_theme() -> None:
 
 def render_appearance_note() -> None:
     """Sidebar appearance note."""
-    st.caption("Theme follows browser preference; switch via Settings -> Theme.")
+    st.caption("Dark theme is active by default; switch via Settings -> Theme.")

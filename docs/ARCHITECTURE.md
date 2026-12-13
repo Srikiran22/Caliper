@@ -55,43 +55,11 @@ flowchart LR
     Services <-->|"resolve_dataset_path / HMAC / atomic_write"| Storage
 ```
 
-## 3. Component breakdown
+## 3. Layer & Trust Boundaries
 
-### 3.1 Presentation layer (`app.py`, `pages/`)
-`app.py` resolves package version metadata (`caliper`), configures Streamlit, generates synthetic demo datasets on request, and mounts `st.navigation` across five groups:
-- Overview: Home (`app.py`), Data Overview (`pages/dashboard.py`).
-- Data Management: Data Upload (`pages/upload.py`), Data Cleaning (`pages/cleaning.py`), Feature Engineering (`pages/feature_engineering.py`).
-- Exploratory Analysis: Statistical Diagnostics (`pages/eda.py`), Visualizations (`pages/visualization.py`), Dataset Comparison (`pages/compare.py`).
-- Machine Learning: Model Training (`pages/ml.py`, backed by `workbench/ui/ml_helpers.py`), Batch Prediction (`pages/predict.py`).
-- Audit & Reports: Audit & Optimism Gap (`pages/audit.py`), Release Gate (`pages/release.py`), PDF Report (`pages/report.py`).
+For module-level symbols and extension points, see [Python SDK API](reference/python-api.md) and [Internal Workbench API](workbench/internal-api.md).
 
-### 3.2 Canonical limits, ingestion, parsing, and storage (`src/caliper/io/`, `workbench/config/`, `workbench/security/`, `workbench/data/`)
-`src/caliper/io/limits.py` is the canonical owner of ingestion and memory limits (`MAX_UPLOAD_BYTES = 200 MB`, `MAX_AGGREGATE_UPLOAD_BYTES = 250 MB`, `MAX_UPLOAD_FILES = 20`, `MAX_INGESTION_ROWS = 1_000_000`, `MAX_INGESTION_COLUMNS = 200`, `MAX_INGESTION_CELLS = 20_000_000`, `ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES = 400 MB`, `ResourcePolicy.MAX_HIGH_CARDINALITY_STRING_CELLS = 5_000_000`, `ResourcePolicy.MAX_MODEL_FILE_SIZE = 100 MB`). `workbench/config/limits.py` re-exports those canonical limits for workbench callers and defines the local workbench storage directories (`Datasets/`, `Models/`, `Reports/`).
-
-Format handlers under `src/caliper/io/`, `workbench/data/`, and `workbench/security/`:
-- CSV and TSV (`src/caliper/io/delimited.py`, `src/caliper/io/bounds.py`): header width check, delimiter detection, chunked reads (`chunksize=25_000`), and string-cardinality checks.
-- XLSX and XLS (`workbench/security/upload_guards.py`, `workbench/data/readers.py`): `check_zip_bomb()` inspects member count (`MAX_ZIP_MEMBERS = 10,000`), headers, and streaming decompressed bytes against the 100 MB ceiling and `>100:1` compression ratios above 50 MB before calling `pd.read_excel()` or `openpyxl.load_workbook()`.
-- JSON, JSONL, and NDJSON (`src/caliper/io/json_stream.py`, `src/caliper/io/structured.py`): JSON-aware BOM-capable streaming decoder, 2 MB unstreamable object ceiling, `MAX_JSONL_LINE_BYTES = 10 MB` per-line cap, and multi-line column count validation.
-- Parquet (`src/caliper/io/structured.py`): PyArrow metadata inspection and row-bounded `iter_batches()` reads.
-- XML and HTML (`workbench/data/markup.py`): SAX DTD and entity rejection (`_reject_dtd`), nesting depth limit (`MAX_XML_DEPTH = 50`), and largest-table HTML extraction.
-- SQLite (`pages/upload.py`, `workbench/data/readers.py`): enforces `enforce_size_limit()`, writes uploaded `.db`, `.sqlite`, and `.sqlite3` files to a temporary file, lists user tables and executes queries via `read_sqlite_query()` in `?mode=ro` URI mode under a read-only SQLite authorizer and bounded chunked DataFrame limits, and cleans up the temporary file in `finally`.
-- TXT and PDF (`src/caliper/io/delimited.py`, `src/caliper/io/structured.py`, `workbench/data/readers.py`): delimited sniffing via `csv.Sniffer`; unstructured PDF, TXT, or HTML text (capped at 30 pages / 50,000 chars) raises `UnstructuredInputError` locally.
-
-Path safety and atomic file I/O (`workbench/config/paths.py`, `workbench/config/storage.py`, `workbench/security/upload_guards.py`, `src/caliper/io/frames.py`, `workbench/data/batch.py`): `resolve_dataset_path()` and `safe_stem()` block path traversal, Windows ADS, and reserved device names. `get_unique_filename()` allocates collision-free names with `O_CREAT | O_EXCL` `.reserve` files, `atomic_write()` replaces targets via `os.replace`, `sanitize_for_csv_export()` escapes spreadsheet formula prefixes, and `merge_frames()` prepends provenance columns.
-
-### 3.3 Session state, quality, privacy, and cleaning (`workbench/ui/session.py`, `workbench/data/quality.py`, `workbench/security/privacy.py`, `workbench/data/preprocessing.py`)
-- `workbench/ui/session.py` hashes files (`dataset_fingerprint`) and DataFrames (`dataframe_fingerprint`) with SHA-256 to invalidate stale cached results (`results_match_active`), backed by a 256 MB LRU `BoundedDatasetMemoryCache` with deep-copy isolation.
-- `workbench/data/quality.py` exposes `quality_metrics()` and `quality_index()` so `pages/dashboard.py` and `workbench/pdf/` report identical values.
-- `workbench/security/privacy.py` and `workbench/data/preprocessing.py` screen 100-row samples for PII/IDs and handle deduplication, imputation, and row drops.
-
-### 3.4 EDA, feature engineering, visualization, and drift
-- `workbench/data/eda.py`: `calculate_vif`, `detect_tukey_outliers`, `compute_outlier_summary`, and `calculate_anova`.
-- `workbench/data/feature_engineering.py`: scaling, encoding, power transforms, interaction features, and Mutual Information on the active DataFrame.
-- `workbench/data/sampling.py` and `workbench/ui/charts.py`: cap plots at 25,000 rows (`downsample_timeseries` keeps bucket min/max/endpoints) and statistical audits at 50,000 rows.
-- `workbench/data/drift.py`: `schema_diff()`, `benjamini_hochberg_correction()`, and `column_drift_rows()`.
-
-### 3.5 Modeling, security, and reporting (`workbench/ml/`, `workbench/security/`, `workbench/pdf/`, `workbench/ui/`, `workbench/config/`)
-- `workbench/ml/`: `contracts.py`, `features.py`, `training.py`, `evaluation.py`, `thresholds.py`, `importances.py`, `inference.py`, and `export.py`.
-- `workbench/security/model_signing.py` & `workbench/security/persistence.py`: `0o600` key initialization (`O_CREAT | O_EXCL`), `.joblib.sig` creation, and `hmac.compare_digest` verification prior to `joblib.load(io.BytesIO(content))`.
-- `workbench/pdf/`: ReportLab builder (`builder.py`, `sections.py`, `tables.py`), font lookup (`fonts.py`), Matplotlib charts (`charts.py`), and PII column redaction.
-- `workbench/ui/theme.py` and `workbench/config/logging.py`: error path redaction (`sanitize_error_message()`) and structured stderr logging (`CALIPER_LOG_LEVEL`, `CALIPER_LOG_FORMAT`, `bind_run_context()`, `log_event()`, `timed_operation()`).
+- **Presentation layer (`app.py`, `pages/`):** Configures `st.navigation` across Overview, Data Management, Exploratory Analysis, Machine Learning, and Audit & Reports without importing `sklearn` or `scipy` directly.
+- **Ingestion & resource ceilings (`src/caliper/io/limits.py`):** Canonical owner of upload, row, column, cell, ZIP-ratio, DTD, read-only SQLite, and deep-RAM bounds (`MAX_UPLOAD_BYTES = 200 MB`, `MAX_INGESTION_ROWS = 1_000_000`, `MAX_INGESTION_COLUMNS = 200`, `MAX_INGESTION_CELLS = 20_000_000`, `ResourcePolicy.MAX_DATAFRAME_MEMORY_BYTES = 400 MB`), re-exported with local storage roots (`Datasets/`, `Models/`, `Reports/`) by `workbench/config/limits.py`.
+- **Cryptographic artifact boundaries:** Release bundles (`caliper.bundle`, `caliper.release`) verify RFC 8785 canonical `manifest.json` bytes with Ed25519 against an external pinned keyring and SHA-256 digests on exact in-memory bytes before `joblib.load()`. Local workbench models (`Models/`) use single-host `HMAC-SHA256` against a `0o600` `.model_signing_key`.
+- **State, modeling & reporting:** Workbench caches results in a 256 MB LRU `BoundedDatasetMemoryCache` keyed by SHA-256 fingerprints, trains leak-free scikit-learn `Pipeline` objects, and generates ReportLab PDFs with PII column redaction.

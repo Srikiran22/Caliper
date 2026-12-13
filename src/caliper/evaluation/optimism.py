@@ -19,6 +19,7 @@ from sklearn.model_selection import GroupShuffleSplit, StratifiedShuffleSplit, t
 from caliper.evaluation.estimators import (
     build_estimator_factory,
     datetime_to_epoch,
+    enforce_encoded_cell_limit,
     non_finite_columns,
     normalize_problem_type,
     prepare_target_series,
@@ -34,6 +35,7 @@ from caliper.fingerprint import (
 from caliper.io.readers import load_tabular_frame
 from caliper.policy import EvaluationPolicy, load_evaluation_policy, resolve_policy_with_forbidden
 from caliper.results import CheckResult, CheckStatus
+from caliper.splitting.strategies import sort_frame_by_time
 
 _LOWER_IS_BETTER_METRICS = frozenset({"rmse", "mae"})
 _ALLOWED_COMPARE_METRICS = frozenset({"roc_auc", "f1_macro", "f1", "accuracy", "r2", "rmse", "mae"})
@@ -290,7 +292,7 @@ def _prepare_compare_dataset(
             raise ValueError(f"Time column {time_col!r} not found in dataset.")
         if clean_df[time_col].isna().any():
             raise ValueError(f"Time column {time_col!r} contains null values.")
-        clean_df = clean_df.sort_values(by=time_col, kind="mergesort").reset_index(drop=True)
+        clean_df = sort_frame_by_time(clean_df, time_col)
 
     resolved_problem = normalize_problem_type(clean_df, target_col, problem_type)
     y = prepare_target_series(clean_df, target_col, resolved_problem)
@@ -313,6 +315,7 @@ def _prepare_compare_dataset(
 
     numeric_features = [c for c in resolved_features if pd.api.types.is_numeric_dtype(X[c])]
     categorical_features = [c for c in resolved_features if c not in numeric_features]
+    enforce_encoded_cell_limit(len(X), X, numeric_features, categorical_features)
 
     chosen_metric = metric or eval_policy.metric
     metric_source = "explicit" if metric is not None else ("policy" if eval_policy.metric is not None else "default")
