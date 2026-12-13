@@ -38,7 +38,7 @@ formulaic==1.2.2
     # via statsmodels
 h11==0.16.0
     # via uvicorn
-idna==3.20
+idna==3.21
     # via
     #   anyio
     #   requests
