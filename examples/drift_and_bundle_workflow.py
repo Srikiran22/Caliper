@@ -17,6 +17,7 @@ Expected behavior:
 
 from __future__ import annotations
 
+import importlib
 import json
 import sys
 import tempfile
@@ -61,7 +62,7 @@ def main() -> int:
     train_df, test_df = caliper.group_holdout_split(ref_df, group_col="account_id", test_size=0.25, seed=42)
 
     try:
-        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: F401
+        importlib.import_module("cryptography.hazmat.primitives.asymmetric.ed25519")
     except ImportError:
         print(
             'This example requires cryptography (`pip install ".[security]"`).',

@@ -9,8 +9,8 @@ from typing import Any
 import pandas as pd
 
 from caliper.io import limits as default_limits
-from caliper.io.frames import _decode_text_buffer, _sanitize_unhashable_cells
-from caliper.io.json_stream import _stream_json_array, _stream_json_from_buffer
+from caliper.io.frames import _sanitize_unhashable_cells, decode_text_buffer
+from caliper.io.json_stream import _stream_json_from_buffer
 from caliper.io.limits import CSV_ENCODINGS, MissingOptionalDependencyError
 
 
@@ -62,7 +62,7 @@ def _read_json_from_buffer(
 
         buf_size = 0
         if hasattr(buffer, "seek") and hasattr(buffer, "tell"):
-            buffer.seek(0, 2)
+            buffer.seek(0, io.SEEK_END)
             buf_size = buffer.tell()
             buffer.seek(0)
 
@@ -73,11 +73,7 @@ def _read_json_from_buffer(
                 "Ensure the JSON root is an array of objects or columnar dictionary, or convert to JSON Lines / Parquet."
             )
 
-        text = _decode_text_buffer(buffer)
-        if nrows is not None and nrows > 0:
-            streamed = _stream_json_array(text, nrows)
-            if streamed is not None:
-                return _materialize_json_streamed(streamed, limits_mod=active_limits)
+        text = decode_text_buffer(buffer)
 
         data = json.loads(text)
         if isinstance(data, dict):

@@ -56,17 +56,11 @@ def _canonical_dtype_label(series: pd.Series) -> str:
     from pandas.api.types import (
         is_bool_dtype,
         is_datetime64_any_dtype,
-        is_float_dtype,
-        is_integer_dtype,
         is_string_dtype,
     )
 
     if is_bool_dtype(series):
         return "bool"
-    if is_integer_dtype(series):
-        return str(series.dtype)
-    if is_float_dtype(series):
-        return str(series.dtype)
     if is_datetime64_any_dtype(series):
         tz = getattr(series.dtype, "tz", None)
         return "datetime[utc]" if tz is not None else "datetime"
@@ -113,9 +107,7 @@ def _update_series_canonical_hash(hasher: Any, series: pd.Series) -> None:
                 hasher.update(b"\x00NA")
             else:
                 fval = float(v)
-                if math.isnan(fval):
-                    hasher.update(b"\x00NA")
-                elif math.isinf(fval):
+                if math.isinf(fval):
                     hasher.update(b"\x02+INF" if fval > 0 else b"\x02-INF")
                 else:
                     norm = 0.0 if fval == 0.0 else fval
@@ -142,9 +134,7 @@ def _update_series_canonical_hash(hasher: Any, series: pd.Series) -> None:
         if is_na:
             hasher.update(b"\x00NA")
         elif isinstance(v, float):
-            if math.isnan(v):
-                hasher.update(b"\x00NA")
-            elif math.isinf(v):
+            if math.isinf(v):
                 hasher.update(b"\x02+INF" if v > 0 else b"\x02-INF")
             else:
                 norm = 0.0 if v == 0.0 else v

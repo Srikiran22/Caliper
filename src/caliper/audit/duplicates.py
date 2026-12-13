@@ -125,8 +125,6 @@ def _encode_canonical_bytes(val: Any, *, normalize_strings: bool = False) -> byt
         return b"\x02I" + str(int(val)).encode("ascii")
     if isinstance(val, (float, np.floating)):
         fval = float(val)
-        if fval == 0.0:
-            fval = 0.0
         if math.isfinite(fval) and fval.is_integer():
             return b"\x02I" + str(int(fval)).encode("ascii")
         return b"\x02F" + struct.pack("!d", fval)
@@ -157,7 +155,7 @@ def _encode_column_bytes(series: pd.Series, *, normalize_strings: bool = False) 
             elif is_int:
                 out.append(b"\x02I" + str(int(fval)).encode("ascii"))
             else:
-                out.append(b"\x02F" + struct.pack("!d", 0.0 if fval == 0.0 else fval))
+                out.append(b"\x02F" + struct.pack("!d", fval))
         return out
     if is_string_dtype(series) and series.dtype != object and not series.isna().any():
         if normalize_strings:

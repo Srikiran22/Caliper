@@ -155,7 +155,7 @@ def _reject_dtd(payload: bytes | bytearray | io.BytesIO | io.IOBase | Any) -> No
                         except ValueError:
                             raise
                         except Exception as exc:
-                            logger.debug("suppressed error in %s: %s", "_start_element", exc)
+                            logger.debug("suppressed error in %s: %s", "_reject_dtd", exc)
                     break
                 raw_bytes = chunk if isinstance(chunk, bytes) else chunk.encode("utf-8", errors="ignore")
                 data_to_check = overlap + raw_bytes
@@ -171,7 +171,7 @@ def _reject_dtd(payload: bytes | bytearray | io.BytesIO | io.IOBase | Any) -> No
                     except ValueError:
                         raise
                     except Exception as exc:
-                        logger.debug("suppressed error in %s: %s", "_start_element", exc)
+                        logger.debug("suppressed error in %s: %s", "_reject_dtd", exc)
         finally:
             if hasattr(stream, "seek"):
                 stream.seek(pos)

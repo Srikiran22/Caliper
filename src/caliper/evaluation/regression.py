@@ -7,7 +7,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from sklearn.base import clone
 from sklearn.dummy import DummyRegressor
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 from sklearn.pipeline import Pipeline
@@ -98,12 +97,7 @@ def evaluate_regression_task(
         holdout_metrics["oof_mae"] = oof_metrics["mae"]
         holdout_metrics["oof_r2"] = oof_metrics["r2"]
 
-    prep = pipe.named_steps.get("preprocessor")
-    dummy: Any = (
-        Pipeline(steps=[("preprocessor", clone(prep)), ("dummy", DummyRegressor(strategy="mean"))])
-        if prep is not None
-        else DummyRegressor(strategy="mean")
-    )
+    dummy = DummyRegressor(strategy="mean")
     dummy.fit(X_train, y_train)
     dummy_pred = np.asarray(dummy.predict(X_test), dtype=float)
     baseline_metrics = _compute_regression_metrics(y_test_arr, dummy_pred)

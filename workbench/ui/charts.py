@@ -174,7 +174,7 @@ def create_scatter_plot(
     size_col: str | None = None,
     add_trendline: bool = False,
 ) -> go.Figure:
-    df_sample, is_sampled, _ = sample_for_visualization(df)
+    df_sample, _, _ = sample_for_visualization(df)
     assert df_sample is not None
     # OLS only makes sense when both axes are numeric and finite
     can_fit_trendline = pd.api.types.is_numeric_dtype(df_sample[x_col]) and pd.api.types.is_numeric_dtype(
@@ -247,7 +247,7 @@ def create_bar_count_plot(
     hue_col: str | None = None,
     orientation: str = "v",
 ) -> go.Figure:
-    df_sample, is_sampled, _ = sample_for_visualization(df)
+    df_sample, _, _ = sample_for_visualization(df)
     # Defend against unhashable elements (e.g. lists/dicts in cells)
     plot_df = _cap_hue_column(df_sample, hue_col)
     if x_col in plot_df.columns:
@@ -490,7 +490,7 @@ def create_pie_treemap_plot(
 
 
 def create_correlation_heatmap(df: pd.DataFrame, colorscale: str = "RdBu_r") -> go.Figure | None:
-    sample_df, is_sampled, _ = sample_for_analysis(df, max_rows=50_000)
+    sample_df, _, _ = sample_for_analysis(df, max_rows=50_000)
     if sample_df is None:
         return None
     num_df = sample_df.select_dtypes(include="number")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import inspect
 from collections.abc import Callable, Sequence
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -244,10 +245,10 @@ def build_estimator_factory(
         takes_seed = has_var_pos or len(positional) >= 1
         if takes_seed:
             probe = model(seed)  # type: ignore[call-arg]
-            zero_arg: Callable[[], Any] = lambda: model(seed)  # type: ignore[call-arg]  # noqa: E731
+            zero_arg: Callable[[], Any] = partial(model, seed)  # type: ignore[call-arg]
         else:
             probe = model()  # type: ignore[call-arg]
-            zero_arg = lambda: model()  # type: ignore[call-arg]  # noqa: E731
+            zero_arg = partial(model)
         if isinstance(probe, Pipeline):
             return zero_arg, type(probe[-1]).__name__
         label = type(probe).__name__

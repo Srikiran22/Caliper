@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import importlib
 import io
 import os
 from pathlib import Path
@@ -15,7 +16,7 @@ from caliper.io.bounds import _inspect_delimited_header_width
 from caliper.io.delimited import _read_csv_from_buffer, _read_delimited_buffer, _read_tsv_from_buffer
 from caliper.io.frames import normalize_and_deduplicate_columns
 from caliper.io.limits import CSV_ENCODINGS, MissingOptionalDependencyError, UnstructuredInputError
-from caliper.io.security import _check_zip_bomb, enforce_size_limit
+from caliper.io.security import check_zip_bomb, enforce_size_limit
 from caliper.io.structured import (
     _read_json_from_buffer,
     _read_jsonl_from_buffer,
@@ -54,9 +55,6 @@ def coerce_source_buffer(source: Any, name: str, *, limits_mod: Any = None) -> A
     if hasattr(source, "seek"):
         source.seek(0)
     return source
-
-
-_coerce_source_buffer = coerce_source_buffer
 
 
 def _read_delimited_with_width_guard(
@@ -121,9 +119,6 @@ def enforce_tabular_limits(
         )
 
 
-_enforce_tabular_limits = enforce_tabular_limits
-
-
 def _read_excel_from_buffer(
     buffer: Any,
     *,
@@ -131,21 +126,15 @@ def _read_excel_from_buffer(
     fetch_rows: int,
     limits_mod: Any = None,
 ) -> pd.DataFrame:
+    dep_name, label = ("openpyxl", "Excel (.xlsx)") if suffix == ".xlsx" else ("xlrd", "Legacy Excel (.xls)")
+    try:
+        importlib.import_module(dep_name)
+    except ImportError as exc:
+        raise MissingOptionalDependencyError(
+            f"{label} support requires the optional 'data' extra (`pip install \"caliper[data]\"`)."
+        ) from exc
     if suffix == ".xlsx":
-        try:
-            import openpyxl  # noqa: F401
-        except ImportError as exc:
-            raise MissingOptionalDependencyError(
-                "Excel (.xlsx) support requires the optional 'data' extra (`pip install \"caliper[data]\"`)."
-            ) from exc
-        _check_zip_bomb(buffer, max_uncompressed_bytes=100 * 1024 * 1024, limits_mod=limits_mod)
-    elif suffix == ".xls":
-        try:
-            import xlrd  # noqa: F401
-        except ImportError as exc:
-            raise MissingOptionalDependencyError(
-                "Legacy Excel (.xls) support requires the optional 'data' extra (`pip install \"caliper[data]\"`)."
-            ) from exc
+        check_zip_bomb(buffer, max_uncompressed_bytes=100 * 1024 * 1024, limits_mod=limits_mod)
     if hasattr(buffer, "seek"):
         buffer.seek(0)
     try:
@@ -200,7 +189,7 @@ def read_tabular(
 
     name = Path(str(filename or getattr(source, "name", "dataset.csv"))).name
     suffix = Path(name).suffix.lower()
-    buffer = _coerce_source_buffer(source, name, limits_mod=active_limits)
+    buffer = coerce_source_buffer(source, name, limits_mod=active_limits)
 
     max_ing_rows = active_limits.MAX_INGESTION_ROWS
     max_ing_cols = active_limits.MAX_INGESTION_COLUMNS
@@ -261,7 +250,7 @@ def read_tabular(
     if not limit_check and max_rows is not None and len(df) > max_rows:
         df = df.head(max_rows)
     df_deep_bytes = int(df.memory_usage(index=True, deep=True).sum())
-    _enforce_tabular_limits(
+    enforce_tabular_limits(
         row_count=len(df),
         col_count=df.shape[1],
         deep_bytes=df_deep_bytes,

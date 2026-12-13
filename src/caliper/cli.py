@@ -343,7 +343,7 @@ def _emit_payload(args: argparse.Namespace, payload: dict[str, Any]) -> bool:
 def _emit_error(
     message: str,
     *,
-    command: str = "audit",
+    command: str,
     emit_json: bool,
     exit_code: int = 2,
     include_timestamp: bool = True,
@@ -404,7 +404,7 @@ def _execute_cli(
             include_timestamp=include_ts,
             output_path=args.output,
         )
-    except (FileNotFoundError, IsADirectoryError, OSError, ValueError, KeyError, UnstructuredInputError) as exc:
+    except (OSError, ValueError, KeyError, UnstructuredInputError) as exc:
         return _emit_error(
             str(exc),
             command=command,
@@ -750,8 +750,6 @@ def _run_release_command(args: argparse.Namespace) -> int:
     include_ts = not bool(args.no_timestamp)
 
     def _run() -> int:
-        if args.release_command != "check":
-            raise ValueError(f"Unsupported release subcommand: {args.release_command!r}")
         from caliper.policy import resolve_policy_path
         from caliper.release import release_check
 
@@ -764,9 +762,8 @@ def _run_release_command(args: argparse.Namespace) -> int:
             output_path=decision_out,
             include_timestamp=include_ts,
         )
-        payload = report.to_dict(include_timestamp=include_ts)
         if args.emit_json:
-            print(json.dumps(payload, indent=2))
+            print(json.dumps(report.to_dict(include_timestamp=include_ts), indent=2))
         else:
             print(f"Caliper release check: {report.decision} (exit_code={report.exit_code})")
             for reason in report.reasons:
@@ -778,27 +775,23 @@ def _run_release_command(args: argparse.Namespace) -> int:
     return _execute_cli("release-check", args, _run)
 
 
+_COMMAND_HANDLERS = {
+    "audit": _run_audit_command,
+    "evaluate": _run_evaluate_command,
+    "compare-splits": _run_compare_splits_command,
+    "drift": _run_drift_command,
+    "keygen": _run_keygen_command,
+    "package": _run_package_command,
+    "verify": _run_verify_command,
+    "release": _run_release_command,
+}
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Entry point for the `caliper` CLI."""
     parser = _build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
-    if args.command == "audit":
-        return _run_audit_command(args)
-    if args.command == "evaluate":
-        return _run_evaluate_command(args)
-    if args.command == "compare-splits":
-        return _run_compare_splits_command(args)
-    if args.command == "drift":
-        return _run_drift_command(args)
-    if args.command == "keygen":
-        return _run_keygen_command(args)
-    if args.command == "package":
-        return _run_package_command(args)
-    if args.command == "verify":
-        return _run_verify_command(args)
-    if args.command == "release":
-        return _run_release_command(args)
-    return 2
+    return _COMMAND_HANDLERS[args.command](args)
 
 
 def launch_ui(argv: Sequence[str] | None = None) -> int:

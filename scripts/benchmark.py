@@ -626,12 +626,12 @@ def format_markdown_report(results: dict[str, Any]) -> str:
                 "|---:|---:|---:|---:|---:|---:|---:|",
             ]
         )
-        for row in ing["scales"]:
-            lines.append(
-                f"| {row['rows']:,} | {row['columns']} | {_fmt(row.get('csv_mb'), '.2f')} | "
-                f"{_fmt(row.get('median_parse_s'), '.4f')} | {_fmt(row.get('rows_per_sec'), ',')} | "
-                f"{_fmt(row.get('peak_tracemalloc_mb'), '.2f')} | {_fmt(row.get('df_deep_mb'), '.2f')} |"
-            )
+        lines.extend(
+            f"| {row['rows']:,} | {row['columns']} | {_fmt(row.get('csv_mb'), '.2f')} | "
+            f"{_fmt(row.get('median_parse_s'), '.4f')} | {_fmt(row.get('rows_per_sec'), ',')} | "
+            f"{_fmt(row.get('peak_tracemalloc_mb'), '.2f')} | {_fmt(row.get('df_deep_mb'), '.2f')} |"
+            for row in ing["scales"]
+        )
         g = ing["guardrails"]
         lines.extend(
             [
@@ -659,12 +659,12 @@ def format_markdown_report(results: dict[str, Any]) -> str:
                 "|---|---:|---:|---:|---:|---:|---:|",
             ]
         )
-        for row in tr["classification"]:
-            lines.append(
-                f"| {row['model']} | {row['rows']:,} | {_fmt(row.get('train_eval_s'), '.4f')} | "
-                f"{_fmt(row.get('oof_tune_ms'), '.2f')} | {_fmt(row.get('cv_f1_macro'), '.4f')} | "
-                f"{_fmt(row.get('holdout_f1_macro'), '.4f')} | {_fmt(row.get('best_oof_threshold'), '.2f')} |"
-            )
+        lines.extend(
+            f"| {row['model']} | {row['rows']:,} | {_fmt(row.get('train_eval_s'), '.4f')} | "
+            f"{_fmt(row.get('oof_tune_ms'), '.2f')} | {_fmt(row.get('cv_f1_macro'), '.4f')} | "
+            f"{_fmt(row.get('holdout_f1_macro'), '.4f')} | {_fmt(row.get('best_oof_threshold'), '.2f')} |"
+            for row in tr["classification"]
+        )
         lines.extend(
             [
                 "",
@@ -674,11 +674,11 @@ def format_markdown_report(results: dict[str, Any]) -> str:
                 "|---|---:|---:|---:|---:|---:|",
             ]
         )
-        for row in tr["regression"]:
-            lines.append(
-                f"| {row['model']} | {row['rows']:,} | {_fmt(row.get('train_eval_s'), '.4f')} | "
-                f"{_fmt(row.get('cv_r2'), '.4f')} | {_fmt(row.get('holdout_r2'), '.4f')} | {_fmt(row.get('holdout_rmse'), ',.2f')} |"
-            )
+        lines.extend(
+            f"| {row['model']} | {row['rows']:,} | {_fmt(row.get('train_eval_s'), '.4f')} | "
+            f"{_fmt(row.get('cv_r2'), '.4f')} | {_fmt(row.get('holdout_r2'), '.4f')} | {_fmt(row.get('holdout_rmse'), ',.2f')} |"
+            for row in tr["regression"]
+        )
         lines.append("")
 
     if "drift" in results:
@@ -708,11 +708,11 @@ def format_markdown_report(results: dict[str, Any]) -> str:
                 "|---:|---:|---:|---:|",
             ]
         )
-        for row in dr["numeric_mean_shifts"]:
-            lines.append(
-                f"| {_fmt(row.get('mean_shift_sigma'), '.2f')} | {_fmt(row.get('mean_ks_stat'), '.4f')} | "
-                f"{_fmt(row.get('detection_power'), '.4f')} | {_fmt(row.get('bystander_fpr'), '.4f')} |"
-            )
+        lines.extend(
+            f"| {_fmt(row.get('mean_shift_sigma'), '.2f')} | {_fmt(row.get('mean_ks_stat'), '.4f')} | "
+            f"{_fmt(row.get('detection_power'), '.4f')} | {_fmt(row.get('bystander_fpr'), '.4f')} |"
+            for row in dr["numeric_mean_shifts"]
+        )
         lines.extend(
             [
                 "",
@@ -722,10 +722,10 @@ def format_markdown_report(results: dict[str, Any]) -> str:
                 "|---:|---:|---:|",
             ]
         )
-        for row in dr["numeric_variance_shifts"]:
-            lines.append(
-                f"| {_fmt(row.get('std_scale'), '.2f')}x | {_fmt(row.get('mean_ks_stat'), '.4f')} | {_fmt(row.get('detection_power'), '.4f')} |"
-            )
+        lines.extend(
+            f"| {_fmt(row.get('std_scale'), '.2f')}x | {_fmt(row.get('mean_ks_stat'), '.4f')} | {_fmt(row.get('detection_power'), '.4f')} |"
+            for row in dr["numeric_variance_shifts"]
+        )
         lines.extend(
             [
                 "",
@@ -735,10 +735,10 @@ def format_markdown_report(results: dict[str, Any]) -> str:
                 "|---:|---:|---:|",
             ]
         )
-        for row in dr["categorical_tvd_shifts"]:
-            lines.append(
-                f"| {_fmt(row.get('true_tvd'), '.2f')} | {_fmt(row.get('mean_observed_tvd'), '.4f')} | {_fmt(row.get('detection_power'), '.4f')} |"
-            )
+        lines.extend(
+            f"| {_fmt(row.get('true_tvd'), '.2f')} | {_fmt(row.get('mean_observed_tvd'), '.4f')} | {_fmt(row.get('detection_power'), '.4f')} |"
+            for row in dr["categorical_tvd_shifts"]
+        )
         lines.append("")
 
     if "audit" in results:

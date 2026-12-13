@@ -7,7 +7,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from sklearn.base import BaseEstimator, clone
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.dummy import DummyClassifier
 from sklearn.pipeline import Pipeline
@@ -169,13 +168,7 @@ def evaluate_classification_task(
     holdout_metrics["cv_folds_skipped"] = crossfit.skipped_folds
     holdout_metrics["oof_coverage_fraction"] = round(crossfit.coverage_fraction, 6)
 
-    # Dummy baseline evaluated on holdout.
-    prep = base_pipe.named_steps.get("preprocessor")
-    dummy: BaseEstimator = (
-        Pipeline(steps=[("preprocessor", clone(prep)), ("dummy", DummyClassifier(strategy="most_frequent"))])
-        if prep is not None
-        else DummyClassifier(strategy="most_frequent")
-    )
+    dummy = DummyClassifier(strategy="most_frequent")
     dummy.fit(X_train, y_train)
     dummy_pred = np.asarray(dummy.predict(X_test))
     dummy_proba = _align_test_proba(dummy, X_test, classes)

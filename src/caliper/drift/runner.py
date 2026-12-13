@@ -105,7 +105,7 @@ def _run_domain_classifier_drift(
         na_mask = X_comb[col].isna()
         if bool(na_mask.all()):
             continue
-        X_comb[col] = X_comb[col].astype(object).where(na_mask, X_comb[col].astype(str)).where(~na_mask, np.nan)
+        X_comb[col] = X_comb[col].astype(str).astype(object).where(~na_mask, np.nan)
         cat_cols.append(col)
 
     transformers: list[tuple[str, Any, list[str]]] = []
@@ -434,7 +434,7 @@ def _evaluate_feature_record(
         if drift_policy.max_unseen_category_rate <= 0.0:
             if unseen_rate > 0.0:
                 unseen_flagged = True
-        elif n_cur_col > 0 and not too_small:
+        elif not too_small:
             gt_mass = float(cat_info.get("ref_good_turing_unseen_mass", 0.0))
             null_unseen_rate = min(0.5, drift_policy.max_unseen_category_rate + gt_mass)
             unseen_pval = float(

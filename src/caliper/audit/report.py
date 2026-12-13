@@ -170,7 +170,3 @@ class AuditReport:
     def to_json(self, *, include_timestamp: bool = True, indent: int = 2) -> str:
         """Serialize this report to formatted JSON."""
         return json.dumps(self.to_dict(include_timestamp=include_timestamp), indent=indent)
-
-    def to_html(self, *, include_timestamp: bool = True) -> str:
-        """Render this report as standalone HTML."""
-        return render_audit_html(self.to_dict(include_timestamp=include_timestamp))

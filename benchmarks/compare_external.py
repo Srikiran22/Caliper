@@ -171,19 +171,19 @@ def _run_fault_comparison(
         ds: BenchmarkDataset = load_benchmark_dataset(ds_name)
         n_seeds = seeds_large if len(ds.df) >= 10_000 else seeds_small
         feats = list(ds.feature_cols)
+        cat_feats = [
+            c
+            for c in feats
+            if pd.api.types.is_object_dtype(ds.df[c])
+            or pd.api.types.is_string_dtype(ds.df[c])
+            or isinstance(ds.df[c].dtype, pd.CategoricalDtype)
+        ]
 
         for sc in scenarios:
             if sc in {"F3_group_leakage", "F8_renamed_group_ids"} and not ds.group_col:
                 continue
             if sc == "F4_temporal_lookahead" and not ds.time_col:
                 continue
-            cat_feats = [
-                c
-                for c in feats
-                if pd.api.types.is_object_dtype(ds.df[c])
-                or pd.api.types.is_string_dtype(ds.df[c])
-                or isinstance(ds.df[c].dtype, pd.CategoricalDtype)
-            ]
             if sc == "F11_unseen_categorical_15pct" and not cat_feats:
                 continue
 

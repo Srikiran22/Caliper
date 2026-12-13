@@ -25,8 +25,8 @@ os.environ.setdefault("OMP_NUM_THREADS", "1")
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 os.environ.setdefault("MKL_NUM_THREADS", "1")
 
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
+import numpy as np
+import pandas as pd
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = PROJECT_ROOT / "src"
@@ -53,10 +53,6 @@ def wilson_ci(successes: int, total: int, z: float = _WILSON_Z) -> tuple[float, 
     return round(p, 4), round(max(0.0, center - half), 4), round(min(1.0, center + half), 4)
 
 
-def _math_sqrt(x: float) -> float:
-    return float(np.sqrt(max(0.0, x)))
-
-
 def _make_temporal_dgp(
     n_rows: int,
     rho: float,
@@ -68,7 +64,7 @@ def _make_temporal_dgp(
     dates = pd.date_range("2025-01-01", periods=n_rows, freq="D", tz="UTC")
     latent = np.zeros(n_rows, dtype=float)
     eps = rng.normal(0.0, 1.0, size=n_rows)
-    scale = _math_sqrt(1.0 - rho * rho)
+    scale = math.sqrt(max(0.0, 1.0 - rho * rho))
     for t in range(n_rows):
         latent[t] = (rho * latent[t - 1] + scale * eps[t]) if t > 0 else eps[0]
     if temporal_drift:
@@ -690,12 +686,10 @@ def _drift_worker(cfg: dict[str, Any]) -> dict[str, int]:
         weights = np.array([1.0 / (k + 1) ** 1.3 for k in range(12)])
         probs = weights / weights.sum()
         labels = [f"k_{k}" for k in range(12)]
-        n_cat = 3
     else:
         probs = np.array([0.4, 0.3, 0.2, 0.1])
         labels = ["a", "b", "c", "d"]
-        n_cat = 3
-    for c in range(n_cat):
+    for c in range(3):
         ref_d[f"cat_{c}"] = rng.choice(labels, size=n_rows, p=probs)
         cur_d[f"cat_{c}"] = rng.choice(labels, size=n_rows, p=probs)
 

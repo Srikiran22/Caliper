@@ -75,9 +75,9 @@ class _JsonStreamCursor:
             self.compact()
         return ch
 
-    def skip_ws(self) -> str | None:
+    def skip_ws(self, chars: str = " \t\r\n") -> str | None:
         while True:
-            while self.pos < len(self.buf) and self.buf[self.pos] in " \t\r\n":
+            while self.pos < len(self.buf) and self.buf[self.pos] in chars:
                 self.pos += 1
             self.compact()
             if self.pos < len(self.buf):
@@ -86,14 +86,7 @@ class _JsonStreamCursor:
                 return None
 
     def skip_ws_and_commas(self) -> str | None:
-        while True:
-            while self.pos < len(self.buf) and self.buf[self.pos] in " \t\r\n,":
-                self.pos += 1
-            self.compact()
-            if self.pos < len(self.buf):
-                return self.buf[self.pos]
-            if not self.feed():
-                return None
+        return self.skip_ws(" \t\r\n,")
 
     def decode_value(self) -> Any:
         self.skip_ws()
@@ -150,7 +143,7 @@ class _JsonStreamCursor:
 
     def skip_rest_of_array(self) -> bool:
         """Advance from inside an already-opened `[` past the matching `]` without storing values."""
-        return self._skip_after_open(depth=1, opener="[")
+        return self._skip_after_open(depth=1)
 
     def skip_value(self) -> bool:
         ch = self.skip_ws()
@@ -161,15 +154,14 @@ class _JsonStreamCursor:
         if ch in ("{", "["):
             self.pos += 1
             self.compact()
-            return self._skip_after_open(depth=1, opener=ch)
+            return self._skip_after_open(depth=1)
         try:
             self.decode_value()
             return True
         except (json.JSONDecodeError, ValueError):
             return False
 
-    def _skip_after_open(self, depth: int, opener: str) -> bool:
-        del opener
+    def _skip_after_open(self, depth: int) -> bool:
         while depth > 0:
             ch = self.peek()
             if ch is None:
@@ -328,12 +320,6 @@ def _stream_root_object(cursor: _JsonStreamCursor, nrows: int) -> list[dict[str,
             if not cursor.skip_rest_of_array():
                 break
 
-    if len(record_keys) > 1:
-        keys = sorted(record_keys)
-        raise ValueError(
-            f"Ambiguous JSON structure: multiple top-level record lists found ({', '.join(keys)}). "
-            "Extract the target list before ingestion."
-        )
     if record_rows is not None:
         return record_rows
     if (
@@ -367,15 +353,3 @@ def _stream_json_from_buffer(
     if first_ch == "{":
         return _stream_root_object(cursor, nrows)
     return None
-
-
-def _stream_json_array(text: str, nrows: int) -> list[dict[str, Any]] | dict[str, list[Any]] | None:
-    """Stream up to ``nrows`` JSON records/columns from an already-decoded JSON string."""
-    if not text or not text.lstrip():
-        return None
-    try:
-        return _stream_json_from_buffer(io.BytesIO(text.encode("utf-8")), nrows)
-    except ValueError as err:
-        if str(err).startswith("Ambiguous JSON structure"):
-            raise
-        return None

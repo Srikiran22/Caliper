@@ -30,11 +30,10 @@ render_sidebar()
 
 all_cols = df.columns.tolist()
 numeric_cols = df.select_dtypes(include="number").columns.tolist()
-cat_cols = df.select_dtypes(exclude="number").columns.tolist()
 
 
 def rank_categorical_candidates(data: pd.DataFrame, cols: list[str] | Sequence[str]) -> list[str]:
-    """Sort candidate columns prioritizing low-to-medium cardinality business dimensions (2 <= nunique <= 50)
+    """Sort candidate columns prioritizing low-to-medium cardinality business dimensions (2 <= nunique <= 30)
     and deprioritizing ID-like or high-cardinality features. String and categorical columns are prioritized
     ahead of numeric binary columns.
     """

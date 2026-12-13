@@ -64,7 +64,7 @@ def group_kfold_split(
     if group_col not in df.columns:
         raise ValueError(f"Group column {group_col!r} not found in DataFrame.")
     splitter = GroupKFold(n_splits=n_splits)
-    return [(tr, val) for tr, val in splitter.split(df, groups=df[group_col])]
+    return list(splitter.split(df, groups=df[group_col]))
 
 
 def stratified_group_kfold_split(
@@ -97,7 +97,7 @@ def stratified_group_kfold_split(
     if group_col not in df.columns:
         raise ValueError(f"Group column {group_col!r} not found in DataFrame.")
     splitter = StratifiedGroupKFold(n_splits=n_splits, shuffle=True, random_state=seed)
-    return [(tr, val) for tr, val in splitter.split(df, y, groups=df[group_col])]
+    return list(splitter.split(df, y, groups=df[group_col]))
 
 
 def looks_like_datetime_series(series: pd.Series) -> bool:

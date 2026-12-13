@@ -63,10 +63,8 @@ def _parse_temporal_pair(
     return tr_parsed, te_parsed, False, tz_normalized
 
 
-def _normalize_same_tz(series: pd.Series, reference_tz_aware: bool) -> pd.Series:
-    if reference_tz_aware:
-        return pd.to_datetime(series, errors="coerce", format="mixed", utc=True)
-    return series
+def _normalize_utc(series: pd.Series) -> pd.Series:
+    return pd.to_datetime(series, errors="coerce", format="mixed", utc=True)
 
 
 def _pair_violation_count_and_train_mask(
@@ -351,12 +349,12 @@ def check_temporal_leakage(
 
     if not is_numeric and (tz_normalized or pred_is_tz_aware or label_is_tz_aware):
         tz_normalized = True
-        train_times = _normalize_same_tz(train_raw, True)
-        test_times = _normalize_same_tz(test_raw, True)
+        train_times = _normalize_utc(train_raw)
+        test_times = _normalize_utc(test_raw)
         if te_pred_raw is not None:
-            te_pred = _normalize_same_tz(te_pred_raw, True)
+            te_pred = _normalize_utc(te_pred_raw)
         if tr_label_raw is not None:
-            tr_label = _normalize_same_tz(tr_label_raw, True)
+            tr_label = _normalize_utc(tr_label_raw)
 
     pred_order_violations = train_prediction_order_violations + test_prediction_order_violations
     test_cutoff = test_times.min()

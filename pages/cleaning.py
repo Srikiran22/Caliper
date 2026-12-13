@@ -149,7 +149,7 @@ if df is not None:
                 cleaned_df = remove_duplicates(cleaned_df)
 
             strat_lower = missing_strategy.lower()
-            if "average" in strat_lower or "mean" in strat_lower:
+            if "mean" in strat_lower:
                 cleaned_df = fill_missing_values(cleaned_df, numeric_strategy="mean", categorical_strategy="mode")
             elif "median" in strat_lower:
                 cleaned_df = fill_missing_values(cleaned_df, numeric_strategy="median", categorical_strategy="mode")

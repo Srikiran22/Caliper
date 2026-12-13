@@ -12,7 +12,6 @@ from workbench.config import (
 )
 from workbench.data import get_dataset_row_count
 from workbench.data.drift import column_drift_rows, schema_diff
-from workbench.data.sampling import sample_for_analysis
 from workbench.ml import is_likely_id_column
 from workbench.ui.session import load_dataset_cached, render_sidebar
 from workbench.ui.theme import page_header, section_card_header, trust_pill
@@ -42,7 +41,7 @@ with st.container(border=True):
                 for idx, name in enumerate(available)
                 if idx != default_a and any(token in name.lower() for token in ["drift", "q2", "compare", "target"])
             ),
-            1 if default_a == 0 and len(available) > 1 else 0,
+            1 if default_a == 0 else 0,
         )
         name_b = st.selectbox("Dataset B", available, index=default_b)
 
@@ -263,12 +262,6 @@ with tab_dups, st.container(border=True):
     section_card_header("Duplication Profile", "Duplicate row counts across datasets")
     d1, d2 = st.columns(2)
     with d1:
-        sample_dup_a, is_a_sampled, _ = sample_for_analysis(df_a)
-        dup_a = int(sample_dup_a.duplicated().sum())
-        lbl_a = f"Dataset A duplicates (sample of {len(sample_dup_a):,})" if is_a_sampled else "Dataset A duplicates"
-        st.metric(lbl_a, f"{dup_a:,}")
+        st.metric("Dataset A duplicates", f"{int(df_a.duplicated().sum()):,}")
     with d2:
-        sample_dup_b, is_b_sampled, _ = sample_for_analysis(df_b)
-        dup_b = int(sample_dup_b.duplicated().sum())
-        lbl_b = f"Dataset B duplicates (sample of {len(sample_dup_b):,})" if is_b_sampled else "Dataset B duplicates"
-        st.metric(lbl_b, f"{dup_b:,}")
+        st.metric("Dataset B duplicates", f"{int(df_b.duplicated().sum()):,}")

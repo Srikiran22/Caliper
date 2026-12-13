@@ -124,19 +124,20 @@ def dataframe_fingerprint(df: pd.DataFrame | None) -> str:
     try:
         row_hashes = pd.util.hash_pandas_object(df, index=False)
         hasher.update(row_hashes.values.tobytes())
-    except TypeError:
-        try:
-            sanitized = sanitize_unhashable_cells(df.copy(deep=False))
-            row_hashes = pd.util.hash_pandas_object(sanitized, index=False)
-            hasher.update(row_hashes.values.tobytes())
-        except Exception:
+    except Exception as exc:
+        hashed = False
+        if isinstance(exc, TypeError):
+            try:
+                sanitized = sanitize_unhashable_cells(df.copy(deep=False))
+                row_hashes = pd.util.hash_pandas_object(sanitized, index=False)
+                hasher.update(row_hashes.values.tobytes())
+                hashed = True
+            except Exception:
+                pass
+        if not hashed:
             for col in df.columns:
                 col_bytes = b"".join(f"{len(s)}:{s}".encode("utf-8", errors="replace") for s in df[col].astype(str))
                 hasher.update(col_bytes)
-    except Exception:
-        for col in df.columns:
-            col_bytes = b"".join(f"{len(s)}:{s}".encode("utf-8", errors="replace") for s in df[col].astype(str))
-            hasher.update(col_bytes)
     return hasher.hexdigest()
 
 

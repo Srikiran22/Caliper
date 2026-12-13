@@ -90,8 +90,8 @@ def column_drift_rows(
     """
     common, _, _ = schema_diff(df_a, df_b)
     with timed_operation(logger, "drift_audit", common_cols=len(common)) as op_fields:
-        sample_a, sampled_a, _ = sample_for_analysis(df_a, max_rows=max_rows, random_state=random_state)
-        sample_b, sampled_b, _ = sample_for_analysis(df_b, max_rows=max_rows, random_state=random_state)
+        sample_a, _, _ = sample_for_analysis(df_a, max_rows=max_rows, random_state=random_state)
+        sample_b, _, _ = sample_for_analysis(df_b, max_rows=max_rows, random_state=random_state)
         if sample_a is None or sample_b is None:
             return []
         df_a_clean = sample_a.copy()

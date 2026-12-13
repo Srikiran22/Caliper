@@ -126,7 +126,7 @@ def _sanitize_formula_val(val: Any) -> Any:
     lstripped = val.lstrip()
     if not lstripped:
         return val
-    if val[0] in ("\t", "\r") or lstripped[0] in ("\t", "\r"):
+    if val[0] in ("\t", "\r"):
         return f"'{val}"
     if lstripped[0] in ("=", "+", "-", "@"):
         try:

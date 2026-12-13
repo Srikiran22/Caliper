@@ -148,7 +148,6 @@ with col_right, st.container(border=True):
                     excluded_columns=excluded_cols,
                 )
                 st.session_state["last_pdf_report"] = {
-                    "dataset": selected_file,
                     "dataset_name": selected_file,
                     "source_type": source_type,
                     "dataset_fingerprint": curr_fp,

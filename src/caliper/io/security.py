@@ -102,6 +102,3 @@ def check_zip_bomb(
     finally:
         if hasattr(buffer, "seek"):
             buffer.seek(0)
-
-
-_check_zip_bomb = check_zip_bomb

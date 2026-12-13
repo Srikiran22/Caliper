@@ -18,32 +18,30 @@ from sklearn.preprocessing import (
 )
 
 
+def _prepare_valid_columns(df: pd.DataFrame, columns: list[str]) -> tuple[pd.DataFrame, list[str]]:
+    res_df = df.copy()
+    if df.empty or not columns:
+        return res_df, []
+    return res_df, [c for c in columns if c in res_df.columns]
+
+
+def _impute_median(series: pd.Series) -> pd.Series:
+    med = series.median()
+    return series.fillna(0.0 if pd.isna(med) else med)
+
+
+def _nullable_str_series(series: pd.Series) -> pd.Series:
+    na_mask = series.isna()
+    return series.astype(object).where(na_mask, series.astype(str)).where(~na_mask, np.nan)
+
+
 def scale_features(
     df: pd.DataFrame,
     columns: list[str],
     method: str,
 ) -> tuple[pd.DataFrame, list[str]]:
-    """Scale continuous numerical columns using standard, min-max, or robust scaling.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        Input dataset (remains unmutated).
-    columns : list[str]
-        List of numeric column names to scale.
-    method : str
-        Scaling strategy: 'standard', 'minmax', or 'robust' (or descriptive string).
-
-    Returns
-    -------
-    tuple[pd.DataFrame, list[str]]
-        Copy of DataFrame with new '{col}_scaled' columns added, and list of added column names.
-    """
-    if df.empty or not columns:
-        return df.copy(), []
-
-    res_df = df.copy()
-    valid_cols = [c for c in columns if c in res_df.columns]
+    """Scale continuous numeric columns ('standard', 'minmax', or 'robust')."""
+    res_df, valid_cols = _prepare_valid_columns(df, columns)
     if not valid_cols:
         return res_df, []
 
@@ -60,8 +58,7 @@ def scale_features(
     # Impute missing values with column median for scaler fitting; fallback to 0.0
     clean_vals = res_df[valid_cols].copy()
     for c in valid_cols:
-        med = clean_vals[c].median()
-        clean_vals[c] = clean_vals[c].fillna(0.0 if pd.isna(med) else med)
+        clean_vals[c] = _impute_median(clean_vals[c])
 
     scaled_matrix = scaler.fit_transform(clean_vals.values)
     new_cols: list[str] = []
@@ -98,11 +95,7 @@ def encode_features(
     tuple[pd.DataFrame, list[str]]
         Transformed DataFrame copy and list of newly generated column names.
     """
-    if df.empty or not columns:
-        return df.copy(), []
-
-    res_df = df.copy()
-    valid_cols = [c for c in columns if c in res_df.columns]
+    res_df, valid_cols = _prepare_valid_columns(df, columns)
     if not valid_cols:
         return res_df, []
 
@@ -112,11 +105,10 @@ def encode_features(
     if "one-hot" in method_lower or "onehot" in method_lower or "dummies" in method_lower:
         encoded_frames: list[pd.DataFrame] = []
         for col in valid_cols:
-            na_mask = res_df[col].isna()
-            col_series = res_df[col].astype(object).where(na_mask, res_df[col].astype(str)).where(~na_mask, np.nan)
+            col_series = _nullable_str_series(res_df[col])
             if col_series.dropna().nunique() > max_categories:
                 top_cats = col_series.dropna().value_counts().nlargest(max_categories).index
-                col_series = col_series.where(na_mask | col_series.isin(top_cats), other="Other")
+                col_series = col_series.where(col_series.isna() | col_series.isin(top_cats), other="Other")
             dummies = pd.get_dummies(col_series, prefix=col, drop_first=True, dtype=int)
             new_cols.extend(dummies.columns.tolist())
             encoded_frames.append(dummies)
@@ -127,8 +119,7 @@ def encode_features(
     elif "ordinal" in method_lower or "integer" in method_lower:
         ord_input = pd.DataFrame(index=res_df.index)
         for col in valid_cols:
-            na_mask = res_df[col].isna()
-            ord_input[col] = res_df[col].astype(object).where(na_mask, res_df[col].astype(str)).where(~na_mask, np.nan)
+            ord_input[col] = _nullable_str_series(res_df[col])
         ord_enc = OrdinalEncoder(
             handle_unknown="use_encoded_value",
             unknown_value=-1,
@@ -150,27 +141,8 @@ def transform_power(
     columns: list[str],
     method: str,
 ) -> tuple[pd.DataFrame, list[str]]:
-    """Stabilize variance and normalize skewed numerical distributions.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        Input dataset.
-    columns : list[str]
-        Numeric columns to transform.
-    method : str
-        'log1p', 'sqrt', or 'yeo-johnson'.
-
-    Returns
-    -------
-    tuple[pd.DataFrame, list[str]]
-        Transformed DataFrame copy and list of newly generated column names.
-    """
-    if df.empty or not columns:
-        return df.copy(), []
-
-    res_df = df.copy()
-    valid_cols = [c for c in columns if c in res_df.columns]
+    """Stabilize variance across numeric columns using 'log1p', 'sqrt', or 'yeo-johnson'."""
+    res_df, valid_cols = _prepare_valid_columns(df, columns)
     if not valid_cols:
         return res_df, []
 
@@ -178,9 +150,7 @@ def transform_power(
     new_cols: list[str] = []
 
     for col in valid_cols:
-        series = res_df[col].copy()
-        med = series.median()
-        clean_series = series.fillna(0.0 if pd.isna(med) else med)
+        clean_series = _impute_median(res_df[col])
 
         if "log" in method_lower or "log1p" in method_lower:
             col_name = f"{col}_log1p"
@@ -214,24 +184,7 @@ def create_interaction_feature(
     col_b: str,
     operation: str,
 ) -> tuple[pd.DataFrame, str]:
-    """Compute pairwise feature interactions, ratios, differences, or sums.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        Input dataset.
-    col_a : str
-        First numeric feature name.
-    col_b : str
-        Second numeric feature name.
-    operation : str
-        Interaction operation: 'multiplication' (*), 'ratio' (/), 'difference' (-), 'sum' (+).
-
-    Returns
-    -------
-    tuple[pd.DataFrame, str]
-        Transformed DataFrame copy and the newly created interaction column name.
-    """
+    """Compute pairwise feature interactions ('multiplication'/*, 'ratio'/, 'difference'-, 'sum'+)."""
     if col_a not in df.columns or col_b not in df.columns:
         raise KeyError(f"Columns '{col_a}' and '{col_b}' must both exist in DataFrame.")
 
@@ -267,24 +220,7 @@ def compute_mutual_information(
     feature_cols: list[str],
     problem_type: str,
 ) -> pd.DataFrame:
-    """Compute non-linear Mutual Information dependency scores for feature screening.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        Input dataset.
-    target_col : str
-        Name of target column.
-    feature_cols : list[str]
-        List of numeric candidate predictor column names.
-    problem_type : str
-        'classification' or 'regression' (case-insensitive).
-
-    Returns
-    -------
-    pd.DataFrame
-        DataFrame with columns ['Feature', 'Mutual Information'] sorted descending.
-    """
+    """Compute non-linear Mutual Information dependency scores ('classification' or 'regression')."""
     if df.empty or not feature_cols or target_col not in df.columns:
         return pd.DataFrame(columns=["Feature", "Mutual Information"])
 
@@ -294,8 +230,7 @@ def compute_mutual_information(
 
     clean_predictors = df[valid_features].copy()
     for c in valid_features:
-        med = clean_predictors[c].median()
-        clean_predictors[c] = clean_predictors[c].fillna(0.0 if pd.isna(med) else med)
+        clean_predictors[c] = _impute_median(clean_predictors[c])
 
     clean_target = df[target_col].dropna()
     valid_idx = clean_target.index.intersection(clean_predictors.index)

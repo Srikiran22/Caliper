@@ -203,9 +203,7 @@ def evaluate_classification(
             "positive_support": int((np.asarray(y_test) == pos_label).sum()),
         }
 
-    dummy_pipe = Pipeline(
-        steps=[("preprocessor", clone(preprocessor)), ("dummy", DummyClassifier(strategy="most_frequent"))]
-    )
+    dummy_pipe = DummyClassifier(strategy="most_frequent")
     dummy_pipe.fit(X_train, y_train)
     dummy_pred = dummy_pipe.predict(X_test)
     base_acc = round(accuracy_score(y_test, dummy_pred), 4)
@@ -346,7 +344,7 @@ def evaluate_regression(
     mse = mean_squared_error(y_test, y_pred)
     rmse = np.sqrt(mse)
 
-    dummy_pipe = Pipeline(steps=[("preprocessor", clone(preprocessor)), ("dummy", DummyRegressor(strategy="mean"))])
+    dummy_pipe = DummyRegressor(strategy="mean")
     dummy_pipe.fit(X_train, y_train)
     dummy_pred = dummy_pipe.predict(X_test)
     base_r2 = round(r2_score(y_test, dummy_pred), 4)

@@ -39,6 +39,20 @@ def _detect_csv_delimiter(sample_text: str) -> str:
     return best_delim
 
 
+def _read_delimited_with_encoding(
+    buffer: io.BytesIO | io.IOBase | Any,
+    sep: str,
+    encoding: str,
+    nrows: int | None = None,
+    *,
+    limits_mod: Any = None,
+) -> pd.DataFrame:
+    _inspect_delimited_header_width(buffer, encoding, sep=sep, limits_mod=limits_mod)
+    _check_string_cardinality_amplification(buffer, sep=sep, encoding=encoding, max_rows=nrows, limits_mod=limits_mod)
+    buffer.seek(0)
+    return _read_chunked_delimited_buffer(buffer, sep=sep, encoding=encoding, nrows=nrows, limits_mod=limits_mod)
+
+
 def _read_delimited_buffer(
     buffer: io.BytesIO | io.IOBase | Any,
     sep: str = ",",
@@ -52,12 +66,7 @@ def _read_delimited_buffer(
     last_error = None
     for enc in encodings_to_try:
         try:
-            _inspect_delimited_header_width(buffer, enc, sep=sep, limits_mod=limits_mod)
-            _check_string_cardinality_amplification(
-                buffer, sep=sep, encoding=enc, max_rows=nrows, limits_mod=limits_mod
-            )
-            buffer.seek(0)
-            return _read_chunked_delimited_buffer(buffer, sep=sep, encoding=enc, nrows=nrows, limits_mod=limits_mod)
+            return _read_delimited_with_encoding(buffer, sep=sep, encoding=enc, nrows=nrows, limits_mod=limits_mod)
         except UnicodeDecodeError as error:
             last_error = error
     if last_error:
@@ -83,22 +92,12 @@ def _read_csv_from_buffer(
     for encoding in CSV_ENCODINGS:
         try:
             sample_text = sample_bytes.decode(encoding, errors="replace")
-            _inspect_delimited_header_width(buffer, encoding, sep=",", limits_mod=limits_mod)
-            _check_string_cardinality_amplification(
-                buffer, sep=",", encoding=encoding, max_rows=nrows, limits_mod=limits_mod
-            )
-            buffer.seek(0)
-            df = _read_chunked_delimited_buffer(buffer, sep=",", encoding=encoding, nrows=nrows, limits_mod=limits_mod)
+            df = _read_delimited_with_encoding(buffer, sep=",", encoding=encoding, nrows=nrows, limits_mod=limits_mod)
             if df.shape[1] == 1:
                 detected_sep = _detect_csv_delimiter(sample_text)
                 if detected_sep != ",":
                     buffer.seek(0)
-                    _inspect_delimited_header_width(buffer, encoding, sep=detected_sep, limits_mod=limits_mod)
-                    _check_string_cardinality_amplification(
-                        buffer, sep=detected_sep, encoding=encoding, max_rows=nrows, limits_mod=limits_mod
-                    )
-                    buffer.seek(0)
-                    df = _read_chunked_delimited_buffer(
+                    df = _read_delimited_with_encoding(
                         buffer, sep=detected_sep, encoding=encoding, nrows=nrows, limits_mod=limits_mod
                     )
             return df
@@ -140,6 +139,3 @@ def read_delimited_text(text: str, nrows: int | None = None) -> pd.DataFrame | N
 
 
 _read_delimited_text = read_delimited_text
-
-
-_read_csv_buffer = _read_csv_from_buffer

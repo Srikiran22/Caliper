@@ -221,16 +221,14 @@ def collect_oof_predictions(
     """
     notes: list[str] = []
     if problem_type == "Classification":
-        resolved_classes = (
-            list(classes)
-            if classes is not None
-            else sorted(pd.Series(y).dropna().unique().tolist(), key=lambda v: (str(type(v)), str(v)))
-        )
-        try:
-            if classes is None:
-                resolved_classes = sorted(pd.Series(y).dropna().unique().tolist())
-        except TypeError:
-            pass
+        if classes is not None:
+            resolved_classes = list(classes)
+        else:
+            unique_vals = pd.Series(y).dropna().unique().tolist()
+            try:
+                resolved_classes = sorted(unique_vals)
+            except TypeError:
+                resolved_classes = sorted(unique_vals, key=lambda v: (str(type(v)), str(v)))
     else:
         resolved_classes = []
 

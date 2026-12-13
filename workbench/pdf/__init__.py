@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from workbench.pdf.builder import generate_pdf_report
 from workbench.pdf.charts import (
-    _matplotlib,
     _render_boxplots,
     _render_correlation_heatmap,
     _render_histograms,
@@ -26,7 +25,6 @@ __all__ = [
     "SECTION_COLORS",
     "USABLE_WIDTH",
     "_fmt",
-    "_matplotlib",
     "_quality_flags_for_column",
     "_render_boxplots",
     "_render_correlation_heatmap",

@@ -58,9 +58,6 @@ tab_scale, tab_encode, tab_transform, tab_select, tab_interact = st.tabs(
     ["Numerical Scaling", "Categorical Encoding", "Math Transforms", "Mutual Information", "Interactions"]
 )
 
-# -----------------------------------------------------------------------------
-# TAB 1: NUMERICAL SCALING
-# -----------------------------------------------------------------------------
 with tab_scale:
     with st.container(border=True):
         section_card_header(
@@ -98,9 +95,6 @@ with tab_scale:
                     st.success(f"Generated {len(new_cols)} scaled feature(s).")
 
 
-# -----------------------------------------------------------------------------
-# TAB 2: CATEGORICAL ENCODING
-# -----------------------------------------------------------------------------
 with tab_encode:
     with st.container(border=True):
         section_card_header(
@@ -131,9 +125,6 @@ with tab_encode:
                         st.success(f"Generated {len(new_cols)} ordinal encoded feature(s).")
 
 
-# -----------------------------------------------------------------------------
-# TAB 3: MATHEMATICAL TRANSFORMS
-# -----------------------------------------------------------------------------
 with tab_transform:
     with st.container(border=True):
         section_card_header(
@@ -164,9 +155,6 @@ with tab_transform:
                     st.success(f"Applied {transform_kind} to {len(new_cols)} column(s).")
 
 
-# -----------------------------------------------------------------------------
-# TAB 4: FEATURE SELECTION & IMPORTANCE SCREENING
-# -----------------------------------------------------------------------------
 with tab_select:
     with st.container(border=True):
         section_card_header(
@@ -207,9 +195,6 @@ with tab_select:
                 )
 
 
-# -----------------------------------------------------------------------------
-# TAB 5: INTERACTION FEATURES
-# -----------------------------------------------------------------------------
 with tab_interact, st.container(border=True):
     section_card_header(
         "Feature Interactions & Ratios", "Compute pairwise products (A × B), ratios (A / B), or differences (A - B)."
@@ -232,9 +217,6 @@ with tab_interact, st.container(border=True):
             st.success(f"Created interaction feature: `{new_col_name}`.")
 
 
-# -----------------------------------------------------------------------------
-# FINAL EXPORT & ACTIVATION
-# -----------------------------------------------------------------------------
 active_fe_df = st.session_state.get("fe_working_df")
 if active_fe_df is not None and active_fe_df.shape != df.shape:
     st.markdown("---")

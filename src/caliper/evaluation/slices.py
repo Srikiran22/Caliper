@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from scipy.stats import t as student_t
-from sklearn.metrics import balanced_accuracy_score, f1_score, precision_score, recall_score
+from sklearn.metrics import f1_score, precision_score, recall_score
 
 from caliper.policy import EvaluationPolicy
 from caliper.results import CheckResult, CheckStatus
@@ -56,7 +56,7 @@ def _score_classification_subset(
         return float(recall_score(y_true, y_pred, average="macro", zero_division=0))
     if metric == "precision":
         return float(precision_score(y_true, y_pred, average="macro", zero_division=0))
-    return float(balanced_accuracy_score(y_true, y_pred))
+    raise ValueError(f"Unsupported classification slice metric: {metric!r}")
 
 
 def _build_bootstrap_draws(
@@ -274,13 +274,13 @@ def _has_sufficient_slice_support(
     positive_class: Any | None,
     min_required: int,
     group_keys_arr: np.ndarray | None,
-) -> tuple[bool, str | None, int | None]:
+) -> tuple[bool, int | None]:
     """Verify minimum positive/minority-class and cluster support before evaluating a slice."""
     n_slice_groups: int | None = None
     if group_keys_arr is not None:
         n_slice_groups = len(set(group_keys_arr[sl.mask].tolist()))
         if n_slice_groups < _MIN_SLICE_GROUPS:
-            return False, "groups", n_slice_groups
+            return False, n_slice_groups
 
     if problem_type == "Classification":
         y_sub = y_true_arr[sl.mask]
@@ -288,13 +288,13 @@ def _has_sufficient_slice_support(
             min_pos = min(8, max(3, min_required // 4))
             n_pos = int(np.sum(y_sub == positive_class))
             if n_pos < min_pos:
-                return False, "positives", n_slice_groups
+                return False, n_slice_groups
         elif metric_name in {"balanced_accuracy", "f1_macro"} and len(np.unique(y_true_arr)) >= 2:
             min_cls = min(5, max(2, min_required // 6))
             _, counts = np.unique(y_sub, return_counts=True)
             if len(counts) < 2 or int(np.min(counts)) < min_cls:
-                return False, "minority_class", n_slice_groups
-    return True, None, n_slice_groups
+                return False, n_slice_groups
+    return True, n_slice_groups
 
 
 def _score_slice_candidate(
@@ -724,7 +724,7 @@ def evaluate_slices(
     supported_slices: list[tuple[_CandidateSlice, int | None]] = []
     skipped_insufficient_support = 0
     for sl in candidates:
-        ok, _, n_slice_grp = _has_sufficient_slice_support(
+        ok, n_slice_grp = _has_sufficient_slice_support(
             sl,
             problem_type=problem_type,
             metric_name=metric_name,

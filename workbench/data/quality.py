@@ -1,6 +1,6 @@
 """Workbench Data Hygiene Index scoring."""
 
-# Single authoritative implementation of the Data Hygiene Index (formerly Data Quality Index).
+# Single authoritative implementation of the Data Hygiene Index.
 # Computes a structural completeness and uniqueness heuristic.
 # Dashboard gauge and PDF report must always agree -- both import from here.
 

@@ -2,13 +2,10 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from workbench.config.logging import get_logger
 from workbench.data.eda import assess_normality, calculate_anova, calculate_vif, compute_outlier_summary
 from workbench.data.sampling import sample_for_analysis
 from workbench.ui.session import dataframe_fingerprint, render_sidebar, select_working_dataset
 from workbench.ui.theme import metric_card, page_header, section_card_header
-
-logger = get_logger("EDA")
 
 page_header(
     "Statistical Diagnostics",
@@ -52,9 +49,6 @@ tab_univariate, tab_corr, tab_vif, tab_outliers, tab_hypothesis = st.tabs(
     ]
 )
 
-# -----------------------------------------------------------------------------
-# TAB 1: UNIVARIATE & NORMALITY
-# -----------------------------------------------------------------------------
 with tab_univariate:
     with st.container(border=True):
         section_card_header(
@@ -114,9 +108,6 @@ with tab_univariate:
             st.dataframe(pd.DataFrame(cat_summary), width="stretch", hide_index=True)
 
 
-# -----------------------------------------------------------------------------
-# TAB 2: CORRELATION & COVARIANCE
-# -----------------------------------------------------------------------------
 with tab_corr:
     with st.container(border=True):
         section_card_header(
@@ -159,9 +150,6 @@ with tab_corr:
                         st.markdown(f"- `{f1}` ↔ `{f2}`: **r = {r:+.3f}**")
 
 
-# -----------------------------------------------------------------------------
-# TAB 3: MULTICOLLINEARITY (VIF)
-# -----------------------------------------------------------------------------
 with tab_vif, st.container(border=True):
     section_card_header(
         "Variance Inflation Factor (VIF) Diagnostic",
@@ -185,9 +173,6 @@ with tab_vif, st.container(border=True):
                 st.dataframe(vif_state["df"], width="stretch", hide_index=True)
 
 
-# -----------------------------------------------------------------------------
-# TAB 4: OUTLIER & DISTRIBUTION DIAGNOSTICS
-# -----------------------------------------------------------------------------
 with tab_outliers, st.container(border=True):
     section_card_header(
         "Tukey's IQR & Z-Score Outlier Diagnostics",
@@ -214,9 +199,6 @@ with tab_outliers, st.container(border=True):
         st.dataframe(outlier_df, width="stretch", hide_index=True)
 
 
-# -----------------------------------------------------------------------------
-# TAB 5: GROUP HYPOTHESIS TESTING
-# -----------------------------------------------------------------------------
 with tab_hypothesis, st.container(border=True):
     section_card_header(
         "Statistical Hypothesis Testing Across Groups",

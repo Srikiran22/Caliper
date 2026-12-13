@@ -15,21 +15,7 @@ from sklearn.linear_model import LinearRegression
 
 
 def calculate_vif(df: pd.DataFrame, numeric_cols: list[str]) -> pd.DataFrame:
-    """Calculate Variance Inflation Factor (VIF) across predictor variables.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        Input dataset.
-    numeric_cols : list[str]
-        List of continuous numeric column names to evaluate for multicollinearity.
-
-    Returns
-    -------
-    pd.DataFrame
-        DataFrame with columns ['Feature', 'R² with other features', 'VIF', 'Multicollinearity Severity']
-        sorted descending by VIF.
-    """
+    """Calculate Variance Inflation Factor (VIF) across numeric predictors sorted descending by VIF."""
     columns_out = ["Feature", "R² with other features", "VIF", "Multicollinearity Severity"]
     if df.empty or len(numeric_cols) < 2:
         return pd.DataFrame(columns=columns_out)
@@ -76,22 +62,7 @@ def detect_tukey_outliers(
     column: str,
     k: float = 1.5,
 ) -> dict[str, Any]:
-    """Detect univariate outliers using Tukey's IQR fences and parametric Z-score.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        Input dataset.
-    column : str
-        Column name to audit.
-    k : float, default 1.5
-        Tukey fence multiplier (1.5 for standard outliers, 3.0 for extreme outliers).
-
-    Returns
-    -------
-    dict[str, Any]
-        Dictionary containing quartile statistics, fence thresholds, counts, and percentages.
-    """
+    """Detect univariate outliers using Tukey's IQR fences (k=1.5 mild, 3.0 extreme) and parametric Z-score."""
     if column not in df.columns:
         raise KeyError(f"Column '{column}' not found in DataFrame.")
 
@@ -260,13 +231,7 @@ def calculate_anova(
     group_col: str,
     num_target: str,
 ) -> tuple[float, float, str, pd.DataFrame]:
-    """Evaluate whether numerical feature means differ significantly across categories via One-Way ANOVA F-Test.
-
-    Returns
-    -------
-    tuple[float, float, str, pd.DataFrame]
-        f_statistic, p_value, formatted p-value string, and group breakdown summary DataFrame.
-    """
+    """Evaluate whether numerical feature means differ across categories via One-Way ANOVA F-Test."""
     if group_col not in df.columns or num_target not in df.columns:
         raise KeyError(f"Columns '{group_col}' and '{num_target}' must exist in DataFrame.")
 
