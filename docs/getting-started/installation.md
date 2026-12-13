@@ -2,41 +2,26 @@
 
 ## Python & OS support
 
-Caliper requires **Python >= 3.11** (see `pyproject.toml`). Automated CI tests the full coverage matrix across Python **3.11, 3.12, and 3.13** on `ubuntu-latest` (Linux) and includes a **Python 3.12** cross-platform job covering `ubuntu-latest` and `windows-latest` in `.github/workflows/ci.yml`.
+Requires **Python >= 3.11**. CI tests Python `3.11`, `3.12`, and `3.13` on `ubuntu-latest`, plus Python `3.12` cross-platform on `ubuntu-latest` and `windows-latest` (`.github/workflows/ci.yml`).
 
-- **Headless SDK/CLI (`caliper`)**: pure Python + NumPy, pandas, SciPy, scikit-learn, joblib.
-- **Optional extras**: install only what your environment needs without pulling frontend libraries into CI runners.
-
-## Install the headless SDK & CLI
+## Headless SDK & CLI
 
 ```bash
-# Minimal core CLI (CSV, TSV, JSON, JSONL)
-pip install .
-
-# Recommended for CI pipelines using Ed25519 release bundles
-pip install ".[security]"
-
-# Add Parquet and Excel (.xlsx / .xls) ingestion support
-pip install ".[data,security]"
+pip install .                  # Core headless CLI (CSV, TSV, JSON, JSONL)
+pip install ".[security]"      # Adds Ed25519 keygen, package, verify, release check
+pip install ".[data,security]" # Adds Parquet and Excel (.xlsx / .xls) support
 ```
 
-!!! note "Source checkout vs. PyPI wheel"
-    Building or installing from the repository (`pip install .`) packages only `src/caliper/` (`caliper` and `caliper-ui` entry points). The Streamlit Workbench (`app.py`, `pages/`, `workbench/`) is never written into `site-packages`.
+!!! note "Distribution boundary"
+    Installing `caliper` bundles only `src/caliper/` (`caliper` and `caliper-ui`). `app.py`, `pages/`, and `workbench/` stay in the source checkout.
 
-## Install the source-checkout developer / UI environment
-
-To develop Caliper, run benchmarks, build documentation, or launch the local Streamlit Workbench:
+## Contributor / Workbench environment
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate          # Windows PowerShell: .\.venv\Scripts\Activate.ps1
+source .venv/bin/activate          # PowerShell: .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-
-# Full source-checkout environment (core + data + ui + report + security + dev)
-pip install -e ".[all,dev]"
-
-# Add MkDocs + Material + mkdocstrings for local documentation builds
-pip install -e ".[docs]"
+pip install -e ".[all,dev,docs]"   # SDK + UI + PDF/security extras + dev tools + MkDocs
 ```
 
-See [Supported Environments](../reference/environments.md) for exact package lists per extra and [SDK vs. Workbench](sdk-vs-workbench.md) for distribution boundaries.
+See [Supported Environments](../reference/environments.md) and [SDK vs. Workbench](sdk-vs-workbench.md).

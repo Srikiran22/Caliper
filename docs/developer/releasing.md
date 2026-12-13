@@ -1,26 +1,16 @@
 # Release Guide
 
-Checklist for tagging and releasing a new version of Caliper safely.
+## 1. Pre-release sync
 
-## 1. Pre-release synchronization
-
-1. Bump version metadata consistently across:
-   - `pyproject.toml` (`[project].version`)
-   - `CITATION.cff` (`version` and `date-released`)
-   - `CHANGELOG.md` (promote `[Unreleased]` items under a dated `## [<version>]` section)
-2. Keep `requirements.txt` and `requirements-lock.txt` synchronized with `pyproject.toml`:
-   ```bash
-   make lock
-   ```
-3. Regenerate benchmark evidence from a clean working tree (`git_dirty = False`) if benchmarked algorithms changed:
+1. Update version in `pyproject.toml` (`[project].version`), `CITATION.cff` (`version`, `date-released`), and `CHANGELOG.md` (`## [<version>]`).
+2. Sync lockfiles (`make lock` updates `requirements-lock.txt`; keep `requirements.txt` aligned with `pyproject.toml`).
+3. Regenerate benchmark evidence from a clean tree if benchmarked behavior changed:
    ```bash
    python benchmarks/run.py --tier full --update-docs
    ```
-4. **Public PyPI distribution name notice:** Check distribution name availability before first public upload to `pypi.org`. The bare name `caliper` is already claimed on production `pypi.org` by an unrelated benchmarking project (`vsoch/caliper`), whereas `caliper-ml`, `caliper-gate`, `caliper-tabular`, and `ml-caliper` are unclaimed on both `pypi.org` and `test.pypi.org`. Keep `[project].name` synchronized with the target PyPI Trusted Publisher registration before pushing a production release tag.
+4. **PyPI naming check:** `caliper` is already claimed on `pypi.org` by `vsoch/caliper`; unclaimed candidates include `caliper-ml`, `caliper-gate`, `caliper-tabular`, and `ml-caliper`. Match `[project].name` to your Trusted Publisher before tagging a production release.
 
-## 2. Full verification gates
-
-Run every release gate on the release candidate commit:
+## 2. Verification gates
 
 ```bash
 ruff check .
@@ -35,19 +25,15 @@ python examples/drift_and_bundle_workflow.py
 python examples/independent_eval/run_independent_eval.py
 ```
 
-## 3. Wheel, sdist & clean non-editable smoke verification
+## 3. Build & clean-venv smoke test
 
-`MANIFEST.in` scopes the sdist strictly to `src/caliper/**` and top-level metadata files (excluding `Datasets/`, `Models/`, `Reports/`, `benchmarks/`, `workbench/`, `pages/`, and `.env*`). Build both artifacts cleanly and confirm **only** `caliper/` and `.dist-info/` are inside the wheel:
+`MANIFEST.in` restricts sdist/wheel contents to `src/caliper/**` and root metadata (excluding `workbench/`, `pages/`, `benchmarks/`, `Datasets/`, `Models/`, `Reports/`, `.env*`):
 
 ```bash
 uv build --wheel --sdist
 twine check --strict dist/*
 python -m zipfile -l dist/caliper-*.whl
-```
 
-Install both wheel and sdist into clean non-editable virtual environments and verify CLI entry points, `caliper.__version__`, zero workbench/UI leakage, and examples:
-
-```bash
 python -m venv /tmp/caliper-release-test
 /tmp/caliper-release-test/bin/pip install "dist/caliper-*.whl[security]"
 /tmp/caliper-release-test/bin/caliper --version
@@ -55,18 +41,14 @@ python -m venv /tmp/caliper-release-test
 /tmp/caliper-release-test/bin/caliper audit --help
 ```
 
-## 4. Trusted Publishing (TestPyPI & PyPI) and Versioned Docs
+## 4. Publish & docs deployment
 
-`.github/workflows/release.yml` uses **OIDC Trusted Publishing** (`pypa/gh-action-pypi-publish` + `actions/attest-build-provenance`, zero long-lived API tokens) with separate `testpypi` and `pypi` GitHub environments:
+`.github/workflows/release.yml` publishes via OIDC Trusted Publishing (`testpypi` and `pypi` GitHub environments with `actions/attest-build-provenance`); `.github/workflows/docs.yml` publishes versioned docs via `mike` to `gh-pages`.
 
-1. **One-time repository configuration (required once by maintainer):**
-   - On `test.pypi.org` and `pypi.org`, add a GitHub Trusted Publisher for owner `Srikiran22`, repository `Caliper`, workflow `release.yml`, and environment `testpypi` / `pypi`.
-   - Create `testpypi` and `pypi` environments in GitHub Repository Settings (optionally require reviewer approval on `pypi`).
-   - Enable GitHub Pages from branch `gh-pages` (`/`) in Settings -> Pages so `.github/workflows/docs.yml` (`mike`) publishes versioned documentation to `https://srikiran22.github.io/Caliper/`.
-2. **TestPyPI trial publish:** Trigger `.github/workflows/release.yml` via `workflow_dispatch` with `publish_target=testpypi` (or push an explicit pre-release tag such as `v3.0.0-rc1`) to run build, attestation, TestPyPI upload, and clean `pip install --index-url https://test.pypi.org/simple/` verification.
-3. **Production release tag (only after explicit authorization):** Once all CI checks (`lint-and-types`, `docs`, `tests`, `cross-platform`, `docker-build`) pass on `main`:
-
-```bash
-git tag -s "v<version>" -m "Release Caliper <version>"
-git push origin "v<version>"
-```
+1. Configure Trusted Publishers on `test.pypi.org` and `pypi.org` for `Srikiran22/Caliper` (`release.yml`), create matching GitHub environments, and enable Pages from `gh-pages`.
+2. Smoke-publish to TestPyPI via `workflow_dispatch` (`publish_target=testpypi`) or pre-release tag (`v3.0.0-rc1`).
+3. After CI passes on `main`, sign and push the release tag:
+   ```bash
+   git tag -s "v<version>" -m "Release Caliper <version>"
+   git push origin "v<version>"
+   ```
