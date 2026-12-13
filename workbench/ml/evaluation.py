@@ -79,13 +79,18 @@ def _run_cv_metrics(
     cv_folds: int,
     scoring: dict[str, str],
     min_class_train: int | None = None,
+    failure_label: str = "Cross-validation",
 ) -> tuple[dict[str, np.ndarray] | None, Any, pd.DataFrame, pd.Series, bool]:
     """Execute fold-isolated cross-validation with shared sampling and error handling."""
     if cv_folds < 2:
         return None, None, X_train, y_train, False
     cv = _build_cv_splitter(cv_folds, time_series_cv, random_state, min_class_train)
     X_cv, y_cv, cv_sampled = _sample_for_cv(X_train, y_train, model_name, random_state, time_series_cv)
-    cv_results = cross_validate(pipe, X_cv, y_cv, cv=cv, scoring=scoring)
+    try:
+        cv_results = cross_validate(pipe, X_cv, y_cv, cv=cv, scoring=scoring)
+    except Exception as cv_err:
+        logger.warning("%s failed: %s", failure_label, cv_err)
+        cv_results = None
     return cv_results, cv, X_cv, y_cv, cv_sampled
 
 
@@ -146,7 +151,6 @@ def _collect_expanding_oof_proba(
 
 def evaluate_classification(
     pipe: Pipeline,
-    preprocessor: Any,
     X_train: pd.DataFrame,
     X_test: pd.DataFrame,
     y_train: pd.Series,
@@ -219,48 +223,44 @@ def evaluate_classification(
         cv_folds = min(5, len(X_train))
 
     cv_acc_mean, cv_acc_std, cv_f1_mean, cv_f1_std = None, None, None, None
-    cv_sampled = False
     oof_proba = None
     oof_warning: str | None = None
     y_val_source = y_train
-    cv = None
-    X_cv = X_train
-    y_cv = y_train
 
-    if cv_folds >= 2:
-        cv = _build_cv_splitter(cv_folds, time_series_cv, random_state, min_class_train)
-        X_cv, y_cv, cv_sampled = _sample_for_cv(X_train, y_train, model_name, random_state, time_series_cv)
-        try:
-            cv_results = cross_validate(
-                pipe,
-                X_cv,
-                y_cv,
-                cv=cv,
-                scoring={"accuracy": "accuracy", "f1_macro": "f1_macro"},
-            )
-            cv_acc = cv_results["test_accuracy"]
-            cv_f1 = cv_results["test_f1_macro"]
-            valid_acc = cv_acc[~np.isnan(cv_acc)]
-            valid_f1 = cv_f1[~np.isnan(cv_f1)]
-            if len(valid_acc) > 0 and len(valid_f1) > 0:
-                cv_acc_mean = round(float(np.mean(valid_acc)), 4)
-                cv_acc_std = round(float(np.std(valid_acc)), 4)
-                cv_f1_mean = round(float(np.mean(valid_f1)), 4)
-                cv_f1_std = round(float(np.std(valid_f1)), 4)
-        except Exception as cv_err:
-            logger.warning("Classification cross-validation failed: %s", cv_err)
+    cv_results, cv, X_cv, y_cv, cv_sampled = _run_cv_metrics(
+        pipe,
+        X_train,
+        y_train,
+        model_name=model_name,
+        random_state=random_state,
+        time_series_cv=time_series_cv,
+        cv_folds=cv_folds,
+        scoring={"accuracy": "accuracy", "f1_macro": "f1_macro"},
+        min_class_train=min_class_train,
+        failure_label="Classification cross-validation",
+    )
+    if cv_results is not None:
+        cv_acc = cv_results["test_accuracy"]
+        cv_f1 = cv_results["test_f1_macro"]
+        valid_acc = cv_acc[~np.isnan(cv_acc)]
+        valid_f1 = cv_f1[~np.isnan(cv_f1)]
+        if len(valid_acc) > 0 and len(valid_f1) > 0:
+            cv_acc_mean = round(float(np.mean(valid_acc)), 4)
+            cv_acc_std = round(float(np.std(valid_acc)), 4)
+            cv_f1_mean = round(float(np.mean(valid_f1)), 4)
+            cv_f1_std = round(float(np.std(valid_f1)), 4)
 
-        if len(classes) == 2:
-            if isinstance(cv, TimeSeriesSplit):
-                oof_proba, y_val_source, oof_warning = _collect_expanding_oof_proba(pipe, X_cv, y_cv, cv, classes)
-            else:
-                try:
-                    oof_proba = cross_val_predict(pipe, X_cv, y_cv, cv=cv, method="predict_proba")
-                    y_val_source = y_cv
-                except Exception as oof_err:
-                    oof_warning = f"Out-of-fold probability estimation failed: {oof_err}"
-                    logger.warning(oof_warning)
-                    oof_proba = None
+    if cv is not None and len(classes) == 2:
+        if isinstance(cv, TimeSeriesSplit):
+            oof_proba, y_val_source, oof_warning = _collect_expanding_oof_proba(pipe, X_cv, y_cv, cv, classes)
+        else:
+            try:
+                oof_proba = cross_val_predict(pipe, X_cv, y_cv, cv=cv, method="predict_proba")
+                y_val_source = y_cv
+            except Exception as oof_err:
+                oof_warning = f"Out-of-fold probability estimation failed: {oof_err}"
+                logger.warning(oof_warning)
+                oof_proba = None
     elif len(classes) == 2:
         oof_warning = (
             "Out-of-fold validation probabilities are unavailable because fewer than 2 CV folds could be formed."
@@ -321,7 +321,6 @@ def evaluate_classification(
 
 def evaluate_regression(
     pipe: Pipeline,
-    preprocessor: Any,
     X_train: pd.DataFrame,
     X_test: pd.DataFrame,
     y_train: pd.Series,
@@ -354,27 +353,25 @@ def evaluate_regression(
     cv_folds = min(5, max(0, len(X_train) - 1)) if time_series_cv else min(5, len(X_train))
     cv_r2_mean, cv_r2_std, cv_rmse_mean, cv_rmse_std = None, None, None, None
     cv_sampled = False
-    try:
-        y_train_num = pd.to_numeric(y_train, errors="coerce")
-        cv_results, _, _, _, cv_sampled = _run_cv_metrics(
-            pipe,
-            X_train,
-            y_train_num,
-            model_name=model_name,
-            random_state=random_state,
-            time_series_cv=time_series_cv,
-            cv_folds=cv_folds,
-            scoring={"r2": "r2", "neg_mse": "neg_mean_squared_error"},
-        )
-        if cv_results is not None:
-            cv_r2 = cv_results["test_r2"]
-            cv_mse = -cv_results["test_neg_mse"]
-            cv_r2_mean = round(float(np.mean(cv_r2)), 4)
-            cv_r2_std = round(float(np.std(cv_r2)), 4)
-            cv_rmse_mean = round(float(np.mean(np.sqrt(np.maximum(0, cv_mse)))), 4)
-            cv_rmse_std = round(float(np.std(np.sqrt(np.maximum(0, cv_mse)))), 4)
-    except Exception as cv_err:
-        logger.warning("Regression cross-validation failed: %s", cv_err)
+    y_train_num = pd.to_numeric(y_train, errors="coerce")
+    cv_results, _, _, _, cv_sampled = _run_cv_metrics(
+        pipe,
+        X_train,
+        y_train_num,
+        model_name=model_name,
+        random_state=random_state,
+        time_series_cv=time_series_cv,
+        cv_folds=cv_folds,
+        scoring={"r2": "r2", "neg_mse": "neg_mean_squared_error"},
+        failure_label="Regression cross-validation",
+    )
+    if cv_results is not None:
+        cv_r2 = cv_results["test_r2"]
+        cv_mse = -cv_results["test_neg_mse"]
+        cv_r2_mean = round(float(np.mean(cv_r2)), 4)
+        cv_r2_std = round(float(np.std(cv_r2)), 4)
+        cv_rmse_mean = round(float(np.mean(np.sqrt(np.maximum(0, cv_mse)))), 4)
+        cv_rmse_std = round(float(np.std(np.sqrt(np.maximum(0, cv_mse)))), 4)
 
     return {
         "problem_type": "Regression",

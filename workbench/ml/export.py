@@ -6,8 +6,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-import pandas as pd
-
 from workbench.ml.contracts import ModelArtifactBundle
 
 _TEMPLATE_PATH = Path(__file__).with_name("standalone_inference_template.py")
@@ -28,11 +26,9 @@ def _safe_doc_line(value: Any) -> str:
 
 def generate_standalone_inference_code(
     bundle: dict[str, Any] | ModelArtifactBundle,
-    sample_df: pd.DataFrame | None = None,
     model_rel_path: str = "model.joblib",
 ) -> str:
     """Generate a self-contained CLI inference script with HMAC verification."""
-    del sample_df  # Reserved for signature compatibility with callers.
     feature_cols = list(bundle.get("feature_cols", []))
     problem_type = str(bundle.get("problem_type", "Classification"))
     classes = bundle.get("classes")

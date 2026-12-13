@@ -46,6 +46,100 @@ def _extract_primary_metric(metrics: dict[str, Any], metric_name: str) -> float:
     return float(val)
 
 
+def _fit_calibrated_test_proba(
+    estimator_factory: Callable[[], Pipeline],
+    X_train: pd.DataFrame,
+    y_train: pd.Series,
+    X_test: pd.DataFrame,
+    *,
+    classes: list[Any],
+    pos_class: Any | None,
+    cv_splits: Sequence[tuple[np.ndarray, np.ndarray]],
+    policy: EvaluationPolicy,
+    cal_applied: bool,
+    cal_skip_reason: str | None,
+) -> tuple[np.ndarray | None, bool, str | None]:
+    if not (cal_applied and len(classes) == 2 and pos_class is not None):
+        return None, cal_applied, cal_skip_reason
+
+    valid_train_splits = [
+        (tr, val) for tr, val in cv_splits if set(y_train.iloc[tr].unique()) == set(classes) and len(val) > 0
+    ]
+    if len(valid_train_splits) < 2:
+        return None, False, "Fewer than 2 complete training CV folds available for final calibration."
+
+    try:
+        cal_model = CalibratedClassifierCV(
+            estimator=estimator_factory(),
+            method=policy.calibration_method,
+            cv=valid_train_splits,
+        )
+        cal_model.fit(X_train, y_train)
+        return _align_test_proba(cal_model, X_test, classes), True, cal_skip_reason
+    except Exception as exc:
+        return None, False, f"Final calibrated fit failed: {exc}"
+
+
+def _build_classification_gate_checks(
+    holdout_metrics: dict[str, Any],
+    baseline_metrics: dict[str, Any],
+    *,
+    primary_metric: str,
+    policy: EvaluationPolicy,
+    n_holdout: int,
+) -> tuple[CheckResult, CheckResult, float]:
+    candidate_primary = _extract_primary_metric(holdout_metrics, primary_metric)
+    baseline_primary = _extract_primary_metric(baseline_metrics, primary_metric)
+    lift = float(candidate_primary - baseline_primary)
+    lift_passed = lift > 0.0 if policy.min_lift_over_baseline == 0.0 else lift >= policy.min_lift_over_baseline
+
+    lift_check = CheckResult(
+        check_id="baseline_lift",
+        status=CheckStatus.PASS if lift_passed else CheckStatus.FAIL,
+        message=(
+            f"Candidate {primary_metric}={candidate_primary:.4f} vs dummy={baseline_primary:.4f} "
+            f"(lift={lift:+.4f}, required={'> 0.0' if policy.min_lift_over_baseline == 0.0 else f'>= {policy.min_lift_over_baseline:.4f}'})."
+        ),
+        metric=round(lift, 6),
+        threshold=policy.min_lift_over_baseline,
+        check_version="1",
+        sufficient_evidence=True,
+        evidence={
+            "metric": primary_metric,
+            "candidate_score": round(candidate_primary, 6),
+            "baseline_score": round(baseline_primary, 6),
+        },
+    )
+
+    perf_failures: list[str] = []
+    threshold_val: float | None = None
+    if policy.min_holdout_f1 is not None:
+        threshold_val = policy.min_holdout_f1
+        if float(holdout_metrics["f1"]) < policy.min_holdout_f1:
+            perf_failures.append(f"f1={holdout_metrics['f1']:.4f} < min_holdout_f1={policy.min_holdout_f1:.4f}")
+    if policy.min_holdout_metric is not None:
+        threshold_val = policy.min_holdout_metric
+        if candidate_primary < policy.min_holdout_metric:
+            perf_failures.append(
+                f"{primary_metric}={candidate_primary:.4f} < min_holdout_metric={policy.min_holdout_metric:.4f}"
+            )
+    perf_check = CheckResult(
+        check_id="holdout_performance",
+        status=CheckStatus.FAIL if perf_failures else CheckStatus.PASS,
+        message=(
+            "; ".join(perf_failures)
+            if perf_failures
+            else f"Holdout {primary_metric}={candidate_primary:.4f} satisfies policy."
+        ),
+        metric=round(candidate_primary, 6),
+        threshold=threshold_val,
+        check_version="1",
+        sufficient_evidence=n_holdout > 0,
+        evidence={"metric": primary_metric, "n_holdout_rows": int(n_holdout)},
+    )
+    return perf_check, lift_check, lift
+
+
 def evaluate_classification_task(
     estimator_factory: Callable[[], Pipeline],
     *,
@@ -118,29 +212,18 @@ def evaluate_classification_task(
     raw_test_proba = _align_test_proba(base_pipe, X_test, classes)
     has_predict_proba = raw_test_proba is not None
 
-    cal_test_proba: np.ndarray | None = None
-    cal_applied = crossfit.calibration_applied
-    cal_skip_reason = crossfit.calibration_skipped_reason
-
-    if cal_applied and len(classes) == 2 and pos_class is not None:
-        valid_train_splits = [
-            (tr, val) for tr, val in cv_splits if set(y_train.iloc[tr].unique()) == set(classes) and len(val) > 0
-        ]
-        if len(valid_train_splits) >= 2:
-            try:
-                cal_model = CalibratedClassifierCV(
-                    estimator=estimator_factory(),
-                    method=policy.calibration_method,
-                    cv=valid_train_splits,
-                )
-                cal_model.fit(X_train, y_train)
-                cal_test_proba = _align_test_proba(cal_model, X_test, classes)
-            except Exception as exc:
-                cal_applied = False
-                cal_skip_reason = f"Final calibrated fit failed: {exc}"
-        else:
-            cal_applied = False
-            cal_skip_reason = "Fewer than 2 complete training CV folds available for final calibration."
+    cal_test_proba, cal_applied, cal_skip_reason = _fit_calibrated_test_proba(
+        estimator_factory,
+        X_train,
+        y_train,
+        X_test,
+        classes=classes,
+        pos_class=pos_class,
+        cv_splits=cv_splits,
+        policy=policy,
+        cal_applied=crossfit.calibration_applied,
+        cal_skip_reason=crossfit.calibration_skipped_reason,
+    )
 
     eval_test_proba = cal_test_proba if cal_test_proba is not None else raw_test_proba
     y_test_arr = y_test.to_numpy()
@@ -181,55 +264,12 @@ def evaluate_classification_task(
         positive_class=pos_class,
     )
 
-    candidate_primary = _extract_primary_metric(holdout_metrics, primary_metric)
-    baseline_primary = _extract_primary_metric(baseline_metrics, primary_metric)
-    lift = float(candidate_primary - baseline_primary)
-    lift_passed = lift > 0.0 if policy.min_lift_over_baseline == 0.0 else lift >= policy.min_lift_over_baseline
-
-    lift_check = CheckResult(
-        check_id="baseline_lift",
-        status=CheckStatus.PASS if lift_passed else CheckStatus.FAIL,
-        message=(
-            f"Candidate {primary_metric}={candidate_primary:.4f} vs dummy={baseline_primary:.4f} "
-            f"(lift={lift:+.4f}, required={'> 0.0' if policy.min_lift_over_baseline == 0.0 else f'>= {policy.min_lift_over_baseline:.4f}'})."
-        ),
-        metric=round(lift, 6),
-        threshold=policy.min_lift_over_baseline,
-        check_version="1",
-        sufficient_evidence=True,
-        evidence={
-            "metric": primary_metric,
-            "candidate_score": round(candidate_primary, 6),
-            "baseline_score": round(baseline_primary, 6),
-        },
-    )
-
-    # Holdout performance check.
-    perf_failures: list[str] = []
-    threshold_val: float | None = None
-    if policy.min_holdout_f1 is not None:
-        threshold_val = policy.min_holdout_f1
-        if float(holdout_metrics["f1"]) < policy.min_holdout_f1:
-            perf_failures.append(f"f1={holdout_metrics['f1']:.4f} < min_holdout_f1={policy.min_holdout_f1:.4f}")
-    if policy.min_holdout_metric is not None:
-        threshold_val = policy.min_holdout_metric
-        if candidate_primary < policy.min_holdout_metric:
-            perf_failures.append(
-                f"{primary_metric}={candidate_primary:.4f} < min_holdout_metric={policy.min_holdout_metric:.4f}"
-            )
-    perf_check = CheckResult(
-        check_id="holdout_performance",
-        status=CheckStatus.FAIL if perf_failures else CheckStatus.PASS,
-        message=(
-            "; ".join(perf_failures)
-            if perf_failures
-            else f"Holdout {primary_metric}={candidate_primary:.4f} satisfies policy."
-        ),
-        metric=round(candidate_primary, 6),
-        threshold=threshold_val,
-        check_version="1",
-        sufficient_evidence=len(y_test_arr) > 0,
-        evidence={"metric": primary_metric, "n_holdout_rows": int(len(y_test_arr))},
+    perf_check, lift_check, lift = _build_classification_gate_checks(
+        holdout_metrics,
+        baseline_metrics,
+        primary_metric=primary_metric,
+        policy=policy,
+        n_holdout=len(y_test_arr),
     )
 
     cal_check, cal_summary = evaluate_calibration_gate(

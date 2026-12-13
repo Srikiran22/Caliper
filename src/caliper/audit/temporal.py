@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -130,6 +131,191 @@ def _format_temporal_message(
     return f"No disallowed temporal leakage in '{time_col}' ({total_violations} violations)."
 
 
+@dataclass(frozen=True, slots=True)
+class _PredictionTimeInfo:
+    te_pred: pd.Series | None
+    te_pred_raw: pd.Series | None
+    is_tz_aware: bool
+    train_violations: int
+    test_violations: int
+    train_pos_mask: np.ndarray
+    train_null_rows: int | None = None
+    test_null_rows: int | None = None
+    train_null_rate: float | None = None
+    test_null_rate: float | None = None
+    train_evaluated_rows: int | None = None
+    test_evaluated_rows: int | None = None
+    high_null_note: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _LabelEndInfo:
+    tr_label: pd.Series | None = None
+    tr_label_raw: pd.Series | None = None
+    is_tz_aware: bool = False
+    train_null_rows: int | None = None
+    train_null_rate: float | None = None
+    evaluated_rows: int | None = None
+    high_null_note: str | None = None
+
+
+def _skipped_temporal_check(
+    message: str,
+    *,
+    threshold: int,
+    evidence: dict[str, Any],
+    details: dict[str, Any] | None = None,
+) -> CheckResult:
+    kwargs: dict[str, Any] = {}
+    if details is not None:
+        kwargs["details"] = details
+    return CheckResult(
+        check_id="temporal_leakage",
+        status=CheckStatus.SKIPPED,
+        message=message,
+        metric=None,
+        threshold=threshold,
+        sufficient_evidence=False,
+        evidence=evidence,
+        **kwargs,
+    )
+
+
+def _resolve_gap_delta(parsed_gap: Any, raw_gap: Any, *, is_numeric: bool, time_col: str) -> Any:
+    if parsed_gap is None:
+        return 0.0 if is_numeric else pd.Timedelta(0)
+    if is_numeric:
+        if isinstance(parsed_gap, pd.Timedelta):
+            raise ValueError(f"min_time_gap={raw_gap!r} is a duration string, but time_col {time_col!r} is numeric.")
+        return float(parsed_gap)
+    return parsed_gap if isinstance(parsed_gap, pd.Timedelta) else pd.Timedelta(seconds=float(parsed_gap))
+
+
+def _prepare_prediction_time_column(
+    train_df: pd.DataFrame,
+    test_df: pd.DataFrame,
+    *,
+    time_col: str,
+    prediction_time_col: str | None,
+    is_numeric: bool,
+    max_future_leak_rows: int,
+    max_null_rate: float,
+) -> _PredictionTimeInfo | CheckResult:
+    if prediction_time_col is None:
+        return _PredictionTimeInfo(
+            te_pred=None,
+            te_pred_raw=None,
+            is_tz_aware=False,
+            train_violations=0,
+            test_violations=0,
+            train_pos_mask=np.zeros(len(train_df), dtype=bool),
+        )
+    if prediction_time_col not in train_df.columns or prediction_time_col not in test_df.columns:
+        raise ValueError(f"Prediction time column {prediction_time_col!r} not found in both train and test datasets.")
+    train_null_rows = int(train_df[prediction_time_col].isna().sum())
+    test_null_rows = int(test_df[prediction_time_col].isna().sum())
+    train_null_rate = round(train_null_rows / len(train_df), 4)
+    test_null_rate = round(test_null_rows / len(test_df), 4)
+    tr_pred_raw = train_df[prediction_time_col].dropna()
+    te_pred_raw = test_df[prediction_time_col].dropna()
+    if tr_pred_raw.empty or te_pred_raw.empty:
+        empty_split = "train" if tr_pred_raw.empty else "test"
+        return _skipped_temporal_check(
+            f"Temporal leakage check skipped: supplied prediction_time_col '{prediction_time_col}' "
+            f"has no non-null values in {empty_split} split.",
+            threshold=max_future_leak_rows,
+            evidence={
+                "train_rows": len(train_df),
+                "test_rows": len(test_df),
+                "prediction_time_col": prediction_time_col,
+                "prediction_time_train_non_null_rows": int(len(tr_pred_raw)),
+                "prediction_time_test_non_null_rows": int(len(te_pred_raw)),
+            },
+            details={
+                "time_col": time_col,
+                "prediction_time_col": prediction_time_col,
+                "prediction_time_train_null_rows": train_null_rows,
+                "prediction_time_test_null_rows": test_null_rows,
+                "prediction_time_train_null_rate": train_null_rate,
+                "prediction_time_test_null_rate": test_null_rate,
+            },
+        )
+    _, te_pred, pred_is_numeric, pred_is_tz_aware = _parse_temporal_pair(tr_pred_raw, te_pred_raw, prediction_time_col)
+    if pred_is_numeric != is_numeric:
+        raise ValueError(f"{prediction_time_col!r} dtype must match {time_col!r}.")
+    train_violations, tr_pred_pos_mask = _pair_violation_count_and_train_mask(train_df, time_col, prediction_time_col)
+    test_violations, _ = _pair_violation_count_and_train_mask(test_df, time_col, prediction_time_col)
+    high_null_note = (
+        f"{prediction_time_col}(train={train_null_rate:.1%}, test={test_null_rate:.1%})"
+        if train_null_rate > max_null_rate or test_null_rate > max_null_rate
+        else None
+    )
+    return _PredictionTimeInfo(
+        te_pred=te_pred,
+        te_pred_raw=te_pred_raw,
+        is_tz_aware=pred_is_tz_aware,
+        train_violations=train_violations,
+        test_violations=test_violations,
+        train_pos_mask=tr_pred_pos_mask,
+        train_null_rows=train_null_rows,
+        test_null_rows=test_null_rows,
+        train_null_rate=train_null_rate,
+        test_null_rate=test_null_rate,
+        train_evaluated_rows=int((train_df[time_col].notna() & train_df[prediction_time_col].notna()).sum()),
+        test_evaluated_rows=int((test_df[time_col].notna() & test_df[prediction_time_col].notna()).sum()),
+        high_null_note=high_null_note,
+    )
+
+
+def _prepare_label_end_column(
+    train_df: pd.DataFrame,
+    test_df: pd.DataFrame,
+    *,
+    time_col: str,
+    label_end_col: str | None,
+    is_numeric: bool,
+    max_future_leak_rows: int,
+    max_null_rate: float,
+) -> _LabelEndInfo | CheckResult:
+    if label_end_col is None:
+        return _LabelEndInfo()
+    if label_end_col not in train_df.columns:
+        raise ValueError(f"Label end column {label_end_col!r} not found in training dataset.")
+    train_null_rows = int(train_df[label_end_col].isna().sum())
+    train_null_rate = round(train_null_rows / len(train_df), 4)
+    tr_label_raw = train_df[label_end_col].dropna()
+    if tr_label_raw.empty:
+        return _skipped_temporal_check(
+            f"Temporal leakage check skipped: supplied label_end_col '{label_end_col}' "
+            "has no non-null values in train split.",
+            threshold=max_future_leak_rows,
+            evidence={
+                "train_rows": len(train_df),
+                "test_rows": len(test_df),
+                "label_end_col": label_end_col,
+                "label_end_train_non_null_rows": 0,
+            },
+            details={
+                "time_col": time_col,
+                "label_end_col": label_end_col,
+                "label_end_train_null_rows": train_null_rows,
+                "label_end_train_null_rate": train_null_rate,
+            },
+        )
+    tr_label, label_is_numeric, label_is_tz_aware = _parse_single_temporal_series(tr_label_raw, label_end_col)
+    if label_is_numeric != is_numeric:
+        raise ValueError(f"{label_end_col!r} dtype must match {time_col!r}.")
+    return _LabelEndInfo(
+        tr_label=tr_label,
+        tr_label_raw=tr_label_raw,
+        is_tz_aware=label_is_tz_aware,
+        train_null_rows=train_null_rows,
+        train_null_rate=train_null_rate,
+        evaluated_rows=int(len(tr_label_raw)),
+        high_null_note=(f"{label_end_col}(train={train_null_rate:.1%})" if train_null_rate > max_null_rate else None),
+    )
+
+
 def check_temporal_leakage(
     train_df: pd.DataFrame,
     test_df: pd.DataFrame,
@@ -170,13 +356,9 @@ def check_temporal_leakage(
     _validate_split_frames(train_df, test_df)
 
     if time_col is None:
-        return CheckResult(
-            check_id="temporal_leakage",
-            status=CheckStatus.SKIPPED,
-            message="Temporal leakage check skipped: no --time-col supplied.",
-            metric=None,
+        return _skipped_temporal_check(
+            "Temporal leakage check skipped: no --time-col supplied.",
             threshold=max_future_leak_rows,
-            sufficient_evidence=False,
             evidence={"train_rows": len(train_df), "test_rows": len(test_df), "time_col": None},
         )
 
@@ -193,16 +375,10 @@ def check_temporal_leakage(
     train_raw = train_series.dropna()
     test_raw = test_series.dropna()
     if train_raw.empty or test_raw.empty:
-        return CheckResult(
-            check_id="temporal_leakage",
-            status=CheckStatus.SKIPPED,
-            message=(
-                f"Temporal leakage check skipped: '{time_col}' has no non-null values in "
-                f"{'train' if train_raw.empty else 'test'} split."
-            ),
-            metric=None,
+        return _skipped_temporal_check(
+            f"Temporal leakage check skipped: '{time_col}' has no non-null values in "
+            f"{'train' if train_raw.empty else 'test'} split.",
             threshold=max_future_leak_rows,
-            sufficient_evidence=False,
             evidence={
                 "train_rows": len(train_df),
                 "test_rows": len(test_df),
@@ -219,144 +395,47 @@ def check_temporal_leakage(
         )
 
     train_times, test_times, is_numeric, tz_normalized = _parse_temporal_pair(train_raw, test_raw, time_col)
-
-    gap_delta: Any
-    if parsed_gap is None:
-        gap_delta = 0.0 if is_numeric else pd.Timedelta(0)
-    elif is_numeric:
-        if isinstance(parsed_gap, pd.Timedelta):
-            raise ValueError(
-                f"min_time_gap={min_time_gap!r} is a duration string, but time_col {time_col!r} is numeric."
-            )
-        gap_delta = float(parsed_gap)
-    else:
-        gap_delta = parsed_gap if isinstance(parsed_gap, pd.Timedelta) else pd.Timedelta(seconds=float(parsed_gap))
+    gap_delta = _resolve_gap_delta(parsed_gap, min_time_gap, is_numeric=is_numeric, time_col=time_col)
 
     # Parse and timezone-align all optional temporal columns BEFORE computing test_cutoff and masks.
-    te_pred: pd.Series | None = None
-    te_pred_raw: pd.Series | None = None
-    pred_is_tz_aware = False
-    train_prediction_order_violations = 0
-    test_prediction_order_violations = 0
-    tr_pred_pos_mask = np.zeros(len(train_df), dtype=bool)
-    pred_train_null_rows: int | None = None
-    pred_test_null_rows: int | None = None
-    pred_train_null_rate: float | None = None
-    pred_test_null_rate: float | None = None
-    pred_train_evaluated_rows: int | None = None
-    pred_test_evaluated_rows: int | None = None
-    high_null_columns: list[str] = []
+    pred_info = _prepare_prediction_time_column(
+        train_df,
+        test_df,
+        time_col=time_col,
+        prediction_time_col=prediction_time_col,
+        is_numeric=is_numeric,
+        max_future_leak_rows=max_future_leak_rows,
+        max_null_rate=max_null_rate,
+    )
+    if isinstance(pred_info, CheckResult):
+        return pred_info
 
-    if prediction_time_col is not None:
-        if prediction_time_col not in train_df.columns or prediction_time_col not in test_df.columns:
-            raise ValueError(
-                f"Prediction time column {prediction_time_col!r} not found in both train and test datasets."
-            )
-        pred_train_null_rows = int(train_df[prediction_time_col].isna().sum())
-        pred_test_null_rows = int(test_df[prediction_time_col].isna().sum())
-        pred_train_null_rate = round(pred_train_null_rows / len(train_df), 4)
-        pred_test_null_rate = round(pred_test_null_rows / len(test_df), 4)
-        tr_pred_raw = train_df[prediction_time_col].dropna()
-        te_pred_raw = test_df[prediction_time_col].dropna()
-        if tr_pred_raw.empty or te_pred_raw.empty:
-            empty_split = "train" if tr_pred_raw.empty else "test"
-            return CheckResult(
-                check_id="temporal_leakage",
-                status=CheckStatus.SKIPPED,
-                message=(
-                    f"Temporal leakage check skipped: supplied prediction_time_col '{prediction_time_col}' "
-                    f"has no non-null values in {empty_split} split."
-                ),
-                metric=None,
-                threshold=max_future_leak_rows,
-                sufficient_evidence=False,
-                evidence={
-                    "train_rows": len(train_df),
-                    "test_rows": len(test_df),
-                    "prediction_time_col": prediction_time_col,
-                    "prediction_time_train_non_null_rows": int(len(tr_pred_raw)),
-                    "prediction_time_test_non_null_rows": int(len(te_pred_raw)),
-                },
-                details={
-                    "time_col": time_col,
-                    "prediction_time_col": prediction_time_col,
-                    "prediction_time_train_null_rows": pred_train_null_rows,
-                    "prediction_time_test_null_rows": pred_test_null_rows,
-                    "prediction_time_train_null_rate": pred_train_null_rate,
-                    "prediction_time_test_null_rate": pred_test_null_rate,
-                },
-            )
-        _, te_pred, pred_is_numeric, pred_is_tz_aware = _parse_temporal_pair(
-            tr_pred_raw, te_pred_raw, prediction_time_col
-        )
-        if pred_is_numeric != is_numeric:
-            raise ValueError(f"{prediction_time_col!r} dtype must match {time_col!r}.")
-        pred_train_evaluated_rows = int((train_df[time_col].notna() & train_df[prediction_time_col].notna()).sum())
-        pred_test_evaluated_rows = int((test_df[time_col].notna() & test_df[prediction_time_col].notna()).sum())
-        train_prediction_order_violations, tr_pred_pos_mask = _pair_violation_count_and_train_mask(
-            train_df, time_col, prediction_time_col
-        )
-        test_prediction_order_violations, _ = _pair_violation_count_and_train_mask(
-            test_df, time_col, prediction_time_col
-        )
-        if pred_train_null_rate > max_null_rate or pred_test_null_rate > max_null_rate:
-            high_null_columns.append(
-                f"{prediction_time_col}(train={pred_train_null_rate:.1%}, test={pred_test_null_rate:.1%})"
-            )
+    label_info = _prepare_label_end_column(
+        train_df,
+        test_df,
+        time_col=time_col,
+        label_end_col=label_end_col,
+        is_numeric=is_numeric,
+        max_future_leak_rows=max_future_leak_rows,
+        max_null_rate=max_null_rate,
+    )
+    if isinstance(label_info, CheckResult):
+        return label_info
 
-    tr_label: pd.Series | None = None
-    tr_label_raw: pd.Series | None = None
-    label_is_tz_aware = False
-    label_end_train_null_rows: int | None = None
-    label_end_train_null_rate: float | None = None
-    label_end_evaluated_rows: int | None = None
-    if label_end_col is not None:
-        if label_end_col not in train_df.columns:
-            raise ValueError(f"Label end column {label_end_col!r} not found in training dataset.")
-        label_end_train_null_rows = int(train_df[label_end_col].isna().sum())
-        label_end_train_null_rate = round(label_end_train_null_rows / len(train_df), 4)
-        tr_label_raw = train_df[label_end_col].dropna()
-        if tr_label_raw.empty:
-            return CheckResult(
-                check_id="temporal_leakage",
-                status=CheckStatus.SKIPPED,
-                message=(
-                    f"Temporal leakage check skipped: supplied label_end_col '{label_end_col}' "
-                    "has no non-null values in train split."
-                ),
-                metric=None,
-                threshold=max_future_leak_rows,
-                sufficient_evidence=False,
-                evidence={
-                    "train_rows": len(train_df),
-                    "test_rows": len(test_df),
-                    "label_end_col": label_end_col,
-                    "label_end_train_non_null_rows": 0,
-                },
-                details={
-                    "time_col": time_col,
-                    "label_end_col": label_end_col,
-                    "label_end_train_null_rows": label_end_train_null_rows,
-                    "label_end_train_null_rate": label_end_train_null_rate,
-                },
-            )
-        tr_label, label_is_numeric, label_is_tz_aware = _parse_single_temporal_series(tr_label_raw, label_end_col)
-        if label_is_numeric != is_numeric:
-            raise ValueError(f"{label_end_col!r} dtype must match {time_col!r}.")
-        label_end_evaluated_rows = int(len(tr_label_raw))
-        if label_end_train_null_rate > max_null_rate:
-            high_null_columns.append(f"{label_end_col}(train={label_end_train_null_rate:.1%})")
+    te_pred = pred_info.te_pred
+    tr_label = label_info.tr_label
+    high_null_columns = [note for note in (pred_info.high_null_note, label_info.high_null_note) if note]
 
-    if not is_numeric and (tz_normalized or pred_is_tz_aware or label_is_tz_aware):
+    if not is_numeric and (tz_normalized or pred_info.is_tz_aware or label_info.is_tz_aware):
         tz_normalized = True
         train_times = _normalize_utc(train_raw)
         test_times = _normalize_utc(test_raw)
-        if te_pred_raw is not None:
-            te_pred = _normalize_utc(te_pred_raw)
-        if tr_label_raw is not None:
-            tr_label = _normalize_utc(tr_label_raw)
+        if pred_info.te_pred_raw is not None:
+            te_pred = _normalize_utc(pred_info.te_pred_raw)
+        if label_info.tr_label_raw is not None:
+            tr_label = _normalize_utc(label_info.tr_label_raw)
 
-    pred_order_violations = train_prediction_order_violations + test_prediction_order_violations
+    pred_order_violations = pred_info.train_violations + pred_info.test_violations
     test_cutoff = test_times.min()
     if te_pred is not None:
         test_cutoff = min(test_cutoff, te_pred.min())
@@ -380,7 +459,7 @@ def check_temporal_leakage(
 
     train_violating_pos_mask = np.zeros(len(train_df), dtype=bool)
     train_violating_pos_mask[train_non_null_positions[(base_leak_mask | embargo_mask).to_numpy()]] = True
-    train_violating_pos_mask |= tr_pred_pos_mask
+    train_violating_pos_mask |= pred_info.train_pos_mask
 
     label_window_leak_rows = 0
     label_end_max_str: str | None = None
@@ -393,7 +472,7 @@ def check_temporal_leakage(
 
     violating_positions = np.flatnonzero(train_violating_pos_mask)
     affected_rows = int(len(violating_positions))
-    total_violations = affected_rows + test_prediction_order_violations
+    total_violations = affected_rows + pred_info.test_violations
     affected_rate = round(affected_rows / len(train_df), 4)
     sample_violating_indices = sorted(str(train_df.index[pos]) for pos in violating_positions)[:10]
     failed = total_violations > max_future_leak_rows
@@ -413,7 +492,7 @@ def check_temporal_leakage(
         embargo_violation_rows=embargo_violation_rows,
         label_window_leak_rows=label_window_leak_rows,
         pred_order_violations=pred_order_violations,
-        test_prediction_order_violations=test_prediction_order_violations,
+        test_prediction_order_violations=pred_info.test_violations,
         max_future_leak_rows=max_future_leak_rows,
         train_null_rate=train_null_rate,
         test_null_rate=test_null_rate,
@@ -434,7 +513,7 @@ def check_temporal_leakage(
         "embargo_violation_rows": embargo_violation_rows,
         "label_window_leak_rows": label_window_leak_rows,
         "pred_order_violations": pred_order_violations,
-        "test_pred_order_violations": test_prediction_order_violations,
+        "test_pred_order_violations": pred_info.test_violations,
         "allow_boundary_ties": allow_boundary_ties,
         "tz_normalized_utc": tz_normalized,
         "train_min": str(train_times.min()),
@@ -449,15 +528,15 @@ def check_temporal_leakage(
         "test_null_rate": test_null_rate,
         "time_train_evaluated_rows": int(len(train_raw)),
         "time_test_evaluated_rows": int(len(test_raw)),
-        "prediction_time_train_null_rows": pred_train_null_rows,
-        "prediction_time_test_null_rows": pred_test_null_rows,
-        "prediction_time_train_null_rate": pred_train_null_rate,
-        "prediction_time_test_null_rate": pred_test_null_rate,
-        "prediction_time_train_evaluated_rows": pred_train_evaluated_rows,
-        "prediction_time_test_evaluated_rows": pred_test_evaluated_rows,
-        "label_end_train_null_rows": label_end_train_null_rows,
-        "label_end_train_null_rate": label_end_train_null_rate,
-        "label_end_evaluated_rows": label_end_evaluated_rows,
+        "prediction_time_train_null_rows": pred_info.train_null_rows,
+        "prediction_time_test_null_rows": pred_info.test_null_rows,
+        "prediction_time_train_null_rate": pred_info.train_null_rate,
+        "prediction_time_test_null_rate": pred_info.test_null_rate,
+        "prediction_time_train_evaluated_rows": pred_info.train_evaluated_rows,
+        "prediction_time_test_evaluated_rows": pred_info.test_evaluated_rows,
+        "label_end_train_null_rows": label_info.train_null_rows,
+        "label_end_train_null_rate": label_info.train_null_rate,
+        "label_end_evaluated_rows": label_info.evaluated_rows,
     }
     if failed:
         temporal_details["recommended_action"] = (

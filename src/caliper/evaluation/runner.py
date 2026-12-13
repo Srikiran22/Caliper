@@ -342,36 +342,21 @@ def evaluate(
     )
 
     resolved_slice_cols = list(dict.fromkeys([*(slice_cols or ()), *eval_policy.slice_cols]))
-    if resolved_problem == "Classification":
-        outcome = evaluate_classification_task(
-            estimator_factory,
-            X_train=X_train,
-            X_test=X_test,
-            y_train=y_train,
-            y_test=y_test,
-            strategy=norm_strategy,
-            groups_train=groups_train,
-            n_splits=n_splits,
-            seed=seed,
-            policy=eval_policy,
-            slice_cols=resolved_slice_cols,
-            groups_test=groups_test,
-        )
-    else:
-        outcome = evaluate_regression_task(
-            estimator_factory,
-            X_train=X_train,
-            X_test=X_test,
-            y_train=y_train,
-            y_test=y_test,
-            strategy=norm_strategy,
-            groups_train=groups_train,
-            n_splits=n_splits,
-            seed=seed,
-            policy=eval_policy,
-            slice_cols=resolved_slice_cols,
-            groups_test=groups_test,
-        )
+    task_fn = evaluate_classification_task if resolved_problem == "Classification" else evaluate_regression_task
+    outcome = task_fn(
+        estimator_factory,
+        X_train=X_train,
+        X_test=X_test,
+        y_train=y_train,
+        y_test=y_test,
+        strategy=norm_strategy,
+        groups_train=groups_train,
+        n_splits=n_splits,
+        seed=seed,
+        policy=eval_policy,
+        slice_cols=resolved_slice_cols,
+        groups_test=groups_test,
+    )
 
     checks: tuple[CheckResult, ...] = tuple(outcome["checks"])
     exit_code = compute_exit_code(checks)

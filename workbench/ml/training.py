@@ -299,7 +299,6 @@ def train_and_evaluate_model(
         if problem_type == "Classification":
             res = evaluate_classification(
                 pipe,
-                preprocessor,
                 X_train,
                 X_test,
                 y_train,
@@ -319,7 +318,6 @@ def train_and_evaluate_model(
             y_test_num = pd.to_numeric(y_test, errors="raise")
             res = evaluate_regression(
                 pipe,
-                preprocessor,
                 X_train,
                 X_test,
                 y_train_num,
