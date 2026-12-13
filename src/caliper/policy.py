@@ -147,6 +147,50 @@ def _validate_int_min(value: Any, name: str, *, min_value: int = 0) -> int:
     return int(value)
 
 
+def _validate_float_fields(
+    instance: Any,
+    prefix: str,
+    specs: tuple[tuple[str, float | None, float | None, bool, bool], ...],
+) -> None:
+    """Validate and store float dataclass fields from (attr, min, max, exclusive_min, allow_none) specs."""
+    for attr, min_val, max_val, exclusive_min, allow_none in specs:
+        val = getattr(instance, attr)
+        if allow_none and val is None:
+            continue
+        validated = _validate_finite_float(
+            val, f"{prefix}.{attr}", min_value=min_val, max_value=max_val, exclusive_min=exclusive_min
+        )
+        object.__setattr__(instance, attr, validated)
+
+
+def _validate_int_fields(
+    instance: Any,
+    prefix: str,
+    specs: tuple[tuple[str, int, bool], ...],
+) -> None:
+    """Validate and store integer dataclass fields from (attr, min_value, allow_none) specs."""
+    for attr, min_val, allow_none in specs:
+        val = getattr(instance, attr)
+        if allow_none and val is None:
+            continue
+        object.__setattr__(instance, attr, _validate_int_min(val, f"{prefix}.{attr}", min_value=min_val))
+
+
+def _validate_choice_fields(
+    instance: Any,
+    prefix: str,
+    specs: tuple[tuple[str, frozenset[str], bool], ...],
+) -> None:
+    """Validate and strip string enum dataclass fields from (attr, allowed, allow_none) specs."""
+    for attr, allowed, allow_none in specs:
+        val = getattr(instance, attr)
+        if allow_none and val is None:
+            continue
+        if not isinstance(val, str) or val.strip() not in allowed:
+            raise ValueError(f"{prefix}.{attr} must be one of {', '.join(sorted(allowed))}; got {val!r}")
+        object.__setattr__(instance, attr, val.strip())
+
+
 @dataclass(frozen=True)
 class AuditPolicy:
     """Thresholds and feature contracts enforced by ``caliper audit`` and :func:`caliper.audit`.
@@ -180,40 +224,22 @@ class AuditPolicy:
     forbidden_columns: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        object.__setattr__(
+        _validate_float_fields(
             self,
-            "max_duplicate_overlap_rate",
-            _validate_finite_float(
-                self.max_duplicate_overlap_rate,
-                "audit.max_duplicate_overlap_rate",
-                min_value=0.0,
-                max_value=1.0,
+            "audit",
+            (
+                ("max_duplicate_overlap_rate", 0.0, 1.0, False, False),
+                ("max_null_rate", 0.0, 1.0, False, False),
             ),
         )
-        if self.max_conflicting_label_rows is not None:
-            object.__setattr__(
-                self,
-                "max_conflicting_label_rows",
-                _validate_int_min(
-                    self.max_conflicting_label_rows,
-                    "audit.max_conflicting_label_rows",
-                    min_value=0,
-                ),
-            )
-        object.__setattr__(
+        _validate_int_fields(
             self,
-            "max_shared_groups",
-            _validate_int_min(self.max_shared_groups, "audit.max_shared_groups", min_value=0),
-        )
-        object.__setattr__(
-            self,
-            "max_future_leak_rows",
-            _validate_int_min(self.max_future_leak_rows, "audit.max_future_leak_rows", min_value=0),
-        )
-        object.__setattr__(
-            self,
-            "max_null_rate",
-            _validate_finite_float(self.max_null_rate, "audit.max_null_rate", min_value=0.0, max_value=1.0),
+            "audit",
+            (
+                ("max_conflicting_label_rows", 0, True),
+                ("max_shared_groups", 0, False),
+                ("max_future_leak_rows", 0, False),
+            ),
         )
         if not isinstance(self.allow_boundary_ties, bool):
             raise ValueError("audit.allow_boundary_ties must be a boolean.")
@@ -276,122 +302,44 @@ class EvaluationPolicy:
     positive_class: str | int | None = None
 
     def __post_init__(self) -> None:
-        if self.metric is not None:
-            if not isinstance(self.metric, str) or self.metric.strip() not in _ALLOWED_EVAL_METRICS:
-                allowed = ", ".join(sorted(_ALLOWED_EVAL_METRICS))
-                raise ValueError(f"evaluation.metric must be one of {allowed}; got {self.metric!r}")
-            object.__setattr__(self, "metric", self.metric.strip())
-        if self.min_holdout_f1 is not None:
-            object.__setattr__(
-                self,
-                "min_holdout_f1",
-                _validate_finite_float(self.min_holdout_f1, "evaluation.min_holdout_f1", min_value=0.0, max_value=1.0),
-            )
-        if self.min_holdout_metric is not None:
-            object.__setattr__(
-                self,
-                "min_holdout_metric",
-                _validate_finite_float(self.min_holdout_metric, "evaluation.min_holdout_metric"),
-            )
-        if self.max_holdout_rmse is not None:
-            object.__setattr__(
-                self,
-                "max_holdout_rmse",
-                _validate_finite_float(self.max_holdout_rmse, "evaluation.max_holdout_rmse", min_value=0.0),
-            )
-        if self.max_holdout_mae is not None:
-            object.__setattr__(
-                self,
-                "max_holdout_mae",
-                _validate_finite_float(self.max_holdout_mae, "evaluation.max_holdout_mae", min_value=0.0),
-            )
-        if self.min_holdout_r2 is not None:
-            object.__setattr__(
-                self,
-                "min_holdout_r2",
-                _validate_finite_float(self.min_holdout_r2, "evaluation.min_holdout_r2", max_value=1.0),
-            )
-        object.__setattr__(
+        _validate_choice_fields(
             self,
-            "max_ece",
-            _validate_finite_float(self.max_ece, "evaluation.max_ece", min_value=0.0, max_value=1.0),
-        )
-        if (
-            not isinstance(self.calibration_method, str)
-            or self.calibration_method.strip() not in _ALLOWED_CALIBRATION_METHODS
-        ):
-            raise ValueError(
-                "evaluation.calibration_method must be one of 'sigmoid', 'isotonic', 'none'; "
-                f"got {self.calibration_method!r}"
-            )
-        object.__setattr__(self, "calibration_method", self.calibration_method.strip())
-        if (
-            not isinstance(self.calibration_binning, str)
-            or self.calibration_binning.strip() not in _ALLOWED_CALIBRATION_BINNINGS
-        ):
-            raise ValueError(
-                f"evaluation.calibration_binning must be one of 'uniform', 'quantile'; got {self.calibration_binning!r}"
-            )
-        object.__setattr__(self, "calibration_binning", self.calibration_binning.strip())
-        object.__setattr__(
-            self,
-            "calibration_bins",
-            _validate_int_min(self.calibration_bins, "evaluation.calibration_bins", min_value=2),
-        )
-        object.__setattr__(
-            self,
-            "min_calibration_positives",
-            _validate_int_min(self.min_calibration_positives, "evaluation.min_calibration_positives", min_value=1),
-        )
-        object.__setattr__(
-            self,
-            "max_worst_slice_gap",
-            _validate_finite_float(self.max_worst_slice_gap, "evaluation.max_worst_slice_gap", min_value=0.0),
-        )
-        object.__setattr__(
-            self,
-            "min_slice_rows",
-            _validate_int_min(self.min_slice_rows, "evaluation.min_slice_rows", min_value=5),
-        )
-        object.__setattr__(
-            self,
-            "min_slice_fraction",
-            _validate_finite_float(
-                self.min_slice_fraction,
-                "evaluation.min_slice_fraction",
-                min_value=0.0,
-                max_value=1.0,
-                exclusive_min=True,
+            "evaluation",
+            (
+                ("metric", _ALLOWED_EVAL_METRICS, True),
+                ("calibration_method", _ALLOWED_CALIBRATION_METHODS, False),
+                ("calibration_binning", _ALLOWED_CALIBRATION_BINNINGS, False),
+                ("slice_metric", _ALLOWED_SLICE_METRICS, True),
+                ("threshold_metric", _ALLOWED_THRESHOLD_METRICS, False),
             ),
         )
-        object.__setattr__(
+        _validate_float_fields(
             self,
-            "max_slices",
-            _validate_int_min(self.max_slices, "evaluation.max_slices", min_value=1),
+            "evaluation",
+            (
+                ("min_holdout_f1", 0.0, 1.0, False, True),
+                ("min_holdout_metric", None, None, False, True),
+                ("max_holdout_rmse", 0.0, None, False, True),
+                ("max_holdout_mae", 0.0, None, False, True),
+                ("min_holdout_r2", None, 1.0, False, True),
+                ("max_ece", 0.0, 1.0, False, False),
+                ("max_worst_slice_gap", 0.0, None, False, False),
+                ("min_slice_fraction", 0.0, 1.0, True, False),
+                ("min_lift_over_baseline", -1.0, None, False, False),
+            ),
+        )
+        _validate_int_fields(
+            self,
+            "evaluation",
+            (
+                ("calibration_bins", 2, False),
+                ("min_calibration_positives", 1, False),
+                ("min_slice_rows", 5, False),
+                ("max_slices", 1, False),
+                ("slice_bootstrap_samples", 20, False),
+            ),
         )
         object.__setattr__(self, "slice_cols", tuple(self.slice_cols))
-        if self.slice_metric is not None:
-            if not isinstance(self.slice_metric, str) or self.slice_metric.strip() not in _ALLOWED_SLICE_METRICS:
-                allowed_sm = ", ".join(sorted(_ALLOWED_SLICE_METRICS))
-                raise ValueError(f"evaluation.slice_metric must be one of {allowed_sm}; got {self.slice_metric!r}")
-            object.__setattr__(self, "slice_metric", self.slice_metric.strip())
-        object.__setattr__(
-            self,
-            "slice_bootstrap_samples",
-            _validate_int_min(self.slice_bootstrap_samples, "evaluation.slice_bootstrap_samples", min_value=20),
-        )
-        object.__setattr__(
-            self,
-            "min_lift_over_baseline",
-            _validate_finite_float(self.min_lift_over_baseline, "evaluation.min_lift_over_baseline", min_value=-1.0),
-        )
-        if (
-            not isinstance(self.threshold_metric, str)
-            or self.threshold_metric.strip() not in _ALLOWED_THRESHOLD_METRICS
-        ):
-            allowed_tm = ", ".join(sorted(_ALLOWED_THRESHOLD_METRICS))
-            raise ValueError(f"evaluation.threshold_metric must be one of {allowed_tm}; got {self.threshold_metric!r}")
-        object.__setattr__(self, "threshold_metric", self.threshold_metric.strip())
         if self.positive_class is not None and (
             not isinstance(self.positive_class, (str, int)) or isinstance(self.positive_class, bool)
         ):
@@ -428,55 +376,28 @@ class DriftPolicy:
     max_sample_rows: int = 50_000
 
     def __post_init__(self) -> None:
-        object.__setattr__(
+        _validate_float_fields(
             self,
-            "max_unseen_category_rate",
-            _validate_finite_float(
-                self.max_unseen_category_rate,
-                "drift.max_unseen_category_rate",
-                min_value=0.0,
-                max_value=1.0,
+            "drift",
+            (
+                ("max_unseen_category_rate", 0.0, 1.0, False, False),
+                ("max_tvd", 0.0, 1.0, False, False),
+                ("max_wasserstein_iqr", 0.0, None, False, False),
+                ("max_missingness_shift", 0.0, 1.0, False, False),
+                ("fdr_alpha", 0.0, 1.0, True, False),
             ),
         )
-        object.__setattr__(
+        _validate_int_fields(
             self,
-            "max_tvd",
-            _validate_finite_float(self.max_tvd, "drift.max_tvd", min_value=0.0, max_value=1.0),
-        )
-        object.__setattr__(
-            self,
-            "max_wasserstein_iqr",
-            _validate_finite_float(self.max_wasserstein_iqr, "drift.max_wasserstein_iqr", min_value=0.0),
-        )
-        object.__setattr__(
-            self,
-            "max_missingness_shift",
-            _validate_finite_float(
-                self.max_missingness_shift, "drift.max_missingness_shift", min_value=0.0, max_value=1.0
-            ),
-        )
-        object.__setattr__(
-            self,
-            "fdr_alpha",
-            _validate_finite_float(self.fdr_alpha, "drift.fdr_alpha", min_value=0.0, max_value=1.0, exclusive_min=True),
-        )
-        object.__setattr__(
-            self,
-            "min_samples_for_significance",
-            _validate_int_min(
-                self.min_samples_for_significance,
-                "drift.min_samples_for_significance",
-                min_value=10,
+            "drift",
+            (
+                ("min_samples_for_significance", 10, False),
+                ("max_sample_rows", 50, False),
             ),
         )
         if not isinstance(self.fail_on_drift, bool):
             raise ValueError(f"drift.fail_on_drift must be a boolean; got {self.fail_on_drift!r}")
         object.__setattr__(self, "critical_features", tuple(self.critical_features))
-        object.__setattr__(
-            self,
-            "max_sample_rows",
-            _validate_int_min(self.max_sample_rows, "drift.max_sample_rows", min_value=50),
-        )
 
 
 @dataclass(frozen=True)

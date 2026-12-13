@@ -81,6 +81,40 @@ def _resolve_features(
     return resolved
 
 
+def _prepare_feature_matrix(
+    clean_df: pd.DataFrame,
+    *,
+    target_col: str,
+    group_col: str | None,
+    time_col: str | None,
+    id_col: str | None,
+    feature_cols: Sequence[str] | None,
+    exclude_cols: Sequence[str] | None,
+    forbidden_from_policy: tuple[str, ...],
+    problem_type: str,
+) -> tuple[str, pd.Series, pd.DataFrame, list[str], list[str], list[str]]:
+    resolved_problem = normalize_problem_type(clean_df, target_col, problem_type)
+    y = prepare_target_series(clean_df, target_col, resolved_problem)
+    merged_forbidden = tuple(dict.fromkeys([*forbidden_from_policy, *(exclude_cols or ())]))
+    resolved_features = _resolve_features(
+        clean_df,
+        target_col=target_col,
+        group_col=group_col,
+        time_col=time_col,
+        id_col=id_col,
+        feature_cols=feature_cols,
+        forbidden_columns=merged_forbidden,
+    )
+    X_raw = datetime_to_epoch(clean_df[resolved_features])
+    bad_cols = non_finite_columns(X_raw, resolved_features)
+    if bad_cols:
+        raise ValueError(f"Feature column(s) contain non-finite (+/-inf) values: {', '.join(bad_cols)}")
+    numeric_features = [c for c in resolved_features if pd.api.types.is_numeric_dtype(X_raw[c])]
+    categorical_features = [c for c in resolved_features if c not in numeric_features]
+    enforce_encoded_cell_limit(len(X_raw), X_raw, numeric_features, categorical_features)
+    return resolved_problem, y, X_raw, resolved_features, numeric_features, categorical_features
+
+
 def _split_train_holdout(
     df: pd.DataFrame,
     y: pd.Series,
@@ -292,28 +326,17 @@ def evaluate(
             raise ValueError(f"Time column {time_col!r} contains null values; clean before time splitting.")
         clean_df = sort_frame_by_time(clean_df, time_col)
 
-    resolved_problem = normalize_problem_type(clean_df, target_col, problem_type)
-    y = prepare_target_series(clean_df, target_col, resolved_problem)
-
-    merged_forbidden = tuple(dict.fromkeys([*forbidden_from_policy, *(exclude_cols or ())]))
-    resolved_features = _resolve_features(
+    resolved_problem, y, X_raw, resolved_features, numeric_features, categorical_features = _prepare_feature_matrix(
         clean_df,
         target_col=target_col,
         group_col=group_col,
         time_col=time_col,
         id_col=id_col,
         feature_cols=feature_cols,
-        forbidden_columns=merged_forbidden,
+        exclude_cols=exclude_cols,
+        forbidden_from_policy=forbidden_from_policy,
+        problem_type=problem_type,
     )
-
-    X_raw = datetime_to_epoch(clean_df[resolved_features])
-    bad_cols = non_finite_columns(X_raw, resolved_features)
-    if bad_cols:
-        raise ValueError(f"Feature column(s) contain non-finite (+/-inf) values: {', '.join(bad_cols)}")
-
-    numeric_features = [c for c in resolved_features if pd.api.types.is_numeric_dtype(X_raw[c])]
-    categorical_features = [c for c in resolved_features if c not in numeric_features]
-    enforce_encoded_cell_limit(len(X_raw), X_raw, numeric_features, categorical_features)
 
     tr_idx, te_idx, split_notes = _split_train_holdout(
         clean_df,

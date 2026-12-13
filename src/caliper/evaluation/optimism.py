@@ -16,15 +16,8 @@ from sklearn.base import BaseEstimator
 from sklearn.metrics import accuracy_score, f1_score, mean_absolute_error, mean_squared_error, r2_score, roc_auc_score
 from sklearn.model_selection import GroupShuffleSplit, StratifiedShuffleSplit, train_test_split
 
-from caliper.evaluation.estimators import (
-    build_estimator_factory,
-    datetime_to_epoch,
-    enforce_encoded_cell_limit,
-    non_finite_columns,
-    normalize_problem_type,
-    prepare_target_series,
-)
-from caliper.evaluation.runner import _resolve_features
+from caliper.evaluation.estimators import build_estimator_factory
+from caliper.evaluation.runner import _prepare_feature_matrix
 from caliper.evaluation.thresholds import resolve_positive_class
 from caliper.fingerprint import (
     environment_metadata,
@@ -294,28 +287,17 @@ def _prepare_compare_dataset(
             raise ValueError(f"Time column {time_col!r} contains null values.")
         clean_df = sort_frame_by_time(clean_df, time_col)
 
-    resolved_problem = normalize_problem_type(clean_df, target_col, problem_type)
-    y = prepare_target_series(clean_df, target_col, resolved_problem)
-
-    merged_forbidden = tuple(dict.fromkeys([*forbidden_from_policy, *(exclude_cols or ())]))
-    resolved_features = _resolve_features(
+    resolved_problem, y, X, _, numeric_features, categorical_features = _prepare_feature_matrix(
         clean_df,
         target_col=target_col,
         group_col=group_col,
         time_col=time_col,
         id_col=id_col,
         feature_cols=feature_cols,
-        forbidden_columns=merged_forbidden,
+        exclude_cols=exclude_cols,
+        forbidden_from_policy=forbidden_from_policy,
+        problem_type=problem_type,
     )
-
-    X = datetime_to_epoch(clean_df[resolved_features])
-    bad_cols = non_finite_columns(X, resolved_features)
-    if bad_cols:
-        raise ValueError(f"Feature column(s) contain non-finite (+/-inf) values: {', '.join(bad_cols)}")
-
-    numeric_features = [c for c in resolved_features if pd.api.types.is_numeric_dtype(X[c])]
-    categorical_features = [c for c in resolved_features if c not in numeric_features]
-    enforce_encoded_cell_limit(len(X), X, numeric_features, categorical_features)
 
     chosen_metric = metric or eval_policy.metric
     metric_source = "explicit" if metric is not None else ("policy" if eval_policy.metric is not None else "default")

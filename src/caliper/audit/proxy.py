@@ -25,6 +25,94 @@ def _binary_auc_score(y_bin: np.ndarray[Any, Any], values: np.ndarray[Any, Any])
     return max(auc, 1.0 - auc)
 
 
+def _skipped_proxy_check(
+    message: str,
+    *,
+    threshold: float,
+    evidence: dict[str, Any],
+) -> CheckResult:
+    return CheckResult(
+        check_id="target_proxy",
+        status=CheckStatus.SKIPPED,
+        message=message,
+        metric=None,
+        threshold=threshold,
+        sufficient_evidence=False,
+        evidence=evidence,
+    )
+
+
+def _score_column_proxy(
+    series: pd.Series,
+    *,
+    y_arr: np.ndarray,
+    y_bin: np.ndarray | None,
+    is_regression: bool,
+    auc_threshold: float,
+    r2_threshold: float,
+    mi_threshold: float,
+    min_rows: int,
+    seed: int,
+) -> tuple[dict[str, Any] | None, bool]:
+    """Return (flag_entry_or_none, is_missingness_signal) for a single candidate feature."""
+    mi_fn = mutual_info_regression if is_regression else mutual_info_classif
+
+    # 1. Missingness indicator leakage check
+    miss_mask = series.isna().to_numpy(dtype=int)
+    if 0 < int(miss_mask.sum()) < len(miss_mask):
+        if y_bin is not None:
+            miss_auc = _binary_auc_score(y_bin, miss_mask)
+            if miss_auc >= 0.90:
+                return {"signal": "missingness_auc", "score": round(miss_auc, 4), "threshold": 0.90}, True
+        else:
+            miss_mi = float(mi_fn(miss_mask.reshape(-1, 1), y_arr, discrete_features=True, random_state=seed)[0])
+            if miss_mi >= mi_threshold:
+                return {"signal": "missingness_mi", "score": round(miss_mi, 4), "threshold": mi_threshold}, True
+
+    # 2. Value association check
+    non_null_mask = series.notna().to_numpy()
+    if int(non_null_mask.sum()) < min_rows:
+        return None, False
+    sub_s = series[non_null_mask]
+    sub_y = y_arr[non_null_mask]
+    if len(np.unique(sub_y)) < 2:
+        return None, False
+
+    if is_numeric_dtype(sub_s) and not is_bool_dtype(sub_s):
+        vals = pd.to_numeric(sub_s, errors="coerce").to_numpy(dtype=float)
+        finite_mask = np.isfinite(vals)
+        if int(finite_mask.sum()) < min_rows:
+            return None, False
+        vals = vals[finite_mask]
+        sub_y_fin = sub_y[finite_mask]
+        if len(np.unique(sub_y_fin)) < 2 or len(np.unique(vals)) < 2:
+            return None, False
+        if y_bin is not None:
+            sub_y_bin = y_bin[non_null_mask][finite_mask]
+            if len(np.unique(sub_y_bin)) == 2:
+                auc = _binary_auc_score(sub_y_bin, vals)
+                if auc >= auc_threshold:
+                    return {"signal": "univariate_auc", "score": round(auc, 4), "threshold": auc_threshold}, False
+        elif is_regression:
+            corr = float(np.corrcoef(vals, sub_y_fin)[0, 1])
+            r2 = corr * corr if np.isfinite(corr) else 0.0
+            if r2 >= r2_threshold:
+                return {"signal": "univariate_r2", "score": round(r2, 4), "threshold": r2_threshold}, False
+        else:
+            mi = float(mutual_info_classif(vals.reshape(-1, 1), sub_y_fin, random_state=seed)[0])
+            if mi >= mi_threshold:
+                return {"signal": "mutual_info", "score": round(mi, 4), "threshold": mi_threshold}, False
+        return None, False
+
+    codes_x, _ = pd.factorize(sub_s.astype(str))
+    if len(np.unique(codes_x)) < 2:
+        return None, False
+    mi = float(mi_fn(codes_x.reshape(-1, 1), sub_y, discrete_features=True, random_state=seed)[0])
+    if mi >= mi_threshold:
+        return {"signal": "categorical_mi", "score": round(mi, 4), "threshold": mi_threshold}, False
+    return None, False
+
+
 def check_target_proxy(
     train_df: pd.DataFrame,
     test_df: pd.DataFrame,
@@ -44,28 +132,18 @@ def check_target_proxy(
     """Screen training features for extreme univariate association or missingness-pattern leakage."""
     common_cols = _validate_split_frames(train_df, test_df, target_col=target_col)
     if target_col is None:
-        return CheckResult(
-            check_id="target_proxy",
-            status=CheckStatus.SKIPPED,
-            message="Target-proxy check skipped: no --target-col supplied.",
-            metric=None,
+        return _skipped_proxy_check(
+            "Target-proxy check skipped: no --target-col supplied.",
             threshold=auc_threshold,
-            sufficient_evidence=False,
             evidence={"train_rows": len(train_df), "test_rows": len(test_df)},
         )
 
     clean = train_df.dropna(subset=[target_col])
     if len(clean) < min_rows or clean[target_col].nunique(dropna=True) < 2:
-        return CheckResult(
-            check_id="target_proxy",
-            status=CheckStatus.SKIPPED,
-            message=(
-                f"Target-proxy check skipped: need >= {min_rows} non-null training rows "
-                f"with >= 2 target values (got {len(clean)})."
-            ),
-            metric=None,
+        return _skipped_proxy_check(
+            f"Target-proxy check skipped: need >= {min_rows} non-null training rows "
+            f"with >= 2 target values (got {len(clean)}).",
             threshold=auc_threshold,
-            sufficient_evidence=False,
             evidence={"train_rows": len(train_df), "non_null_target_rows": len(clean)},
         )
 
@@ -79,13 +157,9 @@ def check_target_proxy(
         else [c for c in common_cols if c not in metadata_cols]
     )
     if not candidate_cols:
-        return CheckResult(
-            check_id="target_proxy",
-            status=CheckStatus.SKIPPED,
-            message="Target-proxy check skipped: no candidate feature columns to screen.",
-            metric=None,
+        return _skipped_proxy_check(
+            "Target-proxy check skipped: no candidate feature columns to screen.",
             threshold=auc_threshold,
-            sufficient_evidence=False,
             evidence={"train_rows": len(clean), "candidate_features": 0},
         )
 
@@ -103,74 +177,21 @@ def check_target_proxy(
     missingness_flagged: list[str] = []
 
     for col in candidate_cols:
-        series = clean[col]
-        # 1. Missingness indicator leakage check
-        miss_mask = series.isna().to_numpy(dtype=int)
-        if 0 < int(miss_mask.sum()) < len(miss_mask):
-            if y_bin is not None:
-                miss_auc = _binary_auc_score(y_bin, miss_mask)
-                if miss_auc >= 0.90:
-                    missingness_flagged.append(col)
-                    flagged[col] = {"signal": "missingness_auc", "score": round(miss_auc, 4), "threshold": 0.90}
-                    continue
-            else:
-                miss_mi = float(
-                    (
-                        mutual_info_regression(
-                            miss_mask.reshape(-1, 1), y_arr, discrete_features=True, random_state=seed
-                        )
-                        if is_regression
-                        else mutual_info_classif(
-                            miss_mask.reshape(-1, 1), y_arr, discrete_features=True, random_state=seed
-                        )
-                    )[0]
-                )
-                if miss_mi >= mi_threshold:
-                    missingness_flagged.append(col)
-                    flagged[col] = {"signal": "missingness_mi", "score": round(miss_mi, 4), "threshold": mi_threshold}
-                    continue
-
-        # 2. Value association check
-        non_null_mask = series.notna().to_numpy()
-        if int(non_null_mask.sum()) < min_rows:
-            continue
-        sub_s = series[non_null_mask]
-        sub_y = y_arr[non_null_mask]
-        if len(np.unique(sub_y)) < 2:
-            continue
-
-        if is_numeric_dtype(sub_s) and not is_bool_dtype(sub_s):
-            vals = pd.to_numeric(sub_s, errors="coerce").to_numpy(dtype=float)
-            finite_mask = np.isfinite(vals)
-            if int(finite_mask.sum()) < min_rows:
-                continue
-            vals = vals[finite_mask]
-            sub_y_fin = sub_y[finite_mask]
-            if len(np.unique(sub_y_fin)) < 2 or len(np.unique(vals)) < 2:
-                continue
-            if y_bin is not None:
-                sub_y_bin = y_bin[non_null_mask][finite_mask]
-                if len(np.unique(sub_y_bin)) == 2:
-                    auc = _binary_auc_score(sub_y_bin, vals)
-                    if auc >= auc_threshold:
-                        flagged[col] = {"signal": "univariate_auc", "score": round(auc, 4), "threshold": auc_threshold}
-            elif is_regression:
-                corr = float(np.corrcoef(vals, sub_y_fin)[0, 1])
-                r2 = corr * corr if np.isfinite(corr) else 0.0
-                if r2 >= r2_threshold:
-                    flagged[col] = {"signal": "univariate_r2", "score": round(r2, 4), "threshold": r2_threshold}
-            else:
-                mi = float(mutual_info_classif(vals.reshape(-1, 1), sub_y_fin, random_state=seed)[0])
-                if mi >= mi_threshold:
-                    flagged[col] = {"signal": "mutual_info", "score": round(mi, 4), "threshold": mi_threshold}
-        else:
-            codes_x, _ = pd.factorize(sub_s.astype(str))
-            if len(np.unique(codes_x)) < 2:
-                continue
-            mi_fn = mutual_info_regression if is_regression else mutual_info_classif
-            mi = float(mi_fn(codes_x.reshape(-1, 1), sub_y, discrete_features=True, random_state=seed)[0])
-            if mi >= mi_threshold:
-                flagged[col] = {"signal": "categorical_mi", "score": round(mi, 4), "threshold": mi_threshold}
+        entry, is_missing = _score_column_proxy(
+            clean[col],
+            y_arr=y_arr,
+            y_bin=y_bin,
+            is_regression=is_regression,
+            auc_threshold=auc_threshold,
+            r2_threshold=r2_threshold,
+            mi_threshold=mi_threshold,
+            min_rows=min_rows,
+            seed=seed,
+        )
+        if entry is not None:
+            flagged[col] = entry
+            if is_missing:
+                missingness_flagged.append(col)
 
     if flagged:
         top_entry = max(

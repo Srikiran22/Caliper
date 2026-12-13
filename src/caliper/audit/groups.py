@@ -58,6 +58,63 @@ def _check_per_fold_group_leakage(
     return leaking_groups, sorted(leaking_folds)
 
 
+def _skipped_group_check(
+    message: str,
+    *,
+    threshold: int,
+    evidence: dict[str, Any],
+    details: dict[str, Any] | None = None,
+) -> CheckResult:
+    kwargs: dict[str, Any] = {"details": details} if details is not None else {}
+    return CheckResult(
+        check_id="group_leakage",
+        status=CheckStatus.SKIPPED,
+        message=message,
+        metric=None,
+        threshold=threshold,
+        sufficient_evidence=False,
+        evidence=evidence,
+        **kwargs,
+    )
+
+
+def _format_group_message(
+    *,
+    failed: bool,
+    high_nulls: bool,
+    group_col: str,
+    folds_col: str | None,
+    shared_count: int,
+    fold_shared_count: int,
+    leaking_folds: list[str],
+    leaked_test_rows: int,
+    test_rows: int,
+    max_shared_groups: int,
+    train_null_rate: float,
+    test_null_rate: float,
+) -> tuple[CheckStatus, str]:
+    if failed:
+        if fold_shared_count > max_shared_groups and shared_count <= max_shared_groups:
+            msg = (
+                f"Detected {fold_shared_count} group(s) leaking across CV folds in '{folds_col}' "
+                f"(folds={leaking_folds[:10]}; max allowed {max_shared_groups})."
+            )
+        else:
+            msg = (
+                f"Detected {shared_count} shared group(s) across train and test splits in '{group_col}' "
+                f"affecting {leaked_test_rows}/{test_rows} test row(s) (max allowed {max_shared_groups})."
+            )
+        return CheckStatus.FAIL, msg
+    if high_nulls:
+        return (
+            CheckStatus.WARN,
+            f"High null rate in group column '{group_col}' "
+            f"(train={train_null_rate:.1%}, test={test_null_rate:.1%}); "
+            f"{shared_count} shared non-null groups found.",
+        )
+    return CheckStatus.PASS, f"No disallowed group leakage in '{group_col}' ({shared_count} shared groups)."
+
+
 def check_group_leakage(
     train_df: pd.DataFrame,
     test_df: pd.DataFrame,
@@ -91,13 +148,9 @@ def check_group_leakage(
     _validate_split_frames(train_df, test_df)
 
     if group_col is None:
-        return CheckResult(
-            check_id="group_leakage",
-            status=CheckStatus.SKIPPED,
-            message="Group leakage check skipped: no --group-col supplied.",
-            metric=None,
+        return _skipped_group_check(
+            "Group leakage check skipped: no --group-col supplied.",
             threshold=max_shared_groups,
-            sufficient_evidence=False,
             evidence={"train_rows": len(train_df), "test_rows": len(test_df), "group_col": None},
         )
 
@@ -114,16 +167,10 @@ def check_group_leakage(
     train_non_null = train_series.dropna()
     test_non_null = test_series.dropna()
     if train_non_null.empty or test_non_null.empty:
-        return CheckResult(
-            check_id="group_leakage",
-            status=CheckStatus.SKIPPED,
-            message=(
-                f"Group leakage check skipped: '{group_col}' has no non-null values in "
-                f"{'train' if train_non_null.empty else 'test'} split."
-            ),
-            metric=None,
+        return _skipped_group_check(
+            f"Group leakage check skipped: '{group_col}' has no non-null values in "
+            f"{'train' if train_non_null.empty else 'test'} split.",
             threshold=max_shared_groups,
-            sufficient_evidence=False,
             evidence={
                 "train_rows": len(train_df),
                 "test_rows": len(test_df),
@@ -163,28 +210,20 @@ def check_group_leakage(
     failed = shared_count > max_shared_groups or fold_shared_count > max_shared_groups
     high_nulls = train_null_rate > max_null_rate or test_null_rate > max_null_rate
 
-    if failed:
-        status = CheckStatus.FAIL
-        if fold_shared_count > max_shared_groups and shared_count <= max_shared_groups:
-            message = (
-                f"Detected {fold_shared_count} group(s) leaking across CV folds in '{folds_col}' "
-                f"(folds={leaking_folds[:10]}; max allowed {max_shared_groups})."
-            )
-        else:
-            message = (
-                f"Detected {shared_count} shared group(s) across train and test splits in '{group_col}' "
-                f"affecting {leaked_test_rows}/{test_rows} test row(s) (max allowed {max_shared_groups})."
-            )
-    elif high_nulls:
-        status = CheckStatus.WARN
-        message = (
-            f"High null rate in group column '{group_col}' "
-            f"(train={train_null_rate:.1%}, test={test_null_rate:.1%}); "
-            f"{shared_count} shared non-null groups found."
-        )
-    else:
-        status = CheckStatus.PASS
-        message = f"No disallowed group leakage in '{group_col}' ({shared_count} shared groups)."
+    status, message = _format_group_message(
+        failed=failed,
+        high_nulls=high_nulls,
+        group_col=group_col,
+        folds_col=folds_col,
+        shared_count=shared_count,
+        fold_shared_count=fold_shared_count,
+        leaking_folds=leaking_folds,
+        leaked_test_rows=leaked_test_rows,
+        test_rows=test_rows,
+        max_shared_groups=max_shared_groups,
+        train_null_rate=train_null_rate,
+        test_null_rate=test_null_rate,
+    )
 
     leaked_rate = round(leaked_test_rows / test_rows, 4)
     group_details: dict[str, Any] = {
