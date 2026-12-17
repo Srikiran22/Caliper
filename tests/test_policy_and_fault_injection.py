@@ -164,6 +164,93 @@ class TemporalAndFaultInjectionTests(unittest.TestCase):
         self.assertEqual(res["temporal_leakage"].status, CheckStatus.FAIL)
         self.assertEqual(res["exact_duplicate_overlap"].status, CheckStatus.PASS)
 
+    def test_sdk_entrypoints_auto_discover_cwd_caliper_toml_and_preserve_overrides(self):
+        import os
+
+        import numpy as np
+
+        import caliper
+        from caliper.policy import AuditPolicy, EvaluationPolicy, ReleasePolicy
+
+        rng = np.random.default_rng(7)
+        n = 60
+        df = pd.DataFrame(
+            {
+                "f1": rng.normal(size=n),
+                "f2": rng.normal(size=n),
+                "secret_leak": rng.integers(0, 2, size=n),
+                "y": rng.integers(0, 2, size=n),
+            }
+        )
+        train_df = df.iloc[:40].copy()
+        test_df = df.iloc[40:].copy()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            (tmp_path / "caliper.toml").write_text(
+                "[audit]\n"
+                "max_conflicting_label_rows = 0\n"
+                "[features]\n"
+                'forbidden_columns = ["secret_leak"]\n'
+                "[evaluation]\n"
+                "min_holdout_metric = 0.99\n"
+                "[drift]\n"
+                "fail_on_drift = true\n"
+                "max_wasserstein_iqr = 0.01\n"
+                "[release]\n"
+                "require_signature = false\n",
+                encoding="utf-8",
+            )
+            bundle_dir = tmp_path / "bundle"
+            bundle_dir.mkdir()
+            (bundle_dir / "manifest.json").write_text('{"files":[],"schema_version":"1.1"}', encoding="utf-8")
+
+            prev_cwd = os.getcwd()
+            os.chdir(tmp_path)
+            try:
+                audit_rep = caliper.audit(train_df, test_df, target_col="y")
+                audit_checks = {c.check_id: c for c in audit_rep.results}
+                self.assertEqual(audit_checks["feature_contract"].status, caliper.CheckStatus.FAIL)
+
+                audit_override = caliper.audit(train_df, test_df, target_col="y", policy=AuditPolicy())
+                override_checks = {c.check_id: c for c in audit_override.results}
+                self.assertEqual(override_checks["feature_contract"].status, caliper.CheckStatus.NOT_APPLICABLE)
+
+                eval_rep = caliper.evaluate(df, target_col="y")
+                eval_checks = {c.check_id: c for c in eval_rep.results}
+                self.assertEqual(eval_checks["holdout_performance"].threshold, 0.99)
+                self.assertEqual(eval_rep.splits["feature_count"], 2)
+                self.assertIsNotNone(eval_rep.policy_info["path"])
+
+                eval_override = caliper.evaluate(
+                    df,
+                    target_col="y",
+                    policy=EvaluationPolicy(min_holdout_metric=0.1),
+                )
+                override_eval_checks = {c.check_id: c for c in eval_override.results}
+                self.assertEqual(override_eval_checks["holdout_performance"].threshold, 0.1)
+                self.assertEqual(eval_override.splits["feature_count"], 3)
+                self.assertIsNone(eval_override.policy_info["path"])
+
+                drift_rep = caliper.run_drift(
+                    reference=train_df[["f1", "f2", "secret_leak"]],
+                    current=test_df[["f1", "f2", "secret_leak"]],
+                )
+                self.assertIsNotNone(drift_rep.policy_info["path"])
+                self.assertEqual(drift_rep.summary["common_features"], 2)
+
+                rel_rep = caliper.release_check(bundle_dir)
+                self.assertIsNotNone(rel_rep.policy_info["path"])
+                rel_checks = {c.check_id: c for c in rel_rep.checks}
+                self.assertEqual(rel_checks["artifact_signature"].status, caliper.CheckStatus.SKIPPED)
+
+                rel_override = caliper.release_check(bundle_dir, policy=ReleasePolicy(require_signature=True))
+                self.assertIsNone(rel_override.policy_info["path"])
+                override_rel_checks = {c.check_id: c for c in rel_override.checks}
+                self.assertEqual(override_rel_checks["artifact_signature"].status, caliper.CheckStatus.FAIL)
+            finally:
+                os.chdir(prev_cwd)
+
 
 if __name__ == "__main__":
     unittest.main()

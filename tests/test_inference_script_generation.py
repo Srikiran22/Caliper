@@ -239,6 +239,67 @@ class TestInferenceScriptGeneration(unittest.TestCase):
         self.assertEqual(res_empty.returncode, 0, msg=res_empty.stderr)
         self.assertIn("prediction", pd.read_csv(empty_out).columns)
 
+    def test_standalone_script_preserves_categorical_dtypes_across_chunks_and_sanitizes_ws_tab_cr(self):
+        from workbench.ml import predict_with_model, train_and_evaluate_model
+
+        rng = np.random.default_rng(123)
+        n_train = 120
+        train_df = pd.DataFrame(
+            {
+                "cat_code": rng.choice(["1", "2", "unknown"], size=n_train),
+                "amount": rng.normal(50.0, 10.0, size=n_train),
+                "label": rng.choice(["No", "Yes"], size=n_train),
+            }
+        )
+        # Ensure clean string/object categorical training
+        train_df["cat_code"] = train_df["cat_code"].astype("object")
+        trained = train_and_evaluate_model(
+            train_df,
+            target_col="label",
+            feature_cols=["cat_code", "amount"],
+            model_name="Logistic Regression",
+            problem_type="Classification",
+            test_size=0.25,
+            random_state=42,
+        )
+        model_path = save_trained_model(trained, "chunk_dtype_model", directory=self.path)
+        script_path = self.path / "predict_chunk_dtype.py"
+        script_path.write_text(
+            generate_standalone_inference_code(trained, model_rel_path=model_path.name),
+            encoding="utf-8",
+        )
+
+        # >25,000 rows: first 25,000 rows only have numeric-looking strings ("1", "2"),
+        # and rows after chunk 1 introduce non-numeric "unknown" plus leading-whitespace tab/cr payloads.
+        n_first_chunk = 25_005
+        n_second_chunk = 20
+        score_df = pd.DataFrame(
+            {
+                "cat_code": (["1", "2"] * (n_first_chunk // 2 + 1))[:n_first_chunk]
+                + ["unknown", "  \t=1+1", "  \r=cmd", "'=prefixed", "ordinary"] * (n_second_chunk // 5),
+                "amount": np.linspace(10.0, 90.0, n_first_chunk + n_second_chunk),
+            }
+        )
+        input_csv = self.path / "chunked_input.csv"
+        output_csv = self.path / "chunked_output.csv"
+        score_df.to_csv(input_csv, index=False)
+
+        res = subprocess.run(
+            [sys.executable, str(script_path), "--input", str(input_csv), "--output", str(output_csv)],
+            cwd=str(self.path),
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(res.returncode, 0, msg=res.stderr)
+
+        chunked_out = pd.read_csv(output_csv, dtype={"cat_code": object})
+        inproc_out = predict_with_model(trained, score_df)
+        self.assertEqual(chunked_out["prediction"].tolist(), inproc_out["prediction"].tolist())
+        self.assertEqual(chunked_out["cat_code"].iloc[-4], "'  \t=1+1")
+        self.assertEqual(chunked_out["cat_code"].iloc[-3], "'  \r=cmd")
+        self.assertEqual(chunked_out["cat_code"].iloc[-2], "'=prefixed")
+        self.assertEqual(chunked_out["cat_code"].iloc[-1], "ordinary")
+
 
 if __name__ == "__main__":
     unittest.main()

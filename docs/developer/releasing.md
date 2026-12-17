@@ -35,7 +35,8 @@ twine check --strict dist/*
 python -m zipfile -l dist/caliper-*.whl
 
 python -m venv /tmp/caliper-release-test
-/tmp/caliper-release-test/bin/pip install "dist/caliper-*.whl[security]"
+WHL=$(ls dist/caliper-*.whl)
+/tmp/caliper-release-test/bin/pip install "${WHL}[security]"
 /tmp/caliper-release-test/bin/caliper --version
 /tmp/caliper-release-test/bin/python -I -c "import importlib.util, caliper; assert importlib.util.find_spec('workbench') is None; print(caliper.__version__)"
 /tmp/caliper-release-test/bin/caliper audit --help

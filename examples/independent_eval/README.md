@@ -7,7 +7,11 @@ Test Caliper in a clean virtual environment without source modifications.
 ```bash
 python -m venv caliper-eval
 source caliper-eval/bin/activate   # Windows: caliper-eval\Scripts\activate
-pip install "caliper[security]"    # Or install local wheel: pip install dist/caliper-*.whl[security]
+pip install "caliper[security]"
+# Or install a locally built wheel (POSIX):
+# WHL=$(ls dist/caliper-*.whl) && pip install "${WHL}[security]"
+# PowerShell:
+# $whl = (Get-Item dist\caliper-*.whl).FullName; pip install "${whl}[security]"
 
 caliper --version
 python -I -c "import importlib.util, caliper; assert importlib.util.find_spec('workbench') is None; print(caliper.__version__)"

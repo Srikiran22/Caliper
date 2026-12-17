@@ -17,7 +17,7 @@ from caliper.audit.schema_checks import check_schema_novelty
 from caliper.audit.temporal import check_temporal_leakage
 from caliper.fingerprint import _utc_timestamp, input_metadata, policy_metadata
 from caliper.io.readers import read_tabular
-from caliper.policy import AuditPolicy, load_policy
+from caliper.policy import AuditPolicy, load_policy, resolve_policy_path
 from caliper.results import CheckResult, CheckStatus
 
 
@@ -255,11 +255,11 @@ def audit_splits(
     test_df, test_path = _coerce_split_input(test, "Test")
 
     policy_path: Path | None = None
-    if isinstance(policy, (Path, str)):
-        policy_path = Path(policy)
-        active_policy = load_policy(policy_path)
+    if isinstance(policy, AuditPolicy):
+        active_policy = policy
     else:
-        active_policy = policy or AuditPolicy()
+        policy_path = resolve_policy_path(Path(policy) if isinstance(policy, (Path, str)) else None)
+        active_policy = load_policy(policy_path)
 
     results = tuple(
         run_audit(

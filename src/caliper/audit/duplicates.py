@@ -367,12 +367,16 @@ def check_conflicting_labels(
     test_ids = test_df[id_col].tolist() if id_col is not None else list(test_df.index)
 
     train_label_map: dict[bytes, set[bytes]] = {}
+    train_count_map: dict[bytes, int] = {}
     train_id_map: dict[bytes, str] = {}
     for pos, digest in enumerate(_iter_row_fingerprints(train_df, compare_cols, normalize_strings=normalize_strings)):
         train_label_map.setdefault(digest, set()).add(train_targets[pos])
+        train_count_map[digest] = train_count_map.get(digest, 0) + 1
         train_id_map.setdefault(digest, str(train_ids[pos]))
 
-    train_internal_conflicts = sum(1 for labels in train_label_map.values() if len(labels) > 1)
+    train_internal_conflicts = sum(
+        train_count_map[digest] for digest, labels in train_label_map.items() if len(labels) > 1
+    )
     cross_split_conflict_rows = 0
     sample_conflict_ids: list[str] = []
 

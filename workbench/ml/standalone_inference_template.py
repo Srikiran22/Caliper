@@ -23,6 +23,9 @@ BUNDLE_META: dict[str, Any] = json.loads("{}")
 MODEL_PATH = Path(__file__).resolve().parent / str(BUNDLE_META.get("model_rel_path", "model.joblib"))
 FEATURE_COLS: list[str] = list(BUNDLE_META.get("feature_cols", []))
 DATETIME_COLS: list[str] = list(BUNDLE_META.get("datetime_cols", []))
+NUMERIC_FEATURES: list[str] = list(BUNDLE_META.get("numeric_features", []))
+CATEGORICAL_FEATURES: list[str] = list(BUNDLE_META.get("categorical_features", []))
+FEATURE_DTYPES: dict[str, str] = {str(k): str(v) for k, v in (BUNDLE_META.get("feature_dtypes") or {}).items()}
 PROBLEM_TYPE: str = str(BUNDLE_META.get("problem_type", "Classification"))
 CLASSES: list[Any] = list(BUNDLE_META.get("classes", []))
 DECISION_THRESHOLD: float = float(BUNDLE_META.get("decision_threshold", 0.50))
@@ -123,11 +126,14 @@ def load_bundle(model_path: Path, key_path: Path | None = None, allow_unverified
 def _sanitize_formula_val(val: Any) -> Any:
     if not isinstance(val, str) or not val:
         return val
+    for ch in val:
+        if ch in ("\t", "\r"):
+            return f"'{val}"
+        if not ch.isspace():
+            break
     lstripped = val.lstrip()
     if not lstripped:
         return val
-    if val[0] in ("\t", "\r"):
-        return f"'{val}"
     if lstripped[0] in ("=", "+", "-", "@"):
         try:
             parsed = float(lstripped)
@@ -146,13 +152,55 @@ def sanitize_cells_for_csv(df: pd.DataFrame) -> pd.DataFrame:
     return sanitized
 
 
-def _prepare_features(chunk_df: pd.DataFrame, features: list[str], datetime_cols: list[str]) -> pd.DataFrame:
+def _build_csv_dtype_overrides(
+    features: list[str],
+    datetime_cols: list[str],
+    categorical_features: list[str],
+    feature_dtypes: dict[str, str],
+) -> dict[str, Any]:
+    """Pin text/categorical/float feature dtypes before chunked CSV inference."""
+    dt_set = set(datetime_cols)
+    cat_set = set(categorical_features)
+    overrides: dict[str, Any] = {}
+    for col in features:
+        if col in dt_set:
+            continue
+        dtype_str = str(feature_dtypes.get(col, "")).lower()
+        if dtype_str in {"object", "category"}:
+            overrides[col] = "object"
+        elif dtype_str in {"str", "string"} or dtype_str.startswith("string"):
+            overrides[col] = str
+        elif dtype_str.startswith("float"):
+            overrides[col] = "float64"
+        elif col in cat_set and not dtype_str.startswith(("int", "uint", "float", "bool", "datetime")):
+            overrides[col] = "object"
+    return overrides
+
+
+def _prepare_features(
+    chunk_df: pd.DataFrame,
+    features: list[str],
+    datetime_cols: list[str],
+    numeric_features: list[str] | None = None,
+    categorical_features: list[str] | None = None,
+    feature_dtypes: dict[str, str] | None = None,
+) -> pd.DataFrame:
     missing = [c for c in features if c not in chunk_df.columns]
     if missing:
         raise ValueError(f"Input data is missing required feature columns: {missing}")
 
     X = chunk_df[features].copy()
     dt_set = set(datetime_cols)
+    num_set = set(numeric_features or [])
+    cat_set = set(categorical_features or [])
+    dtypes_map = feature_dtypes or {}
+    for col, dt_name in dtypes_map.items():
+        dt_lower = str(dt_name).lower()
+        if dt_lower.startswith("datetime64"):
+            dt_set.add(col)
+        elif dt_lower.startswith(("int", "uint", "float")) and col not in cat_set:
+            num_set.add(col)
+
     for col in X.columns:
         if col in dt_set and not pd.api.types.is_datetime64_any_dtype(X[col]):
             parsed = pd.to_datetime(X[col], errors="coerce", format="mixed", utc=True)
@@ -170,6 +218,25 @@ def _prepare_features(chunk_df: pd.DataFrame, features: list[str], datetime_cols
             epoch = ts.astype("datetime64[s]").astype("int64").astype("float64")
             epoch.loc[ts.isna()] = np.nan
             X[col] = epoch
+            continue
+
+        if col in num_set and not pd.api.types.is_numeric_dtype(X[col]):
+            coerced = pd.to_numeric(X[col], errors="coerce")
+            if (coerced.isna().sum() > X[col].isna().sum()) or (coerced.isna().all() and not X[col].isna().all()):
+                raise ValueError(
+                    f"Feature '{col}' was trained as a numeric feature, but contains non-numeric text values."
+                )
+            X[col] = coerced
+            continue
+
+        dtype_str = str(dtypes_map.get(col, "")).lower()
+        is_text_cat = (
+            dtype_str in {"object", "string", "str", "category"}
+            or dtype_str.startswith("string")
+            or (col in cat_set and not dtype_str.startswith(("int", "uint", "float", "bool", "datetime")))
+        )
+        if is_text_cat and pd.api.types.is_numeric_dtype(X[col]):
+            X[col] = X[col].where(X[col].isna(), X[col].astype(str)).astype("object")
     return X
 
 
@@ -179,12 +246,22 @@ def _score_chunk(
     pipeline: Any,
     features: list[str],
     datetime_cols: list[str],
+    numeric_features: list[str] | None = None,
+    categorical_features: list[str] | None = None,
+    feature_dtypes: dict[str, str] | None = None,
     is_binary: bool,
     classes_list: list[Any],
     pos_idx: int | None,
     threshold: float,
 ) -> pd.DataFrame:
-    X = _prepare_features(chunk_df, features, datetime_cols)
+    X = _prepare_features(
+        chunk_df,
+        features,
+        datetime_cols,
+        numeric_features=numeric_features,
+        categorical_features=categorical_features,
+        feature_dtypes=feature_dtypes,
+    )
     out = chunk_df.copy()
     if is_binary and hasattr(pipeline, "predict_proba") and pos_idx is not None:
         proba = np.asarray(pipeline.predict_proba(X), dtype=float)
@@ -228,12 +305,21 @@ def run_inference(
     problem_type = str(bundle.get("problem_type", PROBLEM_TYPE)) if is_dict else PROBLEM_TYPE
 
     dt_cols = list(DATETIME_COLS)
+    num_cols = list(NUMERIC_FEATURES)
+    cat_cols = list(CATEGORICAL_FEATURES)
+    feature_dtypes = dict(FEATURE_DTYPES)
     if is_dict:
         bundle_dt = bundle.get("datetime_features") or bundle.get("datetime_cols") or []
-        dt_from_dtypes = [
-            col for col, dt in (bundle.get("feature_dtypes") or {}).items() if str(dt).startswith("datetime64")
-        ]
+        bundle_dtypes = {str(k): str(v) for k, v in (bundle.get("feature_dtypes") or {}).items()}
+        feature_dtypes.update(bundle_dtypes)
+        dt_from_dtypes = [col for col, dt in feature_dtypes.items() if str(dt).startswith("datetime64")]
         dt_cols = list(dict.fromkeys([*dt_cols, *bundle_dt, *dt_from_dtypes]))
+        if bundle.get("numeric_features"):
+            num_cols = list(dict.fromkeys([*num_cols, *(str(c) for c in bundle.get("numeric_features", []))]))
+        if bundle.get("categorical_features"):
+            cat_cols = list(dict.fromkeys([*cat_cols, *(str(c) for c in bundle.get("categorical_features", []))]))
+
+    csv_dtype_overrides = _build_csv_dtype_overrides(features, dt_cols, cat_cols, feature_dtypes)
 
     raw_threshold = (
         threshold_override
@@ -270,7 +356,7 @@ def run_inference(
     wrote_header = False
 
     try:
-        for chunk in pd.read_csv(input_path, chunksize=25_000):
+        for chunk in pd.read_csv(input_path, chunksize=25_000, dtype=csv_dtype_overrides or None):
             if len(chunk) == 0:
                 continue
             if chunk.shape[1] > MAX_INPUT_COLUMNS:
@@ -288,6 +374,9 @@ def run_inference(
                 pipeline=pipeline,
                 features=features,
                 datetime_cols=dt_cols,
+                numeric_features=num_cols,
+                categorical_features=cat_cols,
+                feature_dtypes=feature_dtypes,
                 is_binary=is_binary,
                 classes_list=classes_list,
                 pos_idx=pos_idx,

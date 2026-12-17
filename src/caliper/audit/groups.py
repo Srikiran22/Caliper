@@ -94,16 +94,17 @@ def _format_group_message(
     test_null_rate: float,
 ) -> tuple[CheckStatus, str]:
     if failed:
-        if fold_shared_count > max_shared_groups and shared_count <= max_shared_groups:
-            msg = (
-                f"Detected {fold_shared_count} group(s) leaking across CV folds in '{folds_col}' "
-                f"(folds={leaking_folds[:10]}; max allowed {max_shared_groups})."
+        parts: list[str] = []
+        if shared_count > 0:
+            parts.append(
+                f"{shared_count} shared group(s) across train and test splits in '{group_col}' "
+                f"affecting {leaked_test_rows}/{test_rows} test row(s)"
             )
-        else:
-            msg = (
-                f"Detected {shared_count} shared group(s) across train and test splits in '{group_col}' "
-                f"affecting {leaked_test_rows}/{test_rows} test row(s) (max allowed {max_shared_groups})."
+        if fold_shared_count > 0:
+            parts.append(
+                f"{fold_shared_count} group(s) leaking across CV folds in '{folds_col}' (folds={leaking_folds[:10]})"
             )
+        msg = f"Detected {' and '.join(parts)} (max allowed {max_shared_groups})."
         return CheckStatus.FAIL, msg
     if high_nulls:
         return (
@@ -136,7 +137,7 @@ def check_group_leakage(
         test_df: Test partition DataFrame.
         group_col: Entity/group identifier column name.
         folds_col: Optional CV fold column inside ``train_df`` checked for cross-fold group leakage.
-        max_shared_groups: Maximum permitted shared entities across partitions/folds.
+        max_shared_groups: Maximum permitted combined leaked entities (holdout-shared union cross-fold).
         max_null_rate: Null-fraction threshold triggering a low-evidence warning.
 
     Returns:
@@ -149,7 +150,7 @@ def check_group_leakage(
 
     if group_col is None:
         return _skipped_group_check(
-            "Group leakage check skipped: no --group-col supplied.",
+            "Group leakage check skipped: no group_col supplied.",
             threshold=max_shared_groups,
             evidence={"train_rows": len(train_df), "test_rows": len(test_df), "group_col": None},
         )
@@ -207,7 +208,7 @@ def check_group_leakage(
     fold_shared_count = len(fold_shared_groups)
 
     total_leaked_groups = len(shared_groups | fold_shared_groups)
-    failed = shared_count > max_shared_groups or fold_shared_count > max_shared_groups
+    failed = total_leaked_groups > max_shared_groups
     high_nulls = train_null_rate > max_null_rate or test_null_rate > max_null_rate
 
     status, message = _format_group_message(
@@ -248,9 +249,7 @@ def check_group_leakage(
         "test_null_rate": test_null_rate,
     }
     if failed:
-        fold_hint = (
-            f" (and align CV folds '{folds_col}')" if fold_shared_count > max_shared_groups and folds_col else ""
-        )
+        fold_hint = f" (and align CV folds '{folds_col}')" if fold_shared_count > 0 and folds_col else ""
         group_details["recommended_action"] = (
             f"Re-split using GroupShuffleSplit or StratifiedGroupKFold on '{group_col}'{fold_hint} "
             "so no entity appears in multiple partitions."

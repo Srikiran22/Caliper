@@ -39,9 +39,15 @@ def generate_standalone_inference_code(
 
     raw_dt = bundle.get("datetime_features") or bundle.get("datetime_cols") or []
     dt_cols = [str(col) for col in raw_dt] if isinstance(raw_dt, (list, tuple, set)) else []
+    raw_num = bundle.get("numeric_features") or []
+    num_cols = [str(col) for col in raw_num] if isinstance(raw_num, (list, tuple, set)) else []
+    raw_cat = bundle.get("categorical_features") or []
+    cat_cols = [str(col) for col in raw_cat] if isinstance(raw_cat, (list, tuple, set)) else []
     raw_dtypes = bundle.get("feature_dtypes")
+    feature_dtypes: dict[str, str] = {}
     if isinstance(raw_dtypes, dict):
         for col, dtype_name in raw_dtypes.items():
+            feature_dtypes[str(col)] = str(dtype_name)
             if str(dtype_name).startswith("datetime64") and str(col) not in dt_cols:
                 dt_cols.append(str(col))
 
@@ -49,6 +55,9 @@ def generate_standalone_inference_code(
         "model_rel_path": model_rel_path,
         "feature_cols": feature_cols,
         "datetime_cols": dt_cols,
+        "numeric_features": num_cols,
+        "categorical_features": cat_cols,
+        "feature_dtypes": feature_dtypes,
         "problem_type": problem_type,
         "classes": list(classes) if classes is not None else [],
         "decision_threshold": threshold,

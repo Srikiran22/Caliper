@@ -92,13 +92,22 @@ class SecurityBoundaryAndIsolationTests(unittest.TestCase):
         df_mutated = pd.DataFrame({"a": [9, 9, 9]})
         self.assertFalse(results_match_active(result_state, "sales.csv", df=df_mutated))
 
-    # AI continuation schema validation
-    def test_ai_continuation_strict_schema_enforcement(self):
-        base_df = pd.DataFrame(columns=["id", "date", "customer", "amount"])
-        chunk_df = pd.DataFrame(columns=["id", "customer"])
-        norm_chunk_cols = [str(c).strip().lower() for c in chunk_df.columns]
-        norm_expected_cols = [str(c).strip().lower() for c in base_df.columns]
-        self.assertNotEqual(set(norm_chunk_cols), set(norm_expected_cols))
+    # Schema validation rejects missing expected columns
+    def test_feature_schema_validation_rejects_missing_columns(self):
+        from workbench.data import schema_diff
+        from workbench.ml.features import coerce_and_validate_inference_features
+
+        base_df = pd.DataFrame({"id": [1], "date": ["2026-01-01"], "customer": ["a"], "amount": [10.0]})
+        chunk_df = pd.DataFrame({"id": [2], "customer": ["b"]})
+        common, only_base, only_chunk = schema_diff(base_df, chunk_df)
+        self.assertEqual(set(common), {"id", "customer"})
+        self.assertEqual(set(only_base), {"date", "amount"})
+        self.assertEqual(only_chunk, [])
+
+        bundle = {"feature_cols": ["id", "date", "customer", "amount"], "numeric_features": ["id", "amount"]}
+        with self.assertRaises(ValueError) as ctx:
+            coerce_and_validate_inference_features(chunk_df, bundle)
+        self.assertIn("missing required features", str(ctx.exception).lower())
 
     # ML TimeSeriesSplit chronological sorting & holdout isolation
     def test_ml_temporal_chronological_sort_and_train_cv(self):

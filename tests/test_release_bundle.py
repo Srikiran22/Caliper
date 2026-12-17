@@ -923,3 +923,30 @@ class Phase5ReleaseBundleTests(unittest.TestCase):
                 release_mod.verify_bundle_with_evidence = orig_verify  # type: ignore[assignment]
             self.assertEqual(rel_toctou.decision, "APPROVED")
             self.assertEqual(rel_toctou.exit_code, 0)
+
+    def test_verify_bundle_rejects_malformed_digests_and_boolean_sizes(self):
+        from caliper.bundle.manifest import canonical_json_bytes
+        from caliper.bundle.verify import verify_bundle
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle_dir = Path(tmp) / "bad_bundle"
+            bundle_dir.mkdir()
+            artifact = bundle_dir / "artifact.txt"
+            artifact.write_bytes(b"x")
+            valid_sha = "a" * 64
+
+            cases = [
+                {"path": "artifact.txt", "sha256": "é" * 64, "size": 1},
+                {"path": "artifact.txt", "sha256": 12345, "size": 1},
+                {"path": "artifact.txt", "sha256": "not-hex", "size": 1},
+                {"path": "artifact.txt", "sha256": valid_sha, "size": True},
+                {"path": "artifact.txt", "sha256": valid_sha, "size": False},
+                {"path": "artifact.txt", "sha256": valid_sha, "size": -1},
+            ]
+            for file_entry in cases:
+                manifest = {"schema_version": "1.1", "files": [file_entry]}
+                (bundle_dir / "manifest.json").write_bytes(canonical_json_bytes(manifest))
+                report = verify_bundle(bundle_dir, require_signature=False, include_timestamp=False)
+                self.assertFalse(report.passed, f"Expected failure for {file_entry!r}")
+                self.assertEqual(report.exit_code, 4, f"Expected exit_code 4 for {file_entry!r}")
+                self.assertEqual(report.results[-1].check_id, "manifest_hashes")

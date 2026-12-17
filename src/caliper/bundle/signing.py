@@ -102,8 +102,13 @@ def generate_ed25519_keypair(
         encryption_algorithm=serialization.NoEncryption(),
     )
     priv_path = Path(private_key_path)
+    if priv_path.exists():
+        raise FileExistsError(f"Private key already exists at '{priv_path}'; refusing to overwrite.")
     priv_path.parent.mkdir(parents=True, exist_ok=True)
-    priv_path.write_bytes(priv_pem)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    fd = os.open(priv_path, flags, 0o600)
+    with os.fdopen(fd, "wb") as handle:
+        handle.write(priv_pem)
     with contextlib.suppress(OSError):
         os.chmod(priv_path, 0o600)
 

@@ -115,7 +115,8 @@ jobs:
           /tmp/venv-whl/bin/python examples/hero_demo.py
 
           python -m venv /tmp/venv-sdist
-          /tmp/venv-sdist/bin/pip install "dist/*.tar.gz[security]"
+          SDIST=$(ls dist/*.tar.gz)
+          /tmp/venv-sdist/bin/pip install "${SDIST}[security]"
           /tmp/venv-sdist/bin/caliper --version
           /tmp/venv-sdist/bin/python examples/drift_and_bundle_workflow.py
 

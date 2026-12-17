@@ -485,6 +485,7 @@ def _parse_policy_toml(path: Path) -> dict[str, dict[str, Any]]:
 
 def load_policy(path: Path | None = None) -> AuditPolicy:
     """Load and validate an AuditPolicy from a TOML file, or return defaults."""
+    path = resolve_policy_path(path)
     if path is None:
         return AuditPolicy()
     sections = _parse_policy_toml(path)
@@ -504,6 +505,7 @@ def load_policy(path: Path | None = None) -> AuditPolicy:
 
 def load_evaluation_policy(path: Path | None = None) -> EvaluationPolicy:
     """Load and validate an EvaluationPolicy from a TOML file, or return defaults."""
+    path = resolve_policy_path(path)
     if path is None:
         return EvaluationPolicy()
     eval_section = dict(_parse_policy_toml(path)["evaluation"])
@@ -514,6 +516,7 @@ def load_evaluation_policy(path: Path | None = None) -> EvaluationPolicy:
 
 def load_drift_policy(path: Path | None = None) -> DriftPolicy:
     """Load and validate a DriftPolicy from a TOML file, or return defaults."""
+    path = resolve_policy_path(path)
     if path is None:
         return DriftPolicy()
     drift_section = dict(_parse_policy_toml(path)["drift"])
@@ -526,6 +529,7 @@ def load_drift_policy(path: Path | None = None) -> DriftPolicy:
 
 def load_release_policy(path: Path | None = None) -> ReleasePolicy:
     """Load and validate a ReleasePolicy from a TOML file, or return defaults."""
+    path = resolve_policy_path(path)
     if path is None:
         return ReleasePolicy()
     rel_section = dict(_parse_policy_toml(path)["release"])
@@ -545,7 +549,7 @@ def resolve_policy_with_forbidden(
     """Resolve an explicit policy object or TOML path along with ``[features].forbidden_columns``."""
     if isinstance(policy, policy_cls):
         return policy, None, ()
-    policy_path = Path(policy) if isinstance(policy, (str, Path)) else None
+    policy_path = resolve_policy_path(Path(policy) if isinstance(policy, (str, Path)) else None)
     resolved = loader(policy_path)
     forbidden = load_policy(policy_path).forbidden_columns if policy_path is not None else ()
     return resolved, policy_path, forbidden

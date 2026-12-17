@@ -94,11 +94,14 @@ _sanitize_unhashable_cells = sanitize_unhashable_cells
 def _sanitize_formula_val(val: Any) -> Any:
     if not isinstance(val, str) or not val:
         return val
+    for ch in val:
+        if ch in ("\t", "\r"):
+            return f"'{val}"
+        if not ch.isspace():
+            break
     lstripped = val.lstrip()
     if not lstripped:
         return val
-    if val[0] in ("\t", "\r"):
-        return f"'{val}"
     if lstripped[0] in ("=", "+", "-", "@"):
         try:
             parsed = float(lstripped)

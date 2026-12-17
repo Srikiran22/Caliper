@@ -10,7 +10,7 @@ from typing import Any
 
 from caliper.bundle.verify import verify_bundle_with_evidence
 from caliper.fingerprint import environment_metadata, policy_metadata, tool_metadata
-from caliper.policy import ReleasePolicy, load_release_policy
+from caliper.policy import ReleasePolicy, load_release_policy, resolve_policy_path
 from caliper.results import CheckResult, CheckStatus
 
 
@@ -152,8 +152,7 @@ def release_check(
     if isinstance(policy, ReleasePolicy):
         rel_policy = policy
     else:
-        if policy is not None:
-            policy_path = Path(policy)
+        policy_path = resolve_policy_path(Path(policy) if policy is not None else None)
         rel_policy = load_release_policy(policy_path)
 
     ver_res, verified_files = verify_bundle_with_evidence(

@@ -39,10 +39,10 @@ def _align_test_proba(model: Any, X_test: pd.DataFrame, classes: list[Any]) -> n
     return raw[:, order]
 
 
-def _extract_primary_metric(metrics: dict[str, Any], metric_name: str) -> float:
+def _extract_primary_metric(metrics: dict[str, Any], metric_name: str) -> float | None:
     val = metrics.get(metric_name)
     if val is None:
-        return float(metrics["f1_macro"])
+        return None
     return float(val)
 
 
@@ -90,26 +90,43 @@ def _build_classification_gate_checks(
 ) -> tuple[CheckResult, CheckResult, float]:
     candidate_primary = _extract_primary_metric(holdout_metrics, primary_metric)
     baseline_primary = _extract_primary_metric(baseline_metrics, primary_metric)
-    lift = float(candidate_primary - baseline_primary)
-    lift_passed = lift > 0.0 if policy.min_lift_over_baseline == 0.0 else lift >= policy.min_lift_over_baseline
+    if candidate_primary is None or baseline_primary is None:
+        lift = 0.0
+        lift_check = CheckResult(
+            check_id="baseline_lift",
+            status=CheckStatus.NOT_APPLICABLE,
+            message=f"Primary metric '{primary_metric}' is unavailable for baseline lift comparison.",
+            metric=None,
+            threshold=policy.min_lift_over_baseline,
+            check_version="1",
+            sufficient_evidence=False,
+            evidence={
+                "metric": primary_metric,
+                "candidate_score": None if candidate_primary is None else round(candidate_primary, 6),
+                "baseline_score": None if baseline_primary is None else round(baseline_primary, 6),
+            },
+        )
+    else:
+        lift = float(candidate_primary - baseline_primary)
+        lift_passed = lift > 0.0 if policy.min_lift_over_baseline == 0.0 else lift >= policy.min_lift_over_baseline
 
-    lift_check = CheckResult(
-        check_id="baseline_lift",
-        status=CheckStatus.PASS if lift_passed else CheckStatus.FAIL,
-        message=(
-            f"Candidate {primary_metric}={candidate_primary:.4f} vs dummy={baseline_primary:.4f} "
-            f"(lift={lift:+.4f}, required={'> 0.0' if policy.min_lift_over_baseline == 0.0 else f'>= {policy.min_lift_over_baseline:.4f}'})."
-        ),
-        metric=round(lift, 6),
-        threshold=policy.min_lift_over_baseline,
-        check_version="1",
-        sufficient_evidence=True,
-        evidence={
-            "metric": primary_metric,
-            "candidate_score": round(candidate_primary, 6),
-            "baseline_score": round(baseline_primary, 6),
-        },
-    )
+        lift_check = CheckResult(
+            check_id="baseline_lift",
+            status=CheckStatus.PASS if lift_passed else CheckStatus.FAIL,
+            message=(
+                f"Candidate {primary_metric}={candidate_primary:.4f} vs dummy={baseline_primary:.4f} "
+                f"(lift={lift:+.4f}, required={'> 0.0' if policy.min_lift_over_baseline == 0.0 else f'>= {policy.min_lift_over_baseline:.4f}'})."
+            ),
+            metric=round(lift, 6),
+            threshold=policy.min_lift_over_baseline,
+            check_version="1",
+            sufficient_evidence=True,
+            evidence={
+                "metric": primary_metric,
+                "candidate_score": round(candidate_primary, 6),
+                "baseline_score": round(baseline_primary, 6),
+            },
+        )
 
     perf_failures: list[str] = []
     threshold_val: float | None = None
@@ -119,22 +136,32 @@ def _build_classification_gate_checks(
             perf_failures.append(f"f1={holdout_metrics['f1']:.4f} < min_holdout_f1={policy.min_holdout_f1:.4f}")
     if policy.min_holdout_metric is not None:
         threshold_val = policy.min_holdout_metric
-        if candidate_primary < policy.min_holdout_metric:
+        if candidate_primary is not None and candidate_primary < policy.min_holdout_metric:
             perf_failures.append(
                 f"{primary_metric}={candidate_primary:.4f} < min_holdout_metric={policy.min_holdout_metric:.4f}"
             )
-    perf_check = CheckResult(
-        check_id="holdout_performance",
-        status=CheckStatus.FAIL if perf_failures else CheckStatus.PASS,
-        message=(
+    if candidate_primary is None:
+        perf_status = CheckStatus.FAIL if perf_failures else CheckStatus.NOT_APPLICABLE
+        perf_message = "; ".join(perf_failures) if perf_failures else f"Holdout {primary_metric} is unavailable."
+        perf_metric = None
+        perf_sufficient = False
+    else:
+        perf_status = CheckStatus.FAIL if perf_failures else CheckStatus.PASS
+        perf_message = (
             "; ".join(perf_failures)
             if perf_failures
             else f"Holdout {primary_metric}={candidate_primary:.4f} satisfies policy."
-        ),
-        metric=round(candidate_primary, 6),
+        )
+        perf_metric = round(candidate_primary, 6)
+        perf_sufficient = n_holdout > 0
+    perf_check = CheckResult(
+        check_id="holdout_performance",
+        status=perf_status,
+        message=perf_message,
+        metric=perf_metric,
         threshold=threshold_val,
         check_version="1",
-        sufficient_evidence=n_holdout > 0,
+        sufficient_evidence=perf_sufficient,
         evidence={"metric": primary_metric, "n_holdout_rows": int(n_holdout)},
     )
     return perf_check, lift_check, lift
