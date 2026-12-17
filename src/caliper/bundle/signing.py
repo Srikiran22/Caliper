@@ -310,6 +310,8 @@ def verify_manifest_signature(
         sig_raw = base64.b64decode(sig_b64, validate=True)
     except Exception as exc:
         raise BundleVerificationError(f"Invalid base64 signature encoding: {exc}") from exc
+    if base64.b64encode(sig_raw).decode("ascii") != sig_b64:
+        raise BundleVerificationError("Non-canonical base64 signature encoding in manifest.sig.")
 
     keyring = load_keyring(keyring_path)
     entry = keyring.get(sig_key_id)

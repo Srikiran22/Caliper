@@ -140,6 +140,10 @@ def _build_classification_gate_checks(
             perf_failures.append(
                 f"{primary_metric}={candidate_primary:.4f} < min_holdout_metric={policy.min_holdout_metric:.4f}"
             )
+    perf_status: CheckStatus
+    perf_message: str
+    perf_metric: float | None
+    perf_sufficient: bool
     if candidate_primary is None:
         perf_status = CheckStatus.FAIL if perf_failures else CheckStatus.NOT_APPLICABLE
         perf_message = "; ".join(perf_failures) if perf_failures else f"Holdout {primary_metric} is unavailable."

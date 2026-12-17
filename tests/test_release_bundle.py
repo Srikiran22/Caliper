@@ -950,3 +950,44 @@ class Phase5ReleaseBundleTests(unittest.TestCase):
                 self.assertFalse(report.passed, f"Expected failure for {file_entry!r}")
                 self.assertEqual(report.exit_code, 4, f"Expected exit_code 4 for {file_entry!r}")
                 self.assertEqual(report.results[-1].check_id, "manifest_hashes")
+
+    def test_verify_manifest_signature_rejects_non_canonical_base64_padding(self):
+        import base64
+
+        from caliper.bundle.signing import (
+            BundleVerificationError,
+            generate_ed25519_keypair,
+            load_private_signing_key,
+            sign_manifest_bytes,
+            verify_manifest_signature,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            priv_p = root / "priv.pem"
+            kr_p = root / "keyring.json"
+            generate_ed25519_keypair("k-pad", priv_p, keyring_path=kr_p)
+
+            manifest_bytes = b'{"files":[],"schema_version":"1.1"}\n'
+            priv_key = load_private_signing_key(priv_p)
+            sig_bytes = sign_manifest_bytes(manifest_bytes, priv_key, key_id="k-pad")
+            sig_doc = json.loads(sig_bytes.decode("utf-8"))
+            sig_raw = base64.b64decode(sig_doc["signature"], validate=True)
+
+            # Flip an unused trailing padding bit in the 86th base64 character (still decodes to same 64 bytes).
+            b64_chars = list(sig_doc["signature"])
+            alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+            idx = alphabet.index(b64_chars[-3])
+            b64_chars[-3] = alphabet[idx ^ 1]
+            tampered_b64 = "".join(b64_chars)
+            self.assertEqual(base64.b64decode(tampered_b64, validate=True), sig_raw)
+
+            sig_doc["signature"] = tampered_b64
+            tampered_sig_bytes = (json.dumps(sig_doc, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+            with self.assertRaises(BundleVerificationError):
+                verify_manifest_signature(
+                    manifest_bytes,
+                    tampered_sig_bytes,
+                    manifest_key_id=None,
+                    keyring_path=kr_p,
+                )
