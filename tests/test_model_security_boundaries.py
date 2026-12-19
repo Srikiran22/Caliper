@@ -292,7 +292,9 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
     # Batch PDF report privacy exclusion
     def test_batch_report_privacy_propagation(self):
         """Batch report generation excludes configured PII columns from rendered PDF text."""
-        import pypdf
+        import base64
+        import re
+        import zlib
 
         df = pd.DataFrame(
             {
@@ -314,7 +316,19 @@ class SecurityBoundaryPipelineTests(unittest.TestCase):
 
         self.assertIsInstance(pdf_bytes, bytes)
         self.assertGreater(len(pdf_bytes), 1000)
-        extracted_text = "\n".join(page.extract_text() or "" for page in pypdf.PdfReader(io.BytesIO(pdf_bytes)).pages)
+        parts: list[str] = []
+        for match in re.finditer(rb"stream\r?\n(.*?)\r?\n?endstream", pdf_bytes, re.DOTALL):
+            raw = match.group(1).strip()
+            try:
+                decoded = zlib.decompress(raw)
+            except zlib.error:
+                try:
+                    decoded = zlib.decompress(base64.a85decode(raw, adobe=True))
+                except (ValueError, zlib.error):
+                    continue
+            parts.append(decoded.decode("latin-1", errors="ignore"))
+        self.assertGreater(len(parts), 0, "Expected at least one decodable PDF content stream")
+        extracted_text = "\n".join(parts)
         for pii_val in df["name"]:
             self.assertNotIn(pii_val, extracted_text)
         self.assertIn("50000", extracted_text)

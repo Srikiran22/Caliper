@@ -11,7 +11,7 @@ _CHUNK_BYTES = 65_536
 _MAX_JSON_ITEM_CHARS = 10 * 1024 * 1024
 
 
-def _detect_bom_encoding(buffer: io.BytesIO | io.IOBase | Any) -> str:
+def _detect_bom_encoding(buffer: Any) -> str:
     """Detect BOM encoding, checking 4-byte UTF-32 BOMs before 2-byte UTF-16 BOMs."""
     pos = buffer.tell() if hasattr(buffer, "tell") else 0
     raw_head = buffer.read(4)
@@ -29,7 +29,7 @@ def _detect_bom_encoding(buffer: io.BytesIO | io.IOBase | Any) -> str:
 class _JsonStreamCursor:
     """Stateful incremental UTF character stream that compacts consumed prefixes."""
 
-    def __init__(self, buffer: io.BytesIO | io.IOBase | Any, encoding: str) -> None:
+    def __init__(self, buffer: Any, encoding: str) -> None:
         self._buffer = buffer
         self._dec = codecs.getincrementaldecoder(encoding)(errors="replace")
         self._eof = False

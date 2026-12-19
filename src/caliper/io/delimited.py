@@ -75,7 +75,7 @@ def _read_delimited_buffer(
 
 
 def _read_csv_from_buffer(
-    buffer: io.BytesIO | io.IOBase | Any,
+    buffer: Any,
     nrows: int | None = None,
     sep: str | None = None,
     *,

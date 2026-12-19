@@ -984,10 +984,10 @@ class Phase5ReleaseBundleTests(unittest.TestCase):
 
             sig_doc["signature"] = tampered_b64
             tampered_sig_bytes = (json.dumps(sig_doc, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
-            with self.assertRaises(BundleVerificationError):
+            with self.assertRaisesRegex(BundleVerificationError, "Non-canonical base64"):
                 verify_manifest_signature(
                     manifest_bytes,
                     tampered_sig_bytes,
-                    manifest_key_id=None,
+                    manifest_key_id="k-pad",
                     keyring_path=kr_p,
                 )
