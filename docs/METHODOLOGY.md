@@ -1,6 +1,8 @@
 # Statistical and machine learning methodology
 
-## 1. Distribution drift checks (`workbench/data/drift.py` & `caliper.drift`)
+## 1. Distribution drift checks (`workbench/data/drift.py`)
+
+This section describes the Workbench interactive comparison engine (`workbench/data/drift.py`). The headless SDK (`caliper.drift`) extends this with **joint cross-family Benjamini-Hochberg FDR control** across KS, TVD, missingness, and unseen-category tests plus a Good-Turing finite-reference unseen-mass allowance (see Section 10 and [Statistical Validation](explanation/statistical-validation.md)).
 
 Baseline $A$ and target $B$ are deterministically sampled up to `COMPARE_MAX_ANALYSIS_ROWS = 50_000` rows (`sample_for_analysis`).
 

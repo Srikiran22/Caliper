@@ -29,6 +29,6 @@ Installed automatically with the headless `caliper` wheel (`src/caliper/`):
 | `[data]` | `pyarrow>=14.0.0`, `openpyxl>=3.1.0`, `xlrd>=2.0.1` | Parquet (`.parquet`) and Excel (`.xlsx`, `.xls`) ingestion. |
 | `[ui]` | `streamlit>=1.52.0`, `plotly>=5.18.0`, `statsmodels>=0.14.0` | Runtime packages for launching the source-checkout Workbench (`app.py`, `pages/`, `workbench/`). |
 | `[report]` | `reportlab>=4.0.0`, `matplotlib>=3.7.0` | Workbench PDF export (`workbench/pdf/`). |
-| `[docs]` | `mkdocs>=1.6.1,<2`, `mkdocs-material>=9.6`, `mkdocstrings[python]>=0.28` | Building documentation cleanly with `mkdocs build --strict`. |
+| `[docs]` | `mkdocs>=1.6.1,<2`, `mkdocs-material>=9.6`, `mkdocstrings[python]>=0.28`, `mike>=2.1` | Building and versioning documentation cleanly with `mkdocs build --strict` and `mike`. |
 | `[dev]` | `ruff`, `mypy`, `pytest`, `pytest-cov`, `jsonschema`, `hypothesis>=6.100` | Linting, formatting, static typechecking, schema validation, property-based tests, and coverage gating. |
-| `[all]` | Union of `[data]`, `[ui]`, `[report]`, `[security]` | Complete runtime environment (synchronized strictly with `requirements.txt` and `requirements-lock.txt`). |
+| `[all]` | Union of `[data]`, `[ui]`, `[report]`, `[security]` | Complete runtime environment (synchronized strictly with `requirements.txt` and `requirements-lock.txt`; `uv` is optional for regenerating the lockfile via `make lock`). |

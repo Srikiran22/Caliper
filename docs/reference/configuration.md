@@ -38,6 +38,7 @@ slice_metric = "balanced_accuracy"
 slice_bootstrap_samples = 200
 min_lift_over_baseline = 0.0
 threshold_metric = "f1"
+positive_class = 1
 
 [drift]
 max_unseen_category_rate = 0.02
@@ -56,6 +57,8 @@ require_signature = true
 fail_on_warning = false
 inconclusive_exit_code = 1
 ```
+
+For a minimal working example enforced in CI, see `examples/ci_release_gate/caliper.toml`.
 
 ## Section Key Reference
 

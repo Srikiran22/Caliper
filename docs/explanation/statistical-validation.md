@@ -1,6 +1,6 @@
 # Statistical Validation via Controlled Simulation
 
-All empirical rates below were measured directly by [`scripts/validate_statistics.py`](../../scripts/validate_statistics.py) across **`1,000` Monte Carlo trials per scenario** (with exact **95% Wilson score confidence intervals** reported for all proportions). Before Phase 5A fixes were implemented, baseline 1,000-trial runs exposed statistically significant under-coverage and multiple-comparison false-alarm inflation; both before-fix baseline measurements and post-fix verified outcomes are reported without hiding residual limitations.
+All empirical rates below were measured directly by [`scripts/validate_statistics.py`](../../scripts/validate_statistics.py) across **`1,000` Monte Carlo trials per scenario** (with exact **95% Wilson score confidence intervals** reported for all proportions). Before the statistical hardening fixes were implemented, baseline 1,000-trial runs exposed statistically significant under-coverage and multiple-comparison false-alarm inflation; both before-fix baseline measurements and post-fix verified outcomes are reported without hiding residual limitations.
 
 ## 1. Temporal Optimism & Overlapping-Window HAC (`compare_splits`)
 
@@ -56,7 +56,7 @@ Note that `0.0000` observed failures over `1,000` trials carries a 95% Wilson up
 
 ## 3. Calibration ECE Finite-Sample Bias & Calibrated-Null Gate (`calibration.py`)
 
-Measured over `1,000` Monte Carlo trials per cell with oracle calibrated logistic draws (`true ECE = 0.0`) and miscalibrated alternatives (`temperature = 1.8` and `2.5`). In Phase 5A.1, `compute_calibration_metrics()` adds a 500-draw exact binomial calibrated-null reference (`null_ece_p95`, `calibration_null_pvalue`) and bias-centered 95% CI, so `evaluate_calibration_gate()` emits `FAIL` only when `ece > max_ece` **and** `calibration_null_pvalue < 0.05` (otherwise `SKIPPED` / `INCONCLUSIVE`):
+Measured over `1,000` Monte Carlo trials per cell with oracle calibrated logistic draws (`true ECE = 0.0`) and miscalibrated alternatives (`temperature = 1.8` and `2.5`). `compute_calibration_metrics()` includes a 500-draw exact binomial calibrated-null reference (`null_ece_p95`, `calibration_null_pvalue`) and bias-centered 95% CI, so `evaluate_calibration_gate()` emits `FAIL` only when `ece > max_ece` **and** `calibration_null_pvalue < 0.05` (otherwise `SKIPPED` / `INCONCLUSIVE`):
 
 | Scenario | $N_{\text{rows}}$ | Pos Rate | Uniform ECE Mean | Quantile ECE Mean | Raw `> 0.08` Rate `[CI95]` | Hardened Gate `FAIL` Rate `[CI95]` | Gate `PASS / FAIL / SKIP` (`max_ece=0.08`) |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -72,12 +72,12 @@ Measured over `1,000` Monte Carlo trials per cell with oracle calibrated logisti
 
 ## 4. Distribution Drift False-Positive & Power Rates (`run_drift`)
 
-Phase 5A.1 replaces separate per-family BH-FDR queues with **joint cross-family BH-FDR** across all column-level hypothesis tests (`ks`, `tvd`, `missingness`, `unseen`) plus a **Good-Turing finite-reference unseen-mass allowance** ($f_1 / N_{\text{ref}}$):
+`run_drift()` uses **joint cross-family BH-FDR** across all column-level hypothesis tests (`ks`, `tvd`, `missingness`, `unseen`) plus a **Good-Turing finite-reference unseen-mass allowance** ($f_1 / N_{\text{ref}}$):
 
 - **`null_p10_n200_miss40` (`N=200`, 40% MCAR missingness across 13 cols):** Baseline raw missingness thresholding caused `42.4%` (`424/1000`) false alarms; separate per-family BH-FDR dropped this to `9.8%`; joint cross-family BH-FDR reduces total null alarms to **`4.3%` (`[0.0321, 0.0574]`)**.
 - **`null_p10_n100_zipf12` (`N=100`, 10 numeric + 3 Zipf-12 heavy-tail categoricals):** Baseline unadjusted TVD and unseen checks triggered `72.9%` (`729/1000`); joint cross-family BH-FDR + Good-Turing unseen allowance reduces total null alarms to **`3.9%` (`[0.0287, 0.0529]`)**.
 
-| Scenario (`1,000` trials) | Baseline Any Drift `[CI95]` | Phase 5A Per-Family `[CI95]` | Phase 5A.1 Joint FDR `[CI95]` | Post-Fix Trial KS |
+| Scenario (`1,000` trials) | Baseline Any Drift `[CI95]` | Per-Family FDR `[CI95]` | Joint FDR `[CI95]` | Post-Fix Trial KS |
 |---|---:|---:|---:|---:|
 | `null_p1_n300` | `0.0490` `[0.0373, 0.0642]` | `0.0490` `[0.0373, 0.0642]` | **`0.0070`** `[0.0034, 0.0144]` | `0.0070` |
 | `null_p10_n300` | `0.0440` `[0.0329, 0.0586]` | `0.0440` `[0.0329, 0.0586]` | **`0.0200`** `[0.0130, 0.0307]` | `0.0200` |

@@ -40,6 +40,6 @@ Declare entity or temporal boundaries explicitly rather than relying on column-n
 | Repeated visits/recordings per patient | `--group-col patient_id` |
 | Repeated orders/sessions per account | `--group-col account_id` |
 | Fraud/telemetry events per device | `--group-col device_id` |
-| Future scoring after cutoff date | `--time-col event_time` (`--min-time-gap` / `--label-end-col`) |
+| Future scoring after cutoff date | `--time-col event_time` (`--label-end-col`, plus `[audit].min_time_gap` in `caliper.toml`) |
 
 Exit codes: `0` (`APPROVED`), `1` (`REJECTED`/`INCONCLUSIVE`), `2` (bad CLI/TOML/missing extra), `3` (runtime error), `4` (signature/hash failure). Copy [`workflow.yml`](workflow.yml) to `.github/workflows/`, set secret `CALIPER_SIGNING_PRIVATE_KEY`, and add your deployment push command.

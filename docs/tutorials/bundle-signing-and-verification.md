@@ -30,7 +30,7 @@ caliper package \
   --key-id release-key-2026
 ```
 
-`release_bundle/` now contains `audit.json`, `evaluation.json`, `drift.json`, `model.joblib`, `model_card.json`, RFC 8785 canonical `manifest.json`, and detached `manifest.sig`.
+`release_bundle/` now contains `audit.json`, `evaluation.json`, optional `drift.json` and `policy.toml`, `feature_schema.json`, `environment.json`, `model.joblib`, `model_card.json`, RFC 8785 canonical `manifest.json`, and detached `manifest.sig`.
 
 ## 3. Verify and load safely in Python
 

@@ -31,7 +31,9 @@ streamlit run app.py        # Windows shortcut: scripts\start.bat
 docker compose up --build   # Runs non-root appuser on 127.0.0.1:8501
 ```
 
-Open `http://127.0.0.1:8501` and click **Load sample datasets** (or run `python scripts/generate_demo_data.py`). Optional env vars (`.env.example`): `CALIPER_LOG_LEVEL` (`WARNING`), `CALIPER_LOG_FORMAT` (`json` | `text`), `CALIPER_SIGNING_KEY_PATH`, `CALIPER_APP_PATH`.
+Open `http://127.0.0.1:8501` and click **Load sample datasets** (or run `python scripts/generate_demo_data.py`). Optional env vars:
+- Configured in `.env.example`: `CALIPER_LOG_LEVEL` (`WARNING`), `CALIPER_LOG_FORMAT` (`json` | `text`), `CALIPER_SIGNING_KEY_PATH` (exported standalone inference scripts only).
+- Runtime overrides: `CALIPER_APP_PATH` (for `caliper-ui` outside a checkout), `CALIPER_SIGNING_PRIVATE_KEY_PATH` / `CALIPER_SIGNING_PRIVATE_KEY` (for external Ed25519 signing in `caliper package`).
 
 ## 4. Verification gates
 

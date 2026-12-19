@@ -144,4 +144,4 @@ python benchmarks/run.py --tier pr     # fast fault-injection & negative-control
 ```
 
 - **Reference:** [Documentation Hub](docs/index.md) · [Python SDK API](docs/reference/python-api.md) · [CLI Reference](docs/reference/cli.md) · [Configuration](docs/reference/configuration.md) · [Internal Workbench API](docs/workbench/internal-api.md)
-- **Design & Governance:** [System Architecture](docs/ARCHITECTURE.md) · [Methodology](docs/METHODOLOGY.md) · [Benchmarks](docs/BENCHMARKS.md) · [ADRs](docs/decisions/README.md) · [Setup](docs/developer/setup.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+- **Design & Governance:** [System Architecture](docs/ARCHITECTURE.md) · [Methodology](docs/METHODOLOGY.md) · [Benchmarks](docs/BENCHMARKS.md) · [ADRs](docs/decisions/README.md) · [Setup](docs/developer/setup.md) · [Contributing](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)

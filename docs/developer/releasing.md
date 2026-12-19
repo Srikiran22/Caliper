@@ -30,7 +30,7 @@ python examples/independent_eval/run_independent_eval.py
 `MANIFEST.in` restricts sdist/wheel contents to `src/caliper/**` and root metadata (excluding `workbench/`, `pages/`, `benchmarks/`, `Datasets/`, `Models/`, `Reports/`, `.env*`):
 
 ```bash
-uv build --wheel --sdist
+python -m build --wheel --sdist
 twine check --strict dist/*
 python -m zipfile -l dist/caliper-*.whl
 

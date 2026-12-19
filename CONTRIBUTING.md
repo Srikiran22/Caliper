@@ -9,7 +9,7 @@ Keep changes small, offline-safe, tested, and inside existing module boundaries.
 
 ## Workflow & Conventions
 
-- Branch off `main`, use [the PR template](.github/PULL_REQUEST_TEMPLATE.md), and keep CI (`lint-and-types`, `tests`, `docker-build`) green.
+- Branch off `main`, use [the PR template](.github/PULL_REQUEST_TEMPLATE.md), and keep all CI jobs (`lint-and-types`, `tests`, `docs`, `cross-platform`, `docker-build`) green.
 - Dependency direction: **Workbench -> SDK only**. Keep `src/caliper/` free of `workbench`, `pages`, `app`, Streamlit, or Plotly imports. Within `workbench/`, preserve the acyclic DAG (`ui -> pdf -> data -> security -> ml -> config -> caliper`); call `caliper.*` directly without forwarding shims.
 - Canonical ingestion/resource limits live in `src/caliper/io/limits.py` (re-exported with `Datasets/`, `Models/`, `Reports/` in `workbench/config/limits.py`).
 - Keep preprocessing inside `Pipeline`/`ColumnTransformer`, bundle signing in `src/caliper/bundle/` (Ed25519), and local UI signing in `workbench/security/` (HMAC-SHA256).

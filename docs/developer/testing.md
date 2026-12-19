@@ -52,4 +52,4 @@
 
 Run `make gate` (`scripts/check_gate.sh` on POSIX, `scripts/check_gate.ps1` on Windows PowerShell) or individual `Makefile` targets (`make lint`, `make typecheck`, `make verify`, `make docs`, `make test`; see [Development Setup](setup.md)).
 
-GitHub Actions (`.github/workflows/ci.yml`) enforces parallel jobs across `lint-and-types`, `docs`, `tests` (Python `3.11`, `3.12`, `3.13`), and `docker-build`.
+GitHub Actions (`.github/workflows/ci.yml`) enforces parallel jobs across `lint-and-types`, `docs`, `tests` (Python `3.11`, `3.12`, `3.13`), `cross-platform` (`ubuntu-latest`, `windows-latest`), and `docker-build`.

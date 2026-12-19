@@ -10,4 +10,11 @@ Caliper separates the headless validation engine from its optional browser UI ([
 | **Signing model** | Offline **Ed25519** bundles + pinned keyring | Single-host **HMAC-SHA256** sidecars in `Models/` |
 | **Primary use** | CI/CD release gates, automation, production verification | Interactive EDA, cleaning, training, and PDF reports |
 
-Dependencies flow **Workbench -> SDK only**: `src/caliper/` never imports `workbench`, `pages`, `app`, or UI packages. See [Internal Workbench API](../workbench/internal-api.md).
+Dependencies flow **Workbench -> SDK only**: `src/caliper/` never imports `workbench`, `pages`, `app`, or UI packages.
+
+## When to Use Which
+
+- **Use the headless SDK / CLI** in automated pipelines, notebooks, scheduled drift monitors, and production model loaders.
+- **Use the Streamlit Workbench** when exploring a new dataset interactively, prototyping preprocessing/features, or exporting executive PDF audit reports.
+
+Next steps: [Installation](installation.md) · [Quickstart](quickstart.md) · [Internal Workbench API](../workbench/internal-api.md).

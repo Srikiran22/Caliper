@@ -23,7 +23,7 @@ folds = caliper.stratified_group_kfold_split(
 print(f"Created {len(folds)} disjoint-subject CV folds")
 ```
 
-## 2. Chronological holdout and temporal embargo (`--min-time-gap`)
+## 2. Chronological holdout and temporal embargo (`min_time_gap`)
 
 When scoring future events after training cutoffs, sort chronologically and verify with an explicit embargo (`label_end_col` and `min_time_gap`):
 
