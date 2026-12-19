@@ -25,8 +25,10 @@ def _read_git_revision(start_dir: Path) -> str | None:
             packed = git_dir / "packed-refs"
             if packed.is_file():
                 for line in packed.read_text(encoding="utf-8", errors="ignore").splitlines():
-                    if not line.startswith("#") and line.endswith(ref_rel):
-                        return line.split()[0]
+                    if not line.startswith("#"):
+                        parts = line.split()
+                        if len(parts) >= 2 and parts[1] == ref_rel:
+                            return parts[0]
             return None
         if len(head_text) >= 7:
             return head_text

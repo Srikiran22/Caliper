@@ -243,6 +243,8 @@ def load_keyring(keyring_path: Path | str) -> dict[str, TrustedKeyEntry]:
             raise BundleVerificationError(f"Keyring entry in {kr_path} missing key_id or public_key.")
         if alg != "ed25519":
             raise BundleVerificationError(f"Unsupported keyring algorithm {alg!r} for key {kid!r}.")
+        if kid in entries:
+            raise BundleVerificationError(f"Duplicate key_id {kid!r} in keyring {kr_path}.")
         entries[kid] = TrustedKeyEntry(
             key_id=kid,
             public_key_b64=pub,
@@ -298,7 +300,9 @@ def verify_manifest_signature(
     sig_key_id = str(sig_doc.get("key_id", "")).strip()
     if not sig_key_id:
         raise BundleVerificationError("manifest.sig missing key_id.")
-    if manifest_key_id is not None and sig_key_id != manifest_key_id:
+    if not manifest_key_id or not str(manifest_key_id).strip():
+        raise BundleVerificationError("manifest.json missing signing key_id for signed bundle.")
+    if sig_key_id != str(manifest_key_id).strip():
         raise BundleVerificationError(
             f"Signature key_id {sig_key_id!r} does not match manifest key_id {manifest_key_id!r}."
         )

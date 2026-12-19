@@ -93,10 +93,10 @@ def _read_json_from_buffer(
                 return _sanitize_unhashable_cells(pd.DataFrame(data))
 
             record_list_keys = [
-                k
-                for k, v in data.items()
-                if isinstance(v, list) and (len(v) == 0 or any(isinstance(x, dict) for x in v))
+                k for k, v in data.items() if isinstance(v, list) and any(isinstance(x, dict) for x in v)
             ]
+            if not record_list_keys:
+                record_list_keys = [k for k, v in data.items() if isinstance(v, list) and len(v) == 0]
             if len(record_list_keys) > 1:
                 raise ValueError(
                     f"Ambiguous JSON structure: multiple top-level record lists found ({', '.join(sorted(record_list_keys))}). "

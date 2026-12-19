@@ -254,7 +254,7 @@ class EvaluationPolicy:
 
     Attributes:
         metric: Primary evaluation metric (classification or regression). Defaults to ``f1_macro`` or ``rmse``.
-        min_holdout_f1: Optional minimum weighted F1 on the untouched holdout split.
+        min_holdout_f1: Optional minimum positive-class (binary) or macro (multiclass) F1 on the untouched holdout split.
         min_holdout_metric: Optional generic lower bound enforced on ``metric``.
         max_holdout_rmse: Optional upper bound for regression holdout RMSE.
         max_holdout_mae: Optional upper bound for regression holdout MAE.

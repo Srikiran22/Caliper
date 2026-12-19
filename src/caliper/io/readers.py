@@ -178,6 +178,8 @@ def read_tabular(
         MissingOptionalDependencyError: If Parquet or Excel extras are not installed.
     """
     active_limits = limits_mod or default_limits
+    if max_rows is not None and (isinstance(max_rows, bool) or not isinstance(max_rows, int) or max_rows < 0):
+        raise ValueError(f"max_rows must be a non-negative integer or None; got {max_rows!r}.")
     if isinstance(source, (str, Path)) and filename is None:
         path = Path(source)
         if not path.exists():

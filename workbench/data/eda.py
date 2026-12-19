@@ -166,7 +166,7 @@ def compute_outlier_summary(
     for col in target_cols:
         if col not in df.columns:
             continue
-        series = pd.to_numeric(df[col], errors="coerce").dropna()
+        series = pd.to_numeric(df[col], errors="coerce").replace([np.inf, -np.inf], np.nan).dropna()
         n = len(series)
         if n < 4:
             continue

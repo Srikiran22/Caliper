@@ -133,7 +133,7 @@ class CompareSplitsReport:
         model: Canonical estimator name compared across split modes.
         safe_strategy: Safe validation scheme paired against naive random splitting (``"group"`` or ``"time"``).
         metric: Metric compared across paired repeats.
-        metric_source: Origin of ``metric`` (``"policy"``, ``"cli"``, or ``"default"``).
+        metric_source: Origin of ``metric`` (``"explicit"``, ``"policy"``, or ``"default"``).
         n_repeats_requested: Number of paired repeats requested.
         n_repeats_completed: Number of paired repeats yielding finite two-class/regression scores.
         naive_mean: Mean score under naive row-level random splits on identical candidate pools.

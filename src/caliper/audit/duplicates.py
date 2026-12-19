@@ -177,7 +177,7 @@ def _iter_row_fingerprints(
     normalize_strings: bool = False,
 ) -> Iterator[bytes]:
     """Yield 16-byte BLAKE2b canonical row digests in bounded 25k-row chunks."""
-    ordered_cols = sorted(cols)
+    ordered_cols = sorted(cols, key=lambda c: (str(type(c)), str(c)))
     col_prefixes = [len(nb := str(c).encode("utf-8", errors="replace")).to_bytes(4, "big") + nb for c in ordered_cols]
     blake2b = hashlib.blake2b
     for start in range(0, len(df), _CHUNK_ROWS):
@@ -213,8 +213,7 @@ def _resolve_compare_columns(
             raise ValueError(f"Feature columns missing in split(s): train={missing_train}, test={missing_test}")
     else:
         excluded = {c for c in (target_col, id_col) if c is not None}
-        non_excluded = [c for c in common_cols if c not in excluded]
-        compare_cols = non_excluded if non_excluded else [c for c in common_cols if c != id_col]
+        compare_cols = [c for c in common_cols if c not in excluded]
 
     if not compare_cols:
         raise ValueError("No comparable columns available for duplicate overlap check.")
@@ -413,7 +412,7 @@ def check_conflicting_labels(
         "conflicting_rows": total_conflicting,
         "affected_rows": total_conflicting,
         "cross_split_conflict_rows": cross_split_conflict_rows,
-        "train_internal_conflict_keys": train_internal_conflicts,
+        "train_internal_conflict_rows": train_internal_conflicts,
         "sample_conflict_ids": sample_conflict_ids,
         "fingerprint_version": FINGERPRINT_VERSION,
     }

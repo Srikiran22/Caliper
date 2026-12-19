@@ -100,15 +100,39 @@ def _parse_bundle_checks(verified_files: dict[str, bytes]) -> tuple[list[CheckRe
             except ValueError:
                 missing_or_bad.append(f"Invalid CheckStatus {raw_status!r} for {check_id!r} in {filename}.")
                 continue
+            raw_se = item.get("sufficient_evidence", True)
+            if not isinstance(raw_se, bool):
+                missing_or_bad.append(
+                    f"Invalid sufficient_evidence {raw_se!r} for {check_id!r} in {filename}: expected boolean."
+                )
+                continue
+            raw_ver = item.get("check_version", "1")
+            if not isinstance(raw_ver, str) or not raw_ver.strip():
+                missing_or_bad.append(
+                    f"Invalid check_version {raw_ver!r} for {check_id!r} in {filename}: expected non-empty string."
+                )
+                continue
+            raw_metric = item.get("metric")
+            if isinstance(raw_metric, bool) or (
+                raw_metric is not None and not isinstance(raw_metric, (int, float, str))
+            ):
+                missing_or_bad.append(f"Invalid metric {raw_metric!r} for {check_id!r} in {filename}.")
+                continue
+            raw_threshold = item.get("threshold")
+            if isinstance(raw_threshold, bool) or (
+                raw_threshold is not None and not isinstance(raw_threshold, (int, float, str))
+            ):
+                missing_or_bad.append(f"Invalid threshold {raw_threshold!r} for {check_id!r} in {filename}.")
+                continue
             checks.append(
                 CheckResult(
                     check_id=check_id,
                     status=status,
                     message=str(item.get("message", "")),
-                    metric=item.get("metric"),
-                    threshold=item.get("threshold"),
-                    check_version=str(item.get("check_version", "1")),
-                    sufficient_evidence=bool(item.get("sufficient_evidence", True)),
+                    metric=raw_metric,
+                    threshold=raw_threshold,
+                    check_version=raw_ver.strip(),
+                    sufficient_evidence=raw_se,
                     evidence=dict(item.get("evidence", {})) if isinstance(item.get("evidence"), dict) else {},
                     details=dict(item.get("details", {})) if isinstance(item.get("details"), dict) else {},
                 )
@@ -136,8 +160,9 @@ def release_check(
     Args:
         bundle_dir: Signed (or policy-permitted unsigned) release bundle directory.
         policy: :class:`~caliper.policy.ReleasePolicy` or external ``caliper.toml`` path
-            (when ``None``, uses built-in strict :class:`~caliper.policy.ReleasePolicy` defaults;
-            never loads untrusted ``policy.toml`` from inside ``bundle_dir``).
+            (when ``None``, auto-discovers ``./caliper.toml`` if present, otherwise uses built-in strict
+            :class:`~caliper.policy.ReleasePolicy` defaults; never loads untrusted ``policy.toml`` from
+            inside ``bundle_dir``).
         keyring: Pinned ``trusted-keys.json`` path used for signature verification.
         output_path: Optional destination JSON file where decision evidence is recorded.
         now: Optional UTC timestamp override for key expiration checks.

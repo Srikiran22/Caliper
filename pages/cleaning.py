@@ -244,20 +244,33 @@ if df is not None:
                     data=csv_bytes,
                     file_name=cleaned_name if cleaned_name.endswith(".csv") else f"{cleaned_name}.csv",
                     mime="text/csv",
-                    use_container_width=True,
+                    width="stretch",
                 )
             with c_parquet:
-                parquet_buf = io.BytesIO()
-                cleaned_df.to_parquet(parquet_buf, index=False)
-                st.download_button(
-                    label="Download Parquet",
-                    data=parquet_buf.getvalue(),
-                    file_name=f"{cleaned_name.rsplit('.', 1)[0]}.parquet",
-                    mime="application/octet-stream",
-                    use_container_width=True,
-                )
+                try:
+                    parquet_buf = io.BytesIO()
+                    cleaned_df.to_parquet(parquet_buf, index=False)
+                except ImportError:
+                    st.button(
+                        "Download Parquet",
+                        disabled=True,
+                        width="stretch",
+                        help='Parquet export requires the optional data extra: pip install "caliper[data]"',
+                    )
+                else:
+                    st.download_button(
+                        label="Download Parquet",
+                        data=parquet_buf.getvalue(),
+                        file_name=f"{cleaned_name.rsplit('.', 1)[0]}.parquet",
+                        mime="application/octet-stream",
+                        width="stretch",
+                    )
             with c_save:
-                if st.button("Save to Workspace Catalog", use_container_width=True):
+                if st.button(
+                    "Save Copy to Catalog",
+                    width="stretch",
+                    help="Writes a new non-overwriting CSV copy into Datasets/.",
+                ):
                     try:
                         saved_path = save_and_activate_dataset(cleaned_df, cleaned_name, sanitize=True)
                         st.success(f"Saved `{saved_path.name}` to Datasets catalog.")

@@ -55,10 +55,10 @@ def scale_features(
     else:
         raise ValueError(f"Unsupported scaling method '{method}'. Must be 'standard', 'minmax', or 'robust'.")
 
-    # Impute missing values with column median for scaler fitting; fallback to 0.0
+    # Impute missing/non-finite values with column median for scaler fitting; fallback to 0.0
     clean_vals = res_df[valid_cols].copy()
     for c in valid_cols:
-        clean_vals[c] = _impute_median(clean_vals[c])
+        clean_vals[c] = _impute_median(clean_vals[c].replace([np.inf, -np.inf], np.nan))
 
     scaled_matrix = scaler.fit_transform(clean_vals.values)
     new_cols: list[str] = []
@@ -150,7 +150,7 @@ def transform_power(
     new_cols: list[str] = []
 
     for col in valid_cols:
-        clean_series = _impute_median(res_df[col])
+        clean_series = _impute_median(res_df[col].replace([np.inf, -np.inf], np.nan))
 
         if "log" in method_lower or "log1p" in method_lower:
             col_name = f"{col}_log1p"
@@ -230,23 +230,27 @@ def compute_mutual_information(
 
     clean_predictors = df[valid_features].copy()
     for c in valid_features:
-        clean_predictors[c] = _impute_median(clean_predictors[c])
+        clean_predictors[c] = _impute_median(clean_predictors[c].replace([np.inf, -np.inf], np.nan))
 
     clean_target = df[target_col].dropna()
     valid_idx = clean_target.index.intersection(clean_predictors.index)
-    if len(valid_idx) < 2:
+    if len(valid_idx) <= 3:
         return pd.DataFrame(columns=["Feature", "Mutual Information"])
 
     X = clean_predictors.loc[valid_idx]
     y = clean_target.loc[valid_idx]
-
     is_classification = "classif" in problem_type.lower()
     if is_classification:
         if not pd.api.types.is_numeric_dtype(y):
-            y = pd.factorize(y)[0]
-        mi_scores = mutual_info_classif(X, y, random_state=42)
+            y = pd.Series(pd.factorize(y)[0], index=valid_idx)
+        class_counts = y.value_counts()
+        if len(class_counts) < 2 or int(class_counts.min()) < 2:
+            return pd.DataFrame(columns=["Feature", "Mutual Information"])
+        n_neighbors = min(3, int(class_counts.min()) - 1)
+        mi_scores = mutual_info_classif(X, y, n_neighbors=n_neighbors, random_state=42)
     else:
-        mi_scores = mutual_info_regression(X, y, random_state=42)
+        n_neighbors = min(3, len(valid_idx) - 1)
+        mi_scores = mutual_info_regression(X, y, n_neighbors=n_neighbors, random_state=42)
 
     return (
         pd.DataFrame(

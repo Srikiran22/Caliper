@@ -184,8 +184,8 @@ def render_home() -> None:
         if st.button(
             "Load sample datasets (SaaS Churn, Drift & Housing)",
             type="primary",
-            use_container_width=True,
-            help="Write deterministic benchmark CSVs into Datasets/. Existing files are preserved.",
+            width="stretch",
+            help="Write deterministic benchmark CSVs into Datasets/. Overwrites existing sample CSVs with the same names; other files are preserved.",
         ):
             _generate_synthetic_benchmarks()
             st.session_state["sample_loaded_notification"] = True

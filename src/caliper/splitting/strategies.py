@@ -153,7 +153,7 @@ def parse_temporal_sort_key(series: pd.Series, col_name: str = "time_col") -> pd
     parsed_non_null = pd.to_datetime(non_null, errors="coerce", format="mixed", utc=True)
     if parsed_non_null.isna().any():
         raise ValueError(f"Time column {col_name!r} contains unparseable timestamps.")
-    out_ts = pd.Series(pd.NaT, index=series.index, dtype="datetime64[ns, UTC]")
+    out_ts = pd.Series(pd.NaT, index=series.index, dtype=parsed_non_null.dtype)
     out_ts.loc[non_null.index] = parsed_non_null
     return out_ts
 
@@ -188,6 +188,8 @@ def time_holdout_split(
         raise ValueError(f"Time column {time_col!r} not found in DataFrame.")
     if not (0.0 < test_size < 1.0):
         raise ValueError(f"test_size must be strictly between 0.0 and 1.0; got {test_size!r}")
+    if len(df) < 2:
+        raise ValueError("time_holdout_split requires at least 2 rows.")
     ordered = sort_frame_by_time(df, time_col)
     split_at = int(round(len(ordered) * (1.0 - test_size)))
     split_at = max(1, min(len(ordered) - 1, split_at))

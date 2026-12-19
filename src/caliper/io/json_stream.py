@@ -93,6 +93,16 @@ class _JsonStreamCursor:
         while True:
             try:
                 obj, end_idx = self._decoder.raw_decode(self.buf, self.pos)
+                if (
+                    isinstance(obj, (int, float))
+                    and not isinstance(obj, bool)
+                    and end_idx == len(self.buf)
+                    and not self._eof
+                ):
+                    if self.remaining() > _MAX_JSON_ITEM_CHARS:
+                        raise ValueError("Individual JSON row object exceeds maximum size limit (10MB).")
+                    if self.feed():
+                        continue
                 self.pos = end_idx
                 self.compact()
                 return obj

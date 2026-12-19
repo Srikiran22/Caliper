@@ -145,11 +145,12 @@ def _column_slices(
             )
         return out
 
-    vc = series.astype(object).where(~series.isna(), "__MISSING__").value_counts()
+    missing_sentinel = object()
+    vc = series.astype(object).where(~series.isna(), missing_sentinel).value_counts()
     if not pre_specified and len(vc) > 20:
         return out
     for val in list(vc.index)[:max_per_col]:
-        if val == "__MISSING__":
+        if val is missing_sentinel:
             mask = series.isna().to_numpy(dtype=bool)
             label = f"{col_name} is NULL"
         else:

@@ -473,7 +473,9 @@ def _run_audit_command(args: argparse.Namespace) -> int:
             args.html_path.parent.mkdir(parents=True, exist_ok=True)
             args.html_path.write_text(render_audit_html(payload), encoding="utf-8")
         if not _emit_payload(args, payload):
-            status_label = "PASS" if payload["passed"] else "FAIL"
+            status_label = (
+                "PASS" if payload["passed"] else ("INCONCLUSIVE" if payload["decision"] == "INCONCLUSIVE" else "FAIL")
+            )
             print(f"Caliper audit: {status_label} (train={len(train_df)}, test={len(test_df)})")
             _print_checks(results, with_recommended_action=True)
         return int(payload["exit_code"])
@@ -506,7 +508,9 @@ def _run_evaluate_command(args: argparse.Namespace) -> int:
         )
         payload = report.to_dict(include_timestamp=include_ts)
         if not _emit_payload(args, payload):
-            status_label = "PASS" if report.passed else "FAIL"
+            status_label = (
+                "PASS" if report.passed else ("INCONCLUSIVE" if report.decision == "INCONCLUSIVE" else "FAIL")
+            )
             primary_val = report.metrics.get(report.primary_metric)
             print(
                 f"Caliper evaluate ({report.problem_type}, {report.model}, {report.strategy}): "

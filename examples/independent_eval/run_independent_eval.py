@@ -169,7 +169,8 @@ def run_evaluation_kit(
         }
 
     # 5. Null vs shifted IID drift screening
-    feat_cols = [c for c in df.columns if c not in {target_col, group_col, time_col, id_col}]
+    excluded_cols = {target_col, group_col, time_col, id_col}
+    feat_cols = [c for c in df.columns if c not in excluded_cols and not pd.api.types.is_datetime64_any_dtype(df[c])]
     drift_cols = [c for c in feat_cols if c != "visit_time"]
     tr_drift, te_drift = train_test_split(df, test_size=0.25, random_state=42)
     null_drift = caliper.run_drift(
@@ -213,11 +214,22 @@ def run_evaluation_kit(
             eval_json.write_text(json.dumps(eval_report.to_dict(include_timestamp=False)), encoding="utf-8")
             drift_json.write_text(json.dumps(null_drift.to_dict(include_timestamp=False)), encoding="utf-8")
 
+            from sklearn.impute import SimpleImputer
+
             cat_cols = [c for c in feat_cols if not pd.api.types.is_numeric_dtype(tr_safe[c])]
             pre = ColumnTransformer(
                 transformers=[
-                    ("num", StandardScaler(), num_cols),
-                    ("cat", OneHotEncoder(handle_unknown="ignore"), cat_cols),
+                    ("num", Pipeline([("imp", SimpleImputer(strategy="median")), ("sc", StandardScaler())]), num_cols),
+                    (
+                        "cat",
+                        Pipeline(
+                            [
+                                ("imp", SimpleImputer(strategy="most_frequent")),
+                                ("ohe", OneHotEncoder(handle_unknown="ignore")),
+                            ]
+                        ),
+                        cat_cols,
+                    ),
                 ]
             )
             pipe = Pipeline([("pre", pre), ("clf", LogisticRegression(max_iter=300, random_state=42))])

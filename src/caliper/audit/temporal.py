@@ -28,7 +28,13 @@ def _parse_single_temporal_series(raw: pd.Series, col_name: str) -> tuple[pd.Ser
             raise ValueError(f"Time column {col_name!r} contains non-finite (+/-inf) values.")
         return parsed, True, False
 
-    parsed = pd.to_datetime(raw, errors="coerce", format="mixed")
+    try:
+        parsed = pd.to_datetime(raw, errors="coerce", format="mixed")
+    except ValueError as err:
+        parsed = pd.to_datetime(raw, errors="coerce", format="mixed", utc=True)
+        if parsed.isna().any():
+            raise ValueError(f"Time column {col_name!r} contains unparseable timestamps.") from err
+        return parsed, False, True
     if parsed.isna().any():
         raise ValueError(f"Time column {col_name!r} contains unparseable timestamps.")
     if parsed.dtype == object or getattr(parsed.dt, "tz", None) is not None:
@@ -220,25 +226,20 @@ def _prepare_prediction_time_column(
     te_pred_raw = test_df[prediction_time_col].dropna()
     if tr_pred_raw.empty or te_pred_raw.empty:
         empty_split = "train" if tr_pred_raw.empty else "test"
-        return _skipped_temporal_check(
-            f"Temporal leakage check skipped: supplied prediction_time_col '{prediction_time_col}' "
-            f"has no non-null values in {empty_split} split.",
-            threshold=max_future_leak_rows,
-            evidence={
-                "train_rows": len(train_df),
-                "test_rows": len(test_df),
-                "prediction_time_col": prediction_time_col,
-                "prediction_time_train_non_null_rows": len(tr_pred_raw),
-                "prediction_time_test_non_null_rows": len(te_pred_raw),
-            },
-            details={
-                "time_col": time_col,
-                "prediction_time_col": prediction_time_col,
-                "prediction_time_train_null_rows": train_null_rows,
-                "prediction_time_test_null_rows": test_null_rows,
-                "prediction_time_train_null_rate": train_null_rate,
-                "prediction_time_test_null_rate": test_null_rate,
-            },
+        return _PredictionTimeInfo(
+            te_pred=None,
+            te_pred_raw=None,
+            is_tz_aware=False,
+            train_violations=0,
+            test_violations=0,
+            train_pos_mask=np.zeros(len(train_df), dtype=bool),
+            train_null_rows=train_null_rows,
+            test_null_rows=test_null_rows,
+            train_null_rate=train_null_rate,
+            test_null_rate=test_null_rate,
+            train_evaluated_rows=0,
+            test_evaluated_rows=0,
+            high_null_note=f"{prediction_time_col}(all null in {empty_split})",
         )
     _, te_pred, pred_is_numeric, pred_is_tz_aware = _parse_temporal_pair(tr_pred_raw, te_pred_raw, prediction_time_col)
     if pred_is_numeric != is_numeric:
@@ -285,22 +286,11 @@ def _prepare_label_end_column(
     train_null_rate = round(train_null_rows / len(train_df), 4)
     tr_label_raw = train_df[label_end_col].dropna()
     if tr_label_raw.empty:
-        return _skipped_temporal_check(
-            f"Temporal leakage check skipped: supplied label_end_col '{label_end_col}' "
-            "has no non-null values in train split.",
-            threshold=max_future_leak_rows,
-            evidence={
-                "train_rows": len(train_df),
-                "test_rows": len(test_df),
-                "label_end_col": label_end_col,
-                "label_end_train_non_null_rows": 0,
-            },
-            details={
-                "time_col": time_col,
-                "label_end_col": label_end_col,
-                "label_end_train_null_rows": train_null_rows,
-                "label_end_train_null_rate": train_null_rate,
-            },
+        return _LabelEndInfo(
+            train_null_rows=train_null_rows,
+            train_null_rate=train_null_rate,
+            evaluated_rows=0,
+            high_null_note=f"{label_end_col}(all null in train)",
         )
     tr_label, label_is_numeric, label_is_tz_aware = _parse_single_temporal_series(tr_label_raw, label_end_col)
     if label_is_numeric != is_numeric:
@@ -477,26 +467,43 @@ def check_temporal_leakage(
     sample_violating_indices = sorted(str(train_df.index[pos]) for pos in violating_positions)[:10]
     failed = total_violations > max_future_leak_rows
     high_nulls = train_null_rate > max_null_rate or test_null_rate > max_null_rate or bool(high_null_columns)
+    all_null_aux_notes = [note for note in high_null_columns if "all null in " in note]
 
-    status = CheckStatus.FAIL if failed else (CheckStatus.WARN if high_nulls else CheckStatus.PASS)
-    message = _format_temporal_message(
-        status=status,
-        time_col=time_col,
-        test_cutoff=test_cutoff,
-        total_violations=total_violations,
-        affected_rows=affected_rows,
-        n_train=len(train_df),
-        affected_rate=affected_rate,
-        strictly_future_rows=strictly_future_rows,
-        boundary_tie_rows=boundary_tie_rows,
-        embargo_violation_rows=embargo_violation_rows,
-        label_window_leak_rows=label_window_leak_rows,
-        pred_order_violations=pred_order_violations,
-        test_prediction_order_violations=pred_info.test_violations,
-        max_future_leak_rows=max_future_leak_rows,
-        train_null_rate=train_null_rate,
-        test_null_rate=test_null_rate,
-        high_null_columns=high_null_columns,
+    if failed:
+        status = CheckStatus.FAIL
+        sufficient_evidence = True
+    elif all_null_aux_notes:
+        status = CheckStatus.SKIPPED
+        sufficient_evidence = False
+    elif high_nulls:
+        status = CheckStatus.WARN
+        sufficient_evidence = True
+    else:
+        status = CheckStatus.PASS
+        sufficient_evidence = True
+    message = (
+        f"Temporal leakage check skipped due to insufficient auxiliary coverage ({', '.join(all_null_aux_notes)}); "
+        f"{total_violations} non-null violations found."
+        if status == CheckStatus.SKIPPED
+        else _format_temporal_message(
+            status=status,
+            time_col=time_col,
+            test_cutoff=test_cutoff,
+            total_violations=total_violations,
+            affected_rows=affected_rows,
+            n_train=len(train_df),
+            affected_rate=affected_rate,
+            strictly_future_rows=strictly_future_rows,
+            boundary_tie_rows=boundary_tie_rows,
+            embargo_violation_rows=embargo_violation_rows,
+            label_window_leak_rows=label_window_leak_rows,
+            pred_order_violations=pred_order_violations,
+            test_prediction_order_violations=pred_info.test_violations,
+            max_future_leak_rows=max_future_leak_rows,
+            train_null_rate=train_null_rate,
+            test_null_rate=test_null_rate,
+            high_null_columns=high_null_columns,
+        )
     )
 
     temporal_details: dict[str, Any] = {
@@ -553,9 +560,9 @@ def check_temporal_leakage(
         check_id="temporal_leakage",
         status=status,
         message=message,
-        metric=total_violations,
+        metric=None if status == CheckStatus.SKIPPED else total_violations,
         threshold=max_future_leak_rows,
-        sufficient_evidence=True,
+        sufficient_evidence=sufficient_evidence,
         evidence={
             "train_rows": len(train_df),
             "test_rows": len(test_df),

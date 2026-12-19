@@ -36,7 +36,7 @@ def _inspect_delimited_header_width(
                 f"of {active_limits.MAX_INGESTION_COLUMNS} columns. Filter or transpose the file before ingestion."
             )
         return num_cols
-    except (UnicodeDecodeError, pd.errors.EmptyDataError):
+    except pd.errors.EmptyDataError:
         return 1
     finally:
         buffer.seek(0)

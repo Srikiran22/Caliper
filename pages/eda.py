@@ -130,10 +130,13 @@ with tab_corr:
             cols_to_corr = corr_sub_cols if corr_sub_cols else num_cols
             corr_matrix = analysis_df[cols_to_corr].corr(method=method_key)
 
-            st.dataframe(
-                corr_matrix.style.background_gradient(cmap="coolwarm", vmin=-1.0, vmax=1.0).format("{:.3f}"),
-                width="stretch",
-            )
+            try:
+                corr_styled = corr_matrix.style.background_gradient(cmap="coolwarm", vmin=-1.0, vmax=1.0).format(
+                    "{:.3f}"
+                )
+            except ImportError:
+                corr_styled = corr_matrix.style.format("{:.3f}")
+            st.dataframe(corr_styled, width="stretch")
 
             # Top positive and negative correlations
             corr_unstack = corr_matrix.where(np.triu(np.ones(corr_matrix.shape), k=1).astype(bool)).unstack().dropna()

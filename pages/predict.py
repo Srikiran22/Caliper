@@ -127,7 +127,7 @@ with st.container(border=True):
                 metric_num = float(metric_val)
                 st.metric(lbl, f"{metric_num * 100:.1f}%" if primary_metric == "accuracy" else f"{metric_num:.3f}")
             else:
-                st.metric("Trained Date", bundle.get("created_at", "Saved")[:10])
+                st.metric("Trained Date", str(bundle.get("created_at") or "Saved")[:10])
 
         req_features = bundle.get("feature_cols", [])
         if req_features:
@@ -224,13 +224,15 @@ if bundle is not None:
 
             binary_classes = bundle.get("classes") or []
             if bundle.get("problem_type") == "Classification" and len(binary_classes) == 2:
-                saved_th = float(bundle.get("decision_threshold", 0.50))
+                raw_th = bundle.get("decision_threshold")
+                saved_th = float(raw_th) if isinstance(raw_th, (int, float)) and not isinstance(raw_th, bool) else 0.50
+                slider_th = round(min(0.95, max(0.05, saved_th)) / 0.05) * 0.05
                 pos_cls = resolve_positive_class(binary_classes, bundle.get("positive_class"))
                 threshold_override = st.slider(
                     "Inference Decision Cutoff",
                     min_value=0.05,
                     max_value=0.95,
-                    value=saved_th,
+                    value=round(slider_th, 2),
                     step=0.05,
                     key="predict_threshold_slider",
                     help=f"Decision threshold for positive class '{pos_cls}'. Saved model default is {saved_th:.2f}.",

@@ -166,7 +166,13 @@ def check_target_proxy(
     y_raw = clean[target_col]
     is_regression = is_numeric_dtype(y_raw) and not is_bool_dtype(y_raw) and y_raw.nunique() > 10
     if is_regression:
-        y_arr = pd.to_numeric(y_raw, errors="coerce").to_numpy(dtype=float)
+        y_num = pd.to_numeric(y_raw, errors="coerce").to_numpy(dtype=float)
+        finite_y = np.isfinite(y_num)
+        if not finite_y.all():
+            clean = clean.loc[finite_y].reset_index(drop=True)
+            y_arr = y_num[finite_y]
+        else:
+            y_arr = y_num
         y_bin = None
     else:
         codes, uniques = pd.factorize(y_raw)

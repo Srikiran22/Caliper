@@ -111,6 +111,11 @@ def fill_missing_values(
             mode_vals = cleaned_df[column].dropna().mode()
             if not mode_vals.empty:
                 cat_fill = mode_vals[0]
+        if (
+            isinstance(cleaned_df[column].dtype, pd.CategoricalDtype)
+            and cat_fill not in cleaned_df[column].cat.categories
+        ):
+            cleaned_df[column] = cleaned_df[column].cat.add_categories([cat_fill])
         cleaned_df[column] = cleaned_df[column].fillna(cat_fill)
 
     return cleaned_df

@@ -82,8 +82,13 @@ def _run_domain_classifier_drift(
     X_comb = pd.concat([ref_df[common_cols], cur_df[common_cols]], axis=0, ignore_index=True)
     y_comb = np.concatenate([np.zeros(len(ref_df), dtype=int), np.ones(len(cur_df), dtype=int)])
     for col in common_cols:
-        if pd.api.types.is_datetime64_any_dtype(X_comb[col]):
-            ts = pd.to_datetime(X_comb[col], errors="coerce", utc=True)
+        if pd.api.types.is_datetime64_any_dtype(ref_df[col]) or pd.api.types.is_datetime64_any_dtype(cur_df[col]):
+            try:
+                ts = pd.to_datetime(X_comb[col], errors="coerce", format="mixed", utc=True)
+            except (ValueError, TypeError):
+                ts = pd.to_datetime(X_comb[col], errors="coerce", utc=True)
+            if hasattr(ts.dt, "tz") and ts.dt.tz is not None:
+                ts = ts.dt.tz_convert("UTC").dt.tz_localize(None)
             epoch = ts.astype("datetime64[s]").astype("int64").astype("float64")
             epoch.loc[ts.isna()] = np.nan
             X_comb[col] = epoch
@@ -800,13 +805,15 @@ def run_drift(
 
     cur_sampled, cur_was_sampled = sample_frame_bounded(cur_raw, max_rows=drift_policy.max_sample_rows, seed=seed)
     if ref_raw is not None:
+        if loaded_profile is not None:
+            raise ValueError("Provide either reference data or a saved reference profile, not both.")
         ref_cols, _, common_cols, missing_in_current, extra_in_current = _align_drift_columns(
             list(ref_raw.columns), cur_raw, excluded, feature_cols
         )
         ref_sampled, ref_was_sampled = sample_frame_bounded(ref_raw, max_rows=drift_policy.max_sample_rows, seed=seed)
         ref_total_rows, ref_sample_rows = len(ref_raw), len(ref_sampled)
-        active_profile = loaded_profile or build_reference_profile(
-            ref_sampled,
+        active_profile = build_reference_profile(
+            ref_raw,
             feature_cols=ref_cols,
             max_sample_rows=drift_policy.max_sample_rows,
             seed=seed,

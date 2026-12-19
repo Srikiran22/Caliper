@@ -66,6 +66,9 @@ jobs:
 
       - name: Deploy versioned site with mike
         shell: bash
+        env:
+          DOC_VERSION: ${{ inputs.doc_version }}
+          SET_LATEST: ${{ inputs.set_latest }}
         run: |
           set -euo pipefail
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
@@ -76,13 +79,12 @@ jobs:
               mike deploy --push --update-aliases "${RAW_VER}" latest
               mike set-default --push latest
             fi
-          elif [[ -n "${{ inputs.doc_version }}" ]]; then
-            DOC_VER="${{ inputs.doc_version }}"
-            if [[ "${{ inputs.set_latest }}" == "true" ]]; then
-              mike deploy --push --update-aliases "${DOC_VER}" latest
+          elif [[ -n "${DOC_VERSION}" ]]; then
+            if [[ "${SET_LATEST}" == "true" ]]; then
+              mike deploy --push --update-aliases "${DOC_VERSION}" latest
               mike set-default --push latest
             else
-              mike deploy --push "${DOC_VER}"
+              mike deploy --push "${DOC_VERSION}"
             fi
           else
             # Keep dev channel fresh; initialize latest if gh-pages has no default yet

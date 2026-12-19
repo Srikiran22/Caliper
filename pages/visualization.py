@@ -209,9 +209,11 @@ with tab_cat:
         else:
             plot_kind_pie = "Donut" if cat_type == "Donut Chart" else ("Treemap" if cat_type == "Treemap" else "Pie")
             try:
+                if not cat_name:
+                    raise ValueError("No categorical columns available for this chart.")
                 fig = create_pie_treemap_plot(df, names_col=cat_name, values_col=val_col, plot_type=plot_kind_pie)
                 st.plotly_chart(fig, width="stretch", theme="streamlit")
-            except ValueError as err:
+            except (ValueError, KeyError) as err:
                 st.error(str(err))
 
 with tab_corr:

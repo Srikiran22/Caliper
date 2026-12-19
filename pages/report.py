@@ -16,7 +16,6 @@ from workbench.config import (
     resolve_dataset_path,
 )
 from workbench.data import get_dataset_row_count
-from workbench.pdf import generate_pdf_report, parse_bool, validate_report_template
 from workbench.security import safe_stem
 from workbench.security.privacy import detect_sensitive_columns
 from workbench.ui.session import (
@@ -34,6 +33,13 @@ page_header(
     "Compile PDF data audit reports with PII column redaction, embedded diagnostics, and saved presets.",
     badge="PDF EXPORT",
 )
+
+try:
+    from workbench.pdf import generate_pdf_report, parse_bool, validate_report_template
+except ImportError:
+    render_sidebar()
+    st.warning('PDF report generation requires the optional report extra: `pip install "caliper[report]"`.')
+    st.stop()
 
 df, selected_file = select_working_dataset("Dataset to report")
 render_sidebar()

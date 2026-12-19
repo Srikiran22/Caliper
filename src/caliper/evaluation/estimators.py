@@ -126,11 +126,21 @@ def prepare_target_series(df: pd.DataFrame, target_col: str, problem_type: str) 
         return y.astype(float)
 
     raw_y = df[target_col]
-    try:
-        num_y = pd.to_numeric(raw_y, errors="raise")
-        y = num_y.astype(int) if bool((num_y % 1 == 0).all()) else raw_y.astype(str)
-    except (ValueError, TypeError):
+    if pd.api.types.is_bool_dtype(raw_y):
         y = raw_y.astype(str)
+    else:
+        non_null_str = raw_y.dropna().astype(str).str.strip()
+        has_leading_zero_code = bool(
+            (pd.api.types.is_string_dtype(raw_y) or raw_y.dtype == object) and non_null_str.str.match(r"^0\d+$").any()
+        )
+        if has_leading_zero_code:
+            y = raw_y.astype(str)
+        else:
+            try:
+                num_y = pd.to_numeric(raw_y, errors="raise")
+                y = num_y.astype(int) if bool((num_y % 1 == 0).all()) else raw_y.astype(str)
+            except (ValueError, TypeError):
+                y = raw_y.astype(str)
 
     if y.nunique() < 2:
         raise ValueError("Classification requires at least two distinct target classes.")
