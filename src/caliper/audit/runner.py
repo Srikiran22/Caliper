@@ -12,12 +12,12 @@ from caliper.audit.contract import check_feature_contract
 from caliper.audit.duplicates import check_conflicting_labels, check_exact_duplicate_overlap
 from caliper.audit.groups import check_group_leakage
 from caliper.audit.proxy import check_target_proxy
-from caliper.audit.report import AuditReport, _utc_timestamp, compute_decision, compute_exit_code
+from caliper.audit.report import AuditReport, compute_decision, compute_exit_code
 from caliper.audit.schema_checks import check_schema_novelty
 from caliper.audit.temporal import check_temporal_leakage
-from caliper.fingerprint import input_metadata, policy_metadata
+from caliper.fingerprint import _utc_timestamp, input_metadata, policy_metadata
 from caliper.io.readers import read_tabular
-from caliper.policy import AuditPolicy, load_policy
+from caliper.policy import AuditPolicy, load_policy, resolve_policy_path
 from caliper.results import CheckResult, CheckStatus
 
 
@@ -238,7 +238,8 @@ def audit_splits(
         max_future_leak_rows: Override for ``policy.max_future_leak_rows``.
         min_time_gap: Required embargo gap (e.g. ``"7d"``) between train end and test start.
         normalize_strings: Normalize string whitespace/casing before hashing feature rows.
-        policy: :class:`~caliper.policy.AuditPolicy` instance or path to a ``caliper.toml`` file.
+        policy: :class:`~caliper.policy.AuditPolicy` instance or path to a ``caliper.toml`` file
+            (when ``None``, auto-discovers ``./caliper.toml`` if present, else uses defaults).
         include_timestamp: Include UTC ``generated_at`` ISO timestamp in report serialization.
 
     Returns:
@@ -255,11 +256,11 @@ def audit_splits(
     test_df, test_path = _coerce_split_input(test, "Test")
 
     policy_path: Path | None = None
-    if isinstance(policy, (Path, str)):
-        policy_path = Path(policy)
-        active_policy = load_policy(policy_path)
+    if isinstance(policy, AuditPolicy):
+        active_policy = policy
     else:
-        active_policy = policy or AuditPolicy()
+        policy_path = resolve_policy_path(Path(policy) if isinstance(policy, (Path, str)) else None)
+        active_policy = load_policy(policy_path)
 
     results = tuple(
         run_audit(

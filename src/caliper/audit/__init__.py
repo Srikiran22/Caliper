@@ -83,8 +83,8 @@ class _CallableAuditModule(types.ModuleType):
 sys.modules[__name__].__class__ = _CallableAuditModule
 
 __all__ = [
-    "AuditReport",
     "FINGERPRINT_VERSION",
+    "AuditReport",
     "_canonical_row",
     "audit_splits",
     "audit_to_dict",

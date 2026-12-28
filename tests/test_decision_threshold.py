@@ -137,3 +137,23 @@ class TestDecisionThreshold(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             apply_binary_threshold(_ReversedProbaEstimator(), self.X_test.iloc[:2], classes=["A", "B"])
+
+    def test_evaluate_threshold_metrics_validates_threshold_and_probabilities(self):
+        y_true = np.array(["No", "No", "Yes", "Yes"])
+        y_proba = np.array([0.1, 0.4, 0.6, 0.8])
+
+        # Inclusive 0.0 and 1.0 are valid
+        self.assertIn("accuracy", evaluate_threshold_metrics(y_true, y_proba, ["No", "Yes"], threshold=0.0))
+        self.assertIn("accuracy", evaluate_threshold_metrics(y_true, y_proba, ["No", "Yes"], threshold=1.0))
+
+        for bad_thr in (-0.1, 1.1, float("nan"), float("inf"), True):
+            with self.assertRaises(ValueError):
+                evaluate_threshold_metrics(y_true, y_proba, ["No", "Yes"], threshold=bad_thr)
+
+        for bad_proba in (
+            np.array([0.1, np.nan, 0.6, 0.8]),
+            np.array([0.1, np.inf, 0.6, 0.8]),
+            np.array([-0.1, 0.4, 0.6, 1.2]),
+        ):
+            with self.assertRaises(ValueError):
+                evaluate_threshold_metrics(y_true, bad_proba, ["No", "Yes"], threshold=0.5)

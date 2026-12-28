@@ -6,6 +6,7 @@ import datetime
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -16,14 +17,8 @@ from sklearn.base import BaseEstimator
 from sklearn.metrics import accuracy_score, f1_score, mean_absolute_error, mean_squared_error, r2_score, roc_auc_score
 from sklearn.model_selection import GroupShuffleSplit, StratifiedShuffleSplit, train_test_split
 
-from caliper.evaluation.estimators import (
-    build_estimator_factory,
-    datetime_to_epoch,
-    non_finite_columns,
-    normalize_problem_type,
-    prepare_target_series,
-)
-from caliper.evaluation.runner import _resolve_features
+from caliper.evaluation.estimators import build_estimator_factory
+from caliper.evaluation.runner import _prepare_feature_matrix
 from caliper.evaluation.thresholds import resolve_positive_class
 from caliper.fingerprint import (
     environment_metadata,
@@ -34,6 +29,7 @@ from caliper.fingerprint import (
 from caliper.io.readers import load_tabular_frame
 from caliper.policy import EvaluationPolicy, load_evaluation_policy, resolve_policy_with_forbidden
 from caliper.results import CheckResult, CheckStatus
+from caliper.splitting.strategies import sort_frame_by_time
 
 _LOWER_IS_BETTER_METRICS = frozenset({"rmse", "mae"})
 _ALLOWED_COMPARE_METRICS = frozenset({"roc_auc", "f1_macro", "f1", "accuracy", "r2", "rmse", "mae"})
@@ -137,7 +133,7 @@ class CompareSplitsReport:
         model: Canonical estimator name compared across split modes.
         safe_strategy: Safe validation scheme paired against naive random splitting (``"group"`` or ``"time"``).
         metric: Metric compared across paired repeats.
-        metric_source: Origin of ``metric`` (``"policy"``, ``"cli"``, or ``"default"``).
+        metric_source: Origin of ``metric`` (``"explicit"``, ``"policy"``, or ``"default"``).
         n_repeats_requested: Number of paired repeats requested.
         n_repeats_completed: Number of paired repeats yielding finite two-class/regression scores.
         naive_mean: Mean score under naive row-level random splits on identical candidate pools.
@@ -290,29 +286,19 @@ def _prepare_compare_dataset(
             raise ValueError(f"Time column {time_col!r} not found in dataset.")
         if clean_df[time_col].isna().any():
             raise ValueError(f"Time column {time_col!r} contains null values.")
-        clean_df = clean_df.sort_values(by=time_col, kind="mergesort").reset_index(drop=True)
+        clean_df = sort_frame_by_time(clean_df, time_col)
 
-    resolved_problem = normalize_problem_type(clean_df, target_col, problem_type)
-    y = prepare_target_series(clean_df, target_col, resolved_problem)
-
-    merged_forbidden = tuple(dict.fromkeys([*forbidden_from_policy, *(exclude_cols or ())]))
-    resolved_features = _resolve_features(
+    resolved_problem, y, X, _, numeric_features, categorical_features = _prepare_feature_matrix(
         clean_df,
         target_col=target_col,
         group_col=group_col,
         time_col=time_col,
         id_col=id_col,
         feature_cols=feature_cols,
-        forbidden_columns=merged_forbidden,
+        exclude_cols=exclude_cols,
+        forbidden_from_policy=forbidden_from_policy,
+        problem_type=problem_type,
     )
-
-    X = datetime_to_epoch(clean_df[resolved_features])
-    bad_cols = non_finite_columns(X, resolved_features)
-    if bad_cols:
-        raise ValueError(f"Feature column(s) contain non-finite (+/-inf) values: {', '.join(bad_cols)}")
-
-    numeric_features = [c for c in resolved_features if pd.api.types.is_numeric_dtype(X[c])]
-    categorical_features = [c for c in resolved_features if c not in numeric_features]
 
     chosen_metric = metric or eval_policy.metric
     metric_source = "explicit" if metric is not None else ("policy" if eval_policy.metric is not None else "default")
@@ -451,10 +437,10 @@ def _run_paired_split_repeats(
                 "naive_score": round(naive_score, 6),
                 "safe_score": round(safe_score, 6),
                 "gap": round(gap, 6),
-                "naive_train_rows": int(len(naive_tr)),
-                "naive_test_rows": int(len(naive_te)),
-                "safe_train_rows": int(len(safe_tr)),
-                "safe_test_rows": int(len(safe_te)),
+                "naive_train_rows": len(naive_tr),
+                "naive_test_rows": len(naive_te),
+                "safe_train_rows": len(safe_tr),
+                "safe_test_rows": len(safe_te),
             }
         )
 
@@ -462,7 +448,7 @@ def _run_paired_split_repeats(
     if norm_strategy == "time" and len(completed_time_windows) >= 2:
         overlaps = [
             max(0, min(pe, ce) - max(ps, cs)) / max(min(pe - ps, ce - cs), 1)
-            for (ps, pe), (cs, ce) in zip(completed_time_windows[:-1], completed_time_windows[1:])
+            for (ps, pe), (cs, ce) in pairwise(completed_time_windows)
         ]
         window_overlap_fraction = float(np.mean(overlaps)) if overlaps else 0.0
 
@@ -569,7 +555,8 @@ def compare_splits(
         test_size: Test fraction per repeat in ``[0.05, 0.50]``.
         n_repeats: Requested number of paired repeats (``>= 2``).
         seed: Deterministic base random seed.
-        policy: :class:`~caliper.policy.EvaluationPolicy` instance or TOML policy path.
+        policy: :class:`~caliper.policy.EvaluationPolicy` instance or TOML policy path
+            (when ``None``, auto-discovers ``./caliper.toml`` if present, else uses defaults).
         include_timestamp: Include UTC ``generated_at`` timestamp.
 
     Returns:

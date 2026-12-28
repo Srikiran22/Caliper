@@ -60,3 +60,6 @@ schema_text = res.files("caliper.schemas").joinpath("audit-1.0.json").read_text(
 schema = json.loads(schema_text)
 jsonschema.validate(instance=audit_report.to_dict(), schema=schema)
 ```
+
+!!! note "Release bundle manifest (`manifest.json`)"
+    In addition to the six JSON Schemas above, `caliper package` writes a canonical RFC 8785 `manifest.json` (`schema_version = "1.1"`; legacy `"1.0"` remains accepted during verification) recording file paths, exact byte sizes, SHA-256 digests, and signing key metadata. See [Ed25519 Release Bundles](../explanation/ed25519-bundles.md).

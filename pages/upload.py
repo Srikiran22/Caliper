@@ -59,9 +59,6 @@ tab_files, tab_sqlite, tab_paste, tab_catalog = st.tabs(
     ["File Ingestion (CSV / Parquet / Excel / JSON)", "SQLite Database Ingest", "Quick Paste / TSV", "Active Catalog"]
 )
 
-# -----------------------------------------------------------------------------
-# TAB 1: FILE INGESTION
-# -----------------------------------------------------------------------------
 with tab_files:
     with st.container(border=True):
         section_card_header(
@@ -73,7 +70,6 @@ with tab_files:
             "Select dataset file(s)", type=accepted_types, accept_multiple_files=True, key="file_uploader_tabular"
         )
 
-    _compute_upload_signature = compute_upload_signature
     parsed_datasets = []
     pending = []
     failures = []
@@ -90,7 +86,7 @@ with tab_files:
                     f"Total upload size ({total_bytes / (1024 * 1024):.1f} MB) exceeds aggregate limit of {max_aggregate_bytes // (1024 * 1024)} MB."
                 )
             else:
-                current_sig = _compute_upload_signature(uploaded_files)
+                current_sig = compute_upload_signature(uploaded_files)
                 last_sig = st.session_state.get("last_upload_signature")
 
                 if current_sig == last_sig and "last_upload_state" in st.session_state:
@@ -224,9 +220,6 @@ if df is not None and file_name is not None and (fresh_ingest or not st.session_
     set_active_dataset(df, file_name)
 
 
-# -----------------------------------------------------------------------------
-# TAB 2: SQLITE DATABASE INGEST
-# -----------------------------------------------------------------------------
 with tab_sqlite:
     with st.container(border=True):
         section_card_header(
@@ -283,9 +276,6 @@ with tab_sqlite:
                     tmp_db_path.unlink(missing_ok=True)
 
 
-# -----------------------------------------------------------------------------
-# TAB 3: QUICK PASTE / TSV
-# -----------------------------------------------------------------------------
 with tab_paste:
     with st.container(border=True):
         section_card_header("Paste Tabular Text", "Paste raw CSV, TSV, or pipe-delimited text.")
@@ -294,7 +284,7 @@ with tab_paste:
             height=220,
             placeholder="feature_a,feature_b,category,label\n1.2,3.4,GroupA,0\n5.6,7.8,GroupB,1\n...",
         )
-        col_p1, col_p2, col_p3 = st.columns([1.5, 1.5, 1])
+        col_p1, col_p2, _ = st.columns([1.5, 1.5, 1])
         with col_p1:
             sep = st.selectbox("Delimiter", [", (Comma)", "\\t (Tab)", "| (Pipe)", "; (Semicolon)"])
             sep_map = {", (Comma)": ",", "\\t (Tab)": "\t", "| (Pipe)": "|", "; (Semicolon)": ";"}
@@ -340,9 +330,6 @@ with tab_paste:
                     st.error(f"Ingestion error: {exc}")
 
 
-# -----------------------------------------------------------------------------
-# TAB 4: ACTIVE CATALOG
-# -----------------------------------------------------------------------------
 with tab_catalog:
     with st.container(border=True):
         section_card_header(

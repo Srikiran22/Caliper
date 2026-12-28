@@ -24,7 +24,7 @@ def check_feature_contract(
     forbidden_columns: Sequence[str] = (),
 ) -> CheckResult:
     """Fail when any declared forbidden/post-outcome column remains in the feature set."""
-    common_cols = _validate_split_frames(train_df, test_df, target_col=target_col)
+    _validate_split_frames(train_df, test_df, target_col=target_col)
     forbidden_set = {c for c in forbidden_columns if isinstance(c, str) and c.strip()}
     if not forbidden_set:
         return CheckResult(
@@ -43,8 +43,6 @@ def check_feature_contract(
     else:
         all_present = list(dict.fromkeys([*train_df.columns, *test_df.columns]))
         active_features = [c for c in all_present if c not in metadata_cols]
-        if not active_features:
-            active_features = [c for c in common_cols if c not in metadata_cols]
 
     violating = sorted(set(active_features) & forbidden_set)
     failed = len(violating) > 0

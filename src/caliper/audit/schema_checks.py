@@ -43,7 +43,7 @@ def check_schema_novelty(
         s_tr = train_df[col]
         s_te = test_df[col]
         if str(s_tr.dtype) != str(s_te.dtype):
-            # Ignore benign int64 vs float64 when both are non-bool numeric? Report exact dtype shift unless both string/object?
+            # Ignore numeric width changes (e.g. int64 vs float64); flag transitions across numeric/bool/text.
             tr_num = is_numeric_dtype(s_tr) and not is_bool_dtype(s_tr)
             te_num = is_numeric_dtype(s_te) and not is_bool_dtype(s_te)
             if tr_num != te_num or is_bool_dtype(s_tr) != is_bool_dtype(s_te):

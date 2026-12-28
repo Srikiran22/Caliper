@@ -45,10 +45,7 @@ def _clean_feature_names(
         feat_names.extend(numeric_features)
     if categorical_features and preprocessor is not None:
         cat_encoder = preprocessor.named_transformers_["cat"].named_steps["encoder"]
-        if hasattr(cat_encoder, "get_feature_names_out"):
-            feat_names.extend(cat_encoder.get_feature_names_out(categorical_features).tolist())
-        else:
-            feat_names.extend(cat_encoder.get_feature_names(categorical_features).tolist())
+        feat_names.extend(cat_encoder.get_feature_names_out(categorical_features).tolist())
     return feat_names
 
 

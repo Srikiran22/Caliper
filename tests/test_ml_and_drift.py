@@ -851,7 +851,6 @@ class TestClassificationMetricsAndMetadata(unittest.TestCase):
         ):
             evaluate_classification(
                 pipe,
-                pre,
                 X_train,
                 X_test,
                 y_train,

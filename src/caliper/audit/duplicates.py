@@ -125,8 +125,6 @@ def _encode_canonical_bytes(val: Any, *, normalize_strings: bool = False) -> byt
         return b"\x02I" + str(int(val)).encode("ascii")
     if isinstance(val, (float, np.floating)):
         fval = float(val)
-        if fval == 0.0:
-            fval = 0.0
         if math.isfinite(fval) and fval.is_integer():
             return b"\x02I" + str(int(fval)).encode("ascii")
         return b"\x02F" + struct.pack("!d", fval)
@@ -157,7 +155,7 @@ def _encode_column_bytes(series: pd.Series, *, normalize_strings: bool = False) 
             elif is_int:
                 out.append(b"\x02I" + str(int(fval)).encode("ascii"))
             else:
-                out.append(b"\x02F" + struct.pack("!d", 0.0 if fval == 0.0 else fval))
+                out.append(b"\x02F" + struct.pack("!d", fval))
         return out
     if is_string_dtype(series) and series.dtype != object and not series.isna().any():
         if normalize_strings:
@@ -179,7 +177,7 @@ def _iter_row_fingerprints(
     normalize_strings: bool = False,
 ) -> Iterator[bytes]:
     """Yield 16-byte BLAKE2b canonical row digests in bounded 25k-row chunks."""
-    ordered_cols = sorted(cols)
+    ordered_cols = sorted(cols, key=lambda c: (str(type(c)), str(c)))
     col_prefixes = [len(nb := str(c).encode("utf-8", errors="replace")).to_bytes(4, "big") + nb for c in ordered_cols]
     blake2b = hashlib.blake2b
     for start in range(0, len(df), _CHUNK_ROWS):
@@ -215,8 +213,7 @@ def _resolve_compare_columns(
             raise ValueError(f"Feature columns missing in split(s): train={missing_train}, test={missing_test}")
     else:
         excluded = {c for c in (target_col, id_col) if c is not None}
-        non_excluded = [c for c in common_cols if c not in excluded]
-        compare_cols = non_excluded if non_excluded else [c for c in common_cols if c != id_col]
+        compare_cols = [c for c in common_cols if c not in excluded]
 
     if not compare_cols:
         raise ValueError("No comparable columns available for duplicate overlap check.")
@@ -369,12 +366,16 @@ def check_conflicting_labels(
     test_ids = test_df[id_col].tolist() if id_col is not None else list(test_df.index)
 
     train_label_map: dict[bytes, set[bytes]] = {}
+    train_count_map: dict[bytes, int] = {}
     train_id_map: dict[bytes, str] = {}
     for pos, digest in enumerate(_iter_row_fingerprints(train_df, compare_cols, normalize_strings=normalize_strings)):
         train_label_map.setdefault(digest, set()).add(train_targets[pos])
+        train_count_map[digest] = train_count_map.get(digest, 0) + 1
         train_id_map.setdefault(digest, str(train_ids[pos]))
 
-    train_internal_conflicts = sum(1 for labels in train_label_map.values() if len(labels) > 1)
+    train_internal_conflicts = sum(
+        train_count_map[digest] for digest, labels in train_label_map.items() if len(labels) > 1
+    )
     cross_split_conflict_rows = 0
     sample_conflict_ids: list[str] = []
 
@@ -411,7 +412,7 @@ def check_conflicting_labels(
         "conflicting_rows": total_conflicting,
         "affected_rows": total_conflicting,
         "cross_split_conflict_rows": cross_split_conflict_rows,
-        "train_internal_conflict_keys": train_internal_conflicts,
+        "train_internal_conflict_rows": train_internal_conflicts,
         "sample_conflict_ids": sample_conflict_ids,
         "fingerprint_version": FINGERPRINT_VERSION,
     }

@@ -108,7 +108,7 @@ def build_reference_profile(
                 "kind": "numeric",
                 "dtype": str(series.dtype),
                 "missing_rate": round(miss_rate, 6),
-                "non_null_count": int(len(vals)),
+                "non_null_count": len(vals),
                 "nunique": int(series.nunique(dropna=True)),
             }
             if len(vals) > 0:
@@ -151,16 +151,16 @@ def build_reference_profile(
                 "kind": "categorical",
                 "dtype": str(series.dtype),
                 "missing_rate": round(miss_rate, 6),
-                "non_null_count": int(len(non_null)),
-                "nunique": int(len(vc)),
+                "non_null_count": len(non_null),
+                "nunique": len(vc),
                 "category_frequencies": freqs,
             }
 
     gen_ts = datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if include_timestamp else None
     return DriftProfile(
         schema_version="1.0",
-        dataset_rows=int(len(df)),
-        sample_rows=int(len(sampled)),
+        dataset_rows=len(df),
+        sample_rows=len(sampled),
         schema_digest=schema_fingerprint(sampled),
         columns=col_stats,
         created_at=gen_ts,

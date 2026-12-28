@@ -133,12 +133,6 @@ def package_bundle(
         pol_dst = out_dir / "policy.toml"
         pol_dst.write_bytes(pol_src.read_bytes())
         policy_sha = sha256_file(pol_dst)
-    elif isinstance(eval_doc.get("policy"), dict) and eval_doc["policy"].get("path"):
-        pol_candidate = Path(str(eval_doc["policy"]["path"]))
-        if pol_candidate.is_file():
-            pol_dst = out_dir / "policy.toml"
-            pol_dst.write_bytes(pol_candidate.read_bytes())
-            policy_sha = sha256_file(pol_dst)
 
     if feature_schema_path is not None:
         fs_src = Path(feature_schema_path)

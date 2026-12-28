@@ -1,9 +1,9 @@
 PYTHON ?= python
 
-.PHONY: help install install-lock lint typecheck test verify demo benchmark run lock gate
+.PHONY: help install install-lock lint typecheck test verify docs demo benchmark run lock gate
 
 help:
-	@echo "Targets: install, install-lock, lint, typecheck, test, verify, demo, benchmark, run, lock"
+	@echo "Targets: install, install-lock, lint, typecheck, test, verify, docs, demo, benchmark, run, lock, gate"
 
 install:
 	$(PYTHON) -m pip install -e ".[all,dev]"
@@ -26,9 +26,13 @@ gate:
 	ruff format --check .
 	mypy workbench pages app.py scripts src/caliper benchmarks
 	$(PYTHON) scripts/verify_pipeline.py --check-only
+	$(PYTHON) -m mkdocs build --strict --site-dir build/site
 	pytest -q --cov=workbench --cov=src/caliper --cov-fail-under=80
 	$(PYTHON) examples/hero_demo.py
 	caliper audit --help
+
+docs:
+	$(PYTHON) -m mkdocs build --strict --site-dir build/site
 
 verify:
 	$(PYTHON) scripts/verify_pipeline.py --check-only

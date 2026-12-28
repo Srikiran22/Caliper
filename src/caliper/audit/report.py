@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-import datetime
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from html import escape
 from typing import Any
 
-from caliper.fingerprint import environment_metadata, tool_metadata
+from caliper.fingerprint import _utc_timestamp, environment_metadata, tool_metadata
 from caliper.results import CheckResult, CheckStatus
 
 
@@ -38,10 +37,6 @@ def compute_decision(
             if res is None or res.status == CheckStatus.SKIPPED or not res.sufficient_evidence:
                 return "INCONCLUSIVE"
     return "APPROVED"
-
-
-def _utc_timestamp() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def audit_to_dict(
@@ -170,7 +165,3 @@ class AuditReport:
     def to_json(self, *, include_timestamp: bool = True, indent: int = 2) -> str:
         """Serialize this report to formatted JSON."""
         return json.dumps(self.to_dict(include_timestamp=include_timestamp), indent=indent)
-
-    def to_html(self, *, include_timestamp: bool = True) -> str:
-        """Render this report as standalone HTML."""
-        return render_audit_html(self.to_dict(include_timestamp=include_timestamp))

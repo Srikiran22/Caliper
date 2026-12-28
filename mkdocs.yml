@@ -7,7 +7,7 @@ edit_uri: edit/main/docs/
 
 strict: true
 
-# Exclude generated site artifacts; keep BENCHMARKS / decisions repo links compatible with MkDocs strict mode.
+# Rewrite repo-root relative links (e.g., BENCHMARKS / decisions) to GitHub URLs during MkDocs build.
 validation:
   nav:
     omitted_files: warn
@@ -124,7 +124,7 @@ nav:
   - Explanation:
       - System Architecture: ARCHITECTURE.md
       - Statistical & ML Methodology: METHODOLOGY.md
-      - Grouped & Temporal Validation: explanation/grouped-and-temporal-validation.md
+      - Grouped & Temporal Validation Theory: explanation/grouped-and-temporal-validation.md
       - Optimism & Confidence Intervals: explanation/optimism-and-confidence-intervals.md
       - Calibration & Binning: explanation/calibration-and-binning.md
       - Multiple-Slice Evaluation: explanation/slice-evaluation.md

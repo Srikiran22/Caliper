@@ -18,6 +18,7 @@ from caliper.evaluation.classification import evaluate_classification_task
 from caliper.evaluation.estimators import (
     build_estimator_factory,
     datetime_to_epoch,
+    enforce_encoded_cell_limit,
     non_finite_columns,
     normalize_problem_type,
     prepare_target_series,
@@ -32,6 +33,7 @@ from caliper.fingerprint import (
 from caliper.io.readers import load_tabular_frame
 from caliper.policy import EvaluationPolicy, load_evaluation_policy, resolve_policy_with_forbidden
 from caliper.results import CheckResult
+from caliper.splitting.strategies import sort_frame_by_time
 
 _ALLOWED_STRATEGIES = frozenset({"stratified", "iid", "group", "time"})
 
@@ -77,6 +79,40 @@ def _resolve_features(
     if not resolved:
         raise ValueError("No usable input feature columns remain after excluding target/metadata columns.")
     return resolved
+
+
+def _prepare_feature_matrix(
+    clean_df: pd.DataFrame,
+    *,
+    target_col: str,
+    group_col: str | None,
+    time_col: str | None,
+    id_col: str | None,
+    feature_cols: Sequence[str] | None,
+    exclude_cols: Sequence[str] | None,
+    forbidden_from_policy: tuple[str, ...],
+    problem_type: str,
+) -> tuple[str, pd.Series, pd.DataFrame, list[str], list[str], list[str]]:
+    resolved_problem = normalize_problem_type(clean_df, target_col, problem_type)
+    y = prepare_target_series(clean_df, target_col, resolved_problem)
+    merged_forbidden = tuple(dict.fromkeys([*forbidden_from_policy, *(exclude_cols or ())]))
+    resolved_features = _resolve_features(
+        clean_df,
+        target_col=target_col,
+        group_col=group_col,
+        time_col=time_col,
+        id_col=id_col,
+        feature_cols=feature_cols,
+        forbidden_columns=merged_forbidden,
+    )
+    X_raw = datetime_to_epoch(clean_df[resolved_features])
+    bad_cols = non_finite_columns(X_raw, resolved_features)
+    if bad_cols:
+        raise ValueError(f"Feature column(s) contain non-finite (+/-inf) values: {', '.join(bad_cols)}")
+    numeric_features = [c for c in resolved_features if pd.api.types.is_numeric_dtype(X_raw[c])]
+    categorical_features = [c for c in resolved_features if c not in numeric_features]
+    enforce_encoded_cell_limit(len(X_raw), X_raw, numeric_features, categorical_features)
+    return resolved_problem, y, X_raw, resolved_features, numeric_features, categorical_features
 
 
 def _split_train_holdout(
@@ -253,7 +289,8 @@ def evaluate(
         test_size: Outer holdout fraction in ``[0.05, 0.50]``.
         n_splits: Number of cross-validation folds (``>= 2``).
         seed: Deterministic random seed.
-        policy: :class:`~caliper.policy.EvaluationPolicy` or TOML policy path.
+        policy: :class:`~caliper.policy.EvaluationPolicy` or TOML policy path
+            (when ``None``, auto-discovers ``./caliper.toml`` if present, else uses defaults).
         include_timestamp: Include UTC ``generated_at`` timestamp in outputs.
 
     Returns:
@@ -286,31 +323,21 @@ def evaluate(
     if norm_strategy == "time":
         if not time_col or time_col not in clean_df.columns:
             raise ValueError(f"strategy='time' requires a valid time_col; got {time_col!r}")
-        if pd.api.types.is_bool_dtype(clean_df[time_col]):
-            raise ValueError(f"Time column {time_col!r} cannot be boolean.")
-        clean_df = clean_df.sort_values(by=time_col, kind="mergesort").reset_index(drop=True)
+        if clean_df[time_col].isna().any():
+            raise ValueError(f"Time column {time_col!r} contains null values; clean before time splitting.")
+        clean_df = sort_frame_by_time(clean_df, time_col)
 
-    resolved_problem = normalize_problem_type(clean_df, target_col, problem_type)
-    y = prepare_target_series(clean_df, target_col, resolved_problem)
-
-    merged_forbidden = tuple(dict.fromkeys([*forbidden_from_policy, *(exclude_cols or ())]))
-    resolved_features = _resolve_features(
+    resolved_problem, y, X_raw, resolved_features, numeric_features, categorical_features = _prepare_feature_matrix(
         clean_df,
         target_col=target_col,
         group_col=group_col,
         time_col=time_col,
         id_col=id_col,
         feature_cols=feature_cols,
-        forbidden_columns=merged_forbidden,
+        exclude_cols=exclude_cols,
+        forbidden_from_policy=forbidden_from_policy,
+        problem_type=problem_type,
     )
-
-    X_raw = datetime_to_epoch(clean_df[resolved_features])
-    bad_cols = non_finite_columns(X_raw, resolved_features)
-    if bad_cols:
-        raise ValueError(f"Feature column(s) contain non-finite (+/-inf) values: {', '.join(bad_cols)}")
-
-    numeric_features = [c for c in resolved_features if pd.api.types.is_numeric_dtype(X_raw[c])]
-    categorical_features = [c for c in resolved_features if c not in numeric_features]
 
     tr_idx, te_idx, split_notes = _split_train_holdout(
         clean_df,
@@ -339,36 +366,21 @@ def evaluate(
     )
 
     resolved_slice_cols = list(dict.fromkeys([*(slice_cols or ()), *eval_policy.slice_cols]))
-    if resolved_problem == "Classification":
-        outcome = evaluate_classification_task(
-            estimator_factory,
-            X_train=X_train,
-            X_test=X_test,
-            y_train=y_train,
-            y_test=y_test,
-            strategy=norm_strategy,
-            groups_train=groups_train,
-            n_splits=n_splits,
-            seed=seed,
-            policy=eval_policy,
-            slice_cols=resolved_slice_cols,
-            groups_test=groups_test,
-        )
-    else:
-        outcome = evaluate_regression_task(
-            estimator_factory,
-            X_train=X_train,
-            X_test=X_test,
-            y_train=y_train,
-            y_test=y_test,
-            strategy=norm_strategy,
-            groups_train=groups_train,
-            n_splits=n_splits,
-            seed=seed,
-            policy=eval_policy,
-            slice_cols=resolved_slice_cols,
-            groups_test=groups_test,
-        )
+    task_fn = evaluate_classification_task if resolved_problem == "Classification" else evaluate_regression_task
+    outcome = task_fn(
+        estimator_factory,
+        X_train=X_train,
+        X_test=X_test,
+        y_train=y_train,
+        y_test=y_test,
+        strategy=norm_strategy,
+        groups_train=groups_train,
+        n_splits=n_splits,
+        seed=seed,
+        policy=eval_policy,
+        slice_cols=resolved_slice_cols,
+        groups_test=groups_test,
+    )
 
     checks: tuple[CheckResult, ...] = tuple(outcome["checks"])
     exit_code = compute_exit_code(checks)
@@ -380,9 +392,9 @@ def evaluate(
         "test_size": test_size,
         "seed": seed,
         "n_splits": n_splits,
-        "train_rows": int(len(X_train)),
-        "holdout_rows": int(len(X_test)),
-        "feature_count": int(len(resolved_features)),
+        "train_rows": len(X_train),
+        "holdout_rows": len(X_test),
+        "feature_count": len(resolved_features),
         "group_col": group_col,
         "time_col": time_col,
     }

@@ -19,7 +19,7 @@ DEFAULT_DATA_PATH = Path(__file__).resolve().parent.parent / "examples" / "data"
 def _add_clean_temporal_index(df: pd.DataFrame) -> pd.DataFrame:
     """Attach monotonic recording timestamps for fault-injection time-leakage evaluation."""
     out = df.copy().reset_index(drop=True)
-    # Assign strictly non-decreasing timestamps grouped cleanly or sequentially by split blocks
+    # Assign strictly increasing hourly timestamps.
     out["recorded_at"] = pd.date_range("2025-01-01", periods=len(out), freq="h").astype(str)
     return out
 

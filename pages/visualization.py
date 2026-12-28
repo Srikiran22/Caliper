@@ -30,11 +30,10 @@ render_sidebar()
 
 all_cols = df.columns.tolist()
 numeric_cols = df.select_dtypes(include="number").columns.tolist()
-cat_cols = df.select_dtypes(exclude="number").columns.tolist()
 
 
 def rank_categorical_candidates(data: pd.DataFrame, cols: list[str] | Sequence[str]) -> list[str]:
-    """Sort candidate columns prioritizing low-to-medium cardinality business dimensions (2 <= nunique <= 50)
+    """Sort candidate columns prioritizing low-to-medium cardinality business dimensions (2 <= nunique <= 30)
     and deprioritizing ID-like or high-cardinality features. String and categorical columns are prioritized
     ahead of numeric binary columns.
     """
@@ -73,7 +72,7 @@ with tab_dist:
             with c2:
                 target_col = st.selectbox("Feature to inspect", numeric_cols, key="dist_target")
             with c3:
-                hue_choice = st.selectbox("Group by (hue)", ["None"] + cat_ranked_cols, key="dist_hue")
+                hue_choice = st.selectbox("Group by (hue)", ["None", *cat_ranked_cols], key="dist_hue")
                 hue = None if hue_choice == "None" else hue_choice
 
             marginal: str | None = None
@@ -97,7 +96,7 @@ with tab_dist:
                         points_opt = "outliers"
                 with c_grp:
                     group_choice = st.selectbox(
-                        "Categorical axis (optional)", ["None"] + cat_ranked_cols, key="box_group"
+                        "Categorical axis (optional)", ["None", *cat_ranked_cols], key="box_group"
                     )
                     group_col = None if group_choice == "None" else group_choice
 
@@ -133,12 +132,12 @@ with tab_rel:
             with r2:
                 y_axis = st.selectbox("Y-axis feature", numeric_cols, index=min(1, len(numeric_cols) - 1), key="rel_y")
             with r3:
-                color_by = st.selectbox("Color by (hue)", ["None"] + cat_ranked_cols, key="rel_color")
+                color_by = st.selectbox("Color by (hue)", ["None", *cat_ranked_cols], key="rel_color")
                 color_by = None if color_by == "None" else color_by
             with r4:
                 size_by = None
                 if rel_type == "Scatter / Bubble Plot":
-                    size_by = st.selectbox("Size by (bubble)", ["None"] + numeric_cols, key="rel_size")
+                    size_by = st.selectbox("Size by (bubble)", ["None", *numeric_cols], key="rel_size")
                     size_by = None if size_by == "None" else size_by
 
             if rel_type == "Scatter / Bubble Plot":
@@ -197,7 +196,7 @@ with tab_cat:
                 cat_name = st.selectbox("Category / labels column", cat_ranked_cols, index=0, key="pie_labels")
             with p2:
                 val_choice = st.selectbox(
-                    "Value column (optional)", ["Count (Frequency)"] + numeric_cols, key="pie_vals"
+                    "Value column (optional)", ["Count (Frequency)", *numeric_cols], key="pie_vals"
                 )
                 val_col = None if val_choice == "Count (Frequency)" else val_choice
 
@@ -210,9 +209,11 @@ with tab_cat:
         else:
             plot_kind_pie = "Donut" if cat_type == "Donut Chart" else ("Treemap" if cat_type == "Treemap" else "Pie")
             try:
+                if not cat_name:
+                    raise ValueError("No categorical columns available for this chart.")
                 fig = create_pie_treemap_plot(df, names_col=cat_name, values_col=val_col, plot_type=plot_kind_pie)
                 st.plotly_chart(fig, width="stretch", theme="streamlit")
-            except ValueError as err:
+            except (ValueError, KeyError) as err:
                 st.error(str(err))
 
 with tab_corr:

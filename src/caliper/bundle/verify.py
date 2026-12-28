@@ -6,6 +6,7 @@ import datetime
 import hashlib
 import hmac
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -373,7 +374,22 @@ def _verify_manifest_hashes_stage(
                 verified_key_id=verified_key_id,
             )
         rel_path = str(entry.get("path", "")).strip()
-        expected_sha = str(entry.get("sha256", "")).strip().lower()
+        raw_sha = entry.get("sha256")
+        if not isinstance(raw_sha, str):
+            raise _BundleStageFailure(
+                check_id="manifest_hashes",
+                reason=f"Malformed SHA-256 digest for {rel_path!r}: expected 64-character hex string.",
+                signed=is_signed,
+                verified_key_id=verified_key_id,
+            )
+        expected_sha = raw_sha.strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", expected_sha):
+            raise _BundleStageFailure(
+                check_id="manifest_hashes",
+                reason=f"Malformed SHA-256 digest for {rel_path!r}: expected 64 ASCII hex characters.",
+                signed=is_signed,
+                verified_key_id=verified_key_id,
+            )
         expected_size = entry.get("size")
         if (
             not rel_path
@@ -420,7 +436,14 @@ def _verify_manifest_hashes_stage(
             actual_size = int(target.stat().st_size)
             actual_sha = sha256_file(target)
 
-        if not isinstance(expected_size, int) or actual_size != expected_size:
+        if isinstance(expected_size, bool) or not isinstance(expected_size, int) or expected_size < 0:
+            raise _BundleStageFailure(
+                check_id="manifest_hashes",
+                reason=f"Malformed size for {rel_path!r}: expected non-negative integer, got {expected_size!r}.",
+                signed=is_signed,
+                verified_key_id=verified_key_id,
+            )
+        if actual_size != expected_size:
             raise _BundleStageFailure(
                 check_id="manifest_hashes",
                 reason=f"Size mismatch for {rel_path!r}: expected {expected_size}, got {actual_size}.",

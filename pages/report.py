@@ -16,7 +16,6 @@ from workbench.config import (
     resolve_dataset_path,
 )
 from workbench.data import get_dataset_row_count
-from workbench.pdf import generate_pdf_report, parse_bool, validate_report_template
 from workbench.security import safe_stem
 from workbench.security.privacy import detect_sensitive_columns
 from workbench.ui.session import (
@@ -34,6 +33,13 @@ page_header(
     "Compile PDF data audit reports with PII column redaction, embedded diagnostics, and saved presets.",
     badge="PDF EXPORT",
 )
+
+try:
+    from workbench.pdf import generate_pdf_report, parse_bool, validate_report_template
+except ImportError:
+    render_sidebar()
+    st.warning('PDF report generation requires the optional report extra: `pip install "caliper[report]"`.')
+    st.stop()
 
 df, selected_file = select_working_dataset("Dataset to report")
 render_sidebar()
@@ -62,7 +68,7 @@ with col_right, st.container(border=True):
     applied_template = None
     if saved_templates:
         chosen_template = st.selectbox(
-            "Load template", ["(none)"] + saved_templates, help="Templates store title, author, and chart settings."
+            "Load template", ["(none)", *saved_templates], help="Templates store title, author, and chart settings."
         )
         if chosen_template != "(none)":
             try:
@@ -148,7 +154,6 @@ with col_right, st.container(border=True):
                     excluded_columns=excluded_cols,
                 )
                 st.session_state["last_pdf_report"] = {
-                    "dataset": selected_file,
                     "dataset_name": selected_file,
                     "source_type": source_type,
                     "dataset_fingerprint": curr_fp,
@@ -158,7 +163,7 @@ with col_right, st.container(border=True):
                 st.success("PDF report generated.")
                 st.code(f"Reports/{pdf_filename}", language=None)
             except Exception as e:
-                st.error(f"PDF generation failed: {str(e)}")
+                st.error(f"PDF generation failed: {e!s}")
 
     pdf_result = st.session_state.get("last_pdf_report")
     if pdf_result and results_match_active(
@@ -202,7 +207,7 @@ with col_right, st.container(border=True):
             atomic_write(template_file, json.dumps(config, indent=2), mode="w", encoding="utf-8")
             st.success(f"Template `{safe_template}` saved.")
         except Exception as e:
-            st.error(f"Template save failed: {str(e)}")
+            st.error(f"Template save failed: {e!s}")
 
 st.markdown("---")
 with st.container(border=True):
@@ -253,7 +258,7 @@ with st.container(border=True):
                 )
                 generated.append(filename_out)
             except Exception as e:
-                failures.append(f"{file_name}: {str(e)}")
+                failures.append(f"{file_name}: {e!s}")
             progress.progress((index + 1) / max(len(all_files), 1))
 
         progress.empty()

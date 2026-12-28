@@ -114,11 +114,9 @@ def _sanitize_fields(fields: dict[str, Any]) -> dict[str, Any]:
         if val is None or isinstance(val, (bool, int, float, str)):
             clean[key] = _sanitize_scalar(val)
         elif isinstance(val, (list, tuple)):
-            sanitized_items = []
-            for item in val[:50]:
-                if item is None or isinstance(item, (bool, int, float, str)):
-                    sanitized_items.append(_sanitize_scalar(item))
-            clean[key] = sanitized_items
+            clean[key] = [
+                _sanitize_scalar(item) for item in val[:50] if item is None or isinstance(item, (bool, int, float, str))
+            ]
     return clean
 
 

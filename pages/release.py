@@ -30,7 +30,9 @@ with st.container(border=True):
         "Keyring JSON file (trusted-keys.json)", value="", placeholder="path/to/trusted-keys.json"
     )
     policy_input = st.text_input(
-        "Optional caliper.toml policy file", value="", placeholder="(optional; defaults to bundled policy.toml)"
+        "Optional caliper.toml policy file",
+        value="",
+        placeholder="(optional; defaults to built-in strict ReleasePolicy rules)",
     )
 
     b1, b2 = st.columns(2)
@@ -70,6 +72,12 @@ if isinstance(last_rel, dict):
             metric_card("Exit Code", str(last_rel.get("exit_code", "-")))
         with m3:
             metric_card("Verified Key", str(last_rel.get("verified_key_id") or "unsigned/none"))
+
+        policy_meta = last_rel.get("policy") or {}
+        policy_label = policy_meta.get("path") or "built-in strict defaults"
+        policy_sha = policy_meta.get("sha256")
+        sha_suffix = f" (`sha256:{str(policy_sha)[:12]}`)" if policy_sha else ""
+        st.caption(f"Policy source: `{policy_label}`{sha_suffix}")
 
         if last_rel.get("reasons"):
             for r in last_rel["reasons"]:

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import streamlit as st
 
 from workbench.data.feature_engineering import (
@@ -28,12 +30,12 @@ page_header(
 df, selected_file = select_working_dataset("Active dataset")
 render_sidebar()
 
-current_fe_origin = f"{selected_file}:{len(df)}:{list(df.columns)}"
+current_fe_origin = f"{selected_file}:{len(df)}:{list(df.columns)}:{dataframe_fingerprint(df)}"
 if st.session_state.get("fe_dataset_origin") != current_fe_origin:
     st.session_state["fe_dataset_origin"] = current_fe_origin
     st.session_state["fe_working_df"] = df.copy()
 
-if df.empty or len(df.columns) < 2:
+if df.empty or len(df) < 2 or len(df.columns) < 2:
     st.warning("Active dataset must contain at least 2 columns and at least 2 rows for feature engineering.")
     st.stop()
 
@@ -58,9 +60,6 @@ tab_scale, tab_encode, tab_transform, tab_select, tab_interact = st.tabs(
     ["Numerical Scaling", "Categorical Encoding", "Math Transforms", "Mutual Information", "Interactions"]
 )
 
-# -----------------------------------------------------------------------------
-# TAB 1: NUMERICAL SCALING
-# -----------------------------------------------------------------------------
 with tab_scale:
     with st.container(border=True):
         section_card_header(
@@ -98,9 +97,6 @@ with tab_scale:
                     st.success(f"Generated {len(new_cols)} scaled feature(s).")
 
 
-# -----------------------------------------------------------------------------
-# TAB 2: CATEGORICAL ENCODING
-# -----------------------------------------------------------------------------
 with tab_encode:
     with st.container(border=True):
         section_card_header(
@@ -131,9 +127,6 @@ with tab_encode:
                         st.success(f"Generated {len(new_cols)} ordinal encoded feature(s).")
 
 
-# -----------------------------------------------------------------------------
-# TAB 3: MATHEMATICAL TRANSFORMS
-# -----------------------------------------------------------------------------
 with tab_transform:
     with st.container(border=True):
         section_card_header(
@@ -164,9 +157,6 @@ with tab_transform:
                     st.success(f"Applied {transform_kind} to {len(new_cols)} column(s).")
 
 
-# -----------------------------------------------------------------------------
-# TAB 4: FEATURE SELECTION & IMPORTANCE SCREENING
-# -----------------------------------------------------------------------------
 with tab_select:
     with st.container(border=True):
         section_card_header(
@@ -198,18 +188,19 @@ with tab_select:
             mi_state = st.session_state.get("fe_mi_scores")
             if isinstance(mi_state, dict) and mi_state.get("key") == mi_cache_key:
                 mi_df = mi_state["df"]
-                st.dataframe(
-                    mi_df.style.background_gradient(cmap="Blues", subset=["Mutual Information"]).format(
+                try:
+                    mi_styled = mi_df.style.background_gradient(cmap="Blues", subset=["Mutual Information"]).format(
                         {"Mutual Information": "{:.4f}"}
-                    ),
+                    )
+                except ImportError:
+                    mi_styled = mi_df.style.format({"Mutual Information": "{:.4f}"})
+                st.dataframe(
+                    mi_styled,
                     width="stretch",
                     hide_index=True,
                 )
 
 
-# -----------------------------------------------------------------------------
-# TAB 5: INTERACTION FEATURES
-# -----------------------------------------------------------------------------
 with tab_interact, st.container(border=True):
     section_card_header(
         "Feature Interactions & Ratios", "Compute pairwise products (A × B), ratios (A / B), or differences (A - B)."
@@ -232,9 +223,6 @@ with tab_interact, st.container(border=True):
             st.success(f"Created interaction feature: `{new_col_name}`.")
 
 
-# -----------------------------------------------------------------------------
-# FINAL EXPORT & ACTIVATION
-# -----------------------------------------------------------------------------
 active_fe_df = st.session_state.get("fe_working_df")
 if active_fe_df is not None and active_fe_df.shape != df.shape:
     st.markdown("---")
@@ -245,14 +233,14 @@ if active_fe_df is not None and active_fe_df.shape != df.shape:
         )
         st.dataframe(active_fe_df.head(10), width="stretch", hide_index=True)
 
-        c_save1, c_save2, c_save3 = st.columns([2, 1, 1])
+        default_fe_name = f"engineered_{Path(selected_file).stem}.csv"
+        c_save1, c_save2, c_save3 = st.columns([2, 1, 1], vertical_alignment="bottom")
         with c_save1:
-            save_name_input = st.text_input("Save engineered dataset as", value=f"engineered_{selected_file}")
+            save_name_input = st.text_input("Save engineered dataset as", value=default_fe_name)
         with c_save2:
-            st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
             if st.button("Save & Activate Dataset", type="primary", key="btn_save_fe_dataset"):
                 try:
-                    target_name = save_name_input.strip() or f"engineered_{selected_file}"
+                    target_name = save_name_input.strip() or default_fe_name
                     saved_path = save_and_activate_dataset(active_fe_df, target_name, sanitize=True)
                     st.session_state.pop("fe_working_df", None)
                     st.session_state.pop("fe_dataset_origin", None)
@@ -261,7 +249,6 @@ if active_fe_df is not None and active_fe_df.shape != df.shape:
                 except Exception as save_err:
                     st.error(f"Save failed: {save_err}")
         with c_save3:
-            st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
             if st.button("Discard Changes", key="btn_reset_fe_dataset"):
                 st.session_state["fe_working_df"] = df.copy()
                 st.rerun()

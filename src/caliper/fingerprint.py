@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import hashlib
 import importlib.metadata
 import json
@@ -56,17 +57,11 @@ def _canonical_dtype_label(series: pd.Series) -> str:
     from pandas.api.types import (
         is_bool_dtype,
         is_datetime64_any_dtype,
-        is_float_dtype,
-        is_integer_dtype,
         is_string_dtype,
     )
 
     if is_bool_dtype(series):
         return "bool"
-    if is_integer_dtype(series):
-        return str(series.dtype)
-    if is_float_dtype(series):
-        return str(series.dtype)
     if is_datetime64_any_dtype(series):
         tz = getattr(series.dtype, "tz", None)
         return "datetime[utc]" if tz is not None else "datetime"
@@ -113,9 +108,7 @@ def _update_series_canonical_hash(hasher: Any, series: pd.Series) -> None:
                 hasher.update(b"\x00NA")
             else:
                 fval = float(v)
-                if math.isnan(fval):
-                    hasher.update(b"\x00NA")
-                elif math.isinf(fval):
+                if math.isinf(fval):
                     hasher.update(b"\x02+INF" if fval > 0 else b"\x02-INF")
                 else:
                     norm = 0.0 if fval == 0.0 else fval
@@ -142,9 +135,7 @@ def _update_series_canonical_hash(hasher: Any, series: pd.Series) -> None:
         if is_na:
             hasher.update(b"\x00NA")
         elif isinstance(v, float):
-            if math.isnan(v):
-                hasher.update(b"\x00NA")
-            elif math.isinf(v):
+            if math.isinf(v):
                 hasher.update(b"\x02+INF" if v > 0 else b"\x02-INF")
             else:
                 norm = 0.0 if v == 0.0 else v
@@ -176,7 +167,7 @@ def input_metadata(df: pd.DataFrame, *, path: Path | None = None) -> dict[str, A
     """Build standardized input dataset metadata block for Caliper envelopes."""
     digest = sha256_file(path) if path is not None and path.is_file() else dataframe_fingerprint(df)
     return {
-        "rows": int(len(df)),
+        "rows": len(df),
         "cols": int(df.shape[1]),
         "sha256": digest,
         "schema_fingerprint": schema_fingerprint(df),
@@ -193,6 +184,10 @@ def policy_metadata(policy_path: Path | None) -> dict[str, str | None]:
 def tool_metadata() -> dict[str, str]:
     """Return tool identity and version block."""
     return {"name": "caliper", "version": get_caliper_version()}
+
+
+def _utc_timestamp() -> str:
+    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def environment_metadata() -> dict[str, str]:

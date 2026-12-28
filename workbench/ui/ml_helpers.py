@@ -164,13 +164,19 @@ def render_classification_evaluation(results: dict[str, Any]) -> None:
                 if results.get("oof_warning"):
                     st.warning(results["oof_warning"])
                 col_th1, col_th2 = st.columns([2, 3])
-                current_thresh = float(results.get("decision_threshold", 0.50))
+                raw_thresh = results.get("decision_threshold")
+                current_thresh = (
+                    float(raw_thresh)
+                    if isinstance(raw_thresh, (int, float)) and not isinstance(raw_thresh, bool)
+                    else 0.50
+                )
+                slider_thresh = round(round(min(0.95, max(0.05, current_thresh)) / 0.05) * 0.05, 2)
                 with col_th1:
                     new_thresh = st.slider(
                         "Decision Cutoff Threshold",
                         min_value=0.05,
                         max_value=0.95,
-                        value=current_thresh,
+                        value=slider_thresh,
                         step=0.05,
                         key="ml_decision_threshold_slider",
                         help="Probability cutoff evaluated strictly on out-of-fold validation predictions.",
@@ -252,11 +258,15 @@ def render_classification_evaluation(results: dict[str, Any]) -> None:
 
 def render_regression_evaluation(results: dict[str, Any], target_column: str) -> None:
     """Render regression holdout metrics, CV summary, residual scatter, and FI."""
-    r2_pct = max(0.0, results["r2_score"] * 100)
+    r2_score = float(results["r2_score"])
     mae = results["mae"]
     target_name = results.get("target_column") or target_column
+    if r2_score < 0:
+        verdict_detail = f"performs worse than a constant mean baseline (R² = **{r2_score:.4f}**)"
+    else:
+        verdict_detail = f"explains **{r2_score * 100:.1f}% of variance**"
     st.info(
-        f"**Model Verdict:** {results.get('model_name', 'Model')} explains **{r2_pct:.1f}% of variance** "
+        f"**Model Verdict:** {results.get('model_name', 'Model')} {verdict_detail} "
         f"in **{target_name}** (MAE ±{mae:.2f})."
     )
     m1, m2, m3, m4 = st.columns(4)

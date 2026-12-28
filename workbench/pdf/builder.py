@@ -147,7 +147,7 @@ def generate_pdf_report(
         df, is_sampled, _ = sample_for_analysis(df, max_rows=50_000, random_state=42)
         if is_sampled:
             analyzed_rows = len(df)
-            if source_rows is None or source_rows < total_input_rows:
+            if source_rows < total_input_rows:
                 source_rows = total_input_rows
         elif analyzed_rows is None:
             analyzed_rows = len(df)

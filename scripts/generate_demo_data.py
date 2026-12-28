@@ -245,8 +245,8 @@ def main(argv: list[str] | None = None) -> int:
             print("\nDrift audit summary:")
             for row in rows:
                 print(
-                    f"  - {row['Column']:22s} | KS q={str(row['KS p-adj (FDR)']):>8s} | "
-                    f"TVD={str(row['Categorical TVD']):>8s} | {row['Flags']}"
+                    f"  - {row['Column']:22s} | KS q={row['KS p-adj (FDR)']!s:>8s} | "
+                    f"TVD={row['Categorical TVD']!s:>8s} | {row['Flags']}"
                 )
         return 0
 

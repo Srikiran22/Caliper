@@ -46,10 +46,10 @@ __all__ = [
     "MAX_UPLOAD_BYTES",
     "MAX_UPLOAD_FILES",
     "MAX_ZIP_MEMBERS",
-    "MissingOptionalDependencyError",
-    "ResourcePolicy",
     "SUPPORTED_DATASET_EXTENSIONS",
     "TABULAR_EXTENSIONS",
+    "MissingOptionalDependencyError",
+    "ResourcePolicy",
     "UnstructuredInputError",
     "read_tabular",
 ]

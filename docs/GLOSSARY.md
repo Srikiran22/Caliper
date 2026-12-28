@@ -1,67 +1,57 @@
 # Domain Glossary
 
-Canonical terms for Caliper validation, drift reporting, and release decisions.
+Canonical terminology used across Caliper audits, evaluation reports, drift checks, and release gates. Terms are listed alphabetically.
 
-## CheckStatus
+**`CheckResult`**
+: Per-check evidence record pairing a `CheckStatus` with `sufficient_evidence`, numeric `metric` and `threshold`, machine-readable `evidence`, and remediation `details` (including `recommended_action`).
 
-One of six outcomes returned by any individual check: `PASS`, `WARN`, `FAIL`, `SKIPPED`, `NOT_APPLICABLE`, or `ERROR`. `SKIPPED` means required columns or sample counts were absent, so the check stayed unverified rather than passing.
+**`CheckStatus`**
+: Outcome enum with six values: `PASS`, `WARN`, `FAIL`, `SKIPPED`, `NOT_APPLICABLE`, and `ERROR`. `SKIPPED` denotes missing columns or insufficient evidence—never a silent pass.
 
-## Release Decision
+**Clean Grouped Control (`N2`)**
+: Benchmark negative control testing disjoint grouped and chronological splits to separate hard audit false-failure rates from natural cohort variance (contrast with **IID Negative Control**).
 
-Final verdict produced by an audit or release check:
+**Cross-Fitting**
+: Out-of-fold validation fitting preprocessing, probability calibration, and binary thresholds strictly inside training folds before scoring untouched holdouts.
 
-- `APPROVED`: all enforced checks passed (or emitted only non-blocking warnings) and every required check had sufficient evidence.
-- `REJECTED`: at least one enforced check failed, a warning was promoted under policy, or bundle signature/hash verification failed.
-- `INCONCLUSIVE`: verification could not complete or a required check had insufficient evidence (`SKIPPED` or `ERROR`).
+**Drift Profile**
+: Compact JSON reference baseline summary (`caliper drift --save-profile`) used to monitor production drift without re-reading raw training rows.
 
-## Entity Group Boundary (`group_col`)
+**Entity Group Boundary (`group_col`)**
+: Highest-level entity identifier (patient, customer, account, household, device) that must never repeat across train/test splits or CV folds.
 
-The highest-level entity identifier that must remain unseen during production inference (for example a patient, customer, account, household, or device). Splitting rows randomly across entities inflates measured performance.
+**Expected Calibration Error (ECE)**
+: Weighted average absolute gap between predicted binary probability and observed positive frequency across bins (`uniform_ece` uses equal-width intervals; `adaptive_ece` uses equal-mass quantile bins).
 
-## Temporal Boundary (`time_col`, `prediction_time_col`, `label_end_col`)
+**Fingerprint**
+: Canonical 16-byte `BLAKE2b` per-row hash (exact duplicate detection), SHA-256 dataset/schema digest (provenance), or UI session cache key.
 
-The chronological ordering rule ensuring all training observations, prediction timestamps, and delayed label observation windows finish before any test evaluation window starts.
+**Good-Turing Unseen Mass**
+: Finite-reference estimator ($f_1 / N_{\text{ref}}$, the singleton fraction) added to the null unseen-category allowance so rare valid tail categories do not trigger false drift alarms.
 
-## Optimism Gap
+**IID Negative Control (`N1`)**
+: Benchmark negative control drawing independent random splits from an unshifted distribution to verify null false-positive calibration for duplicate and drift checks.
 
-Paired difference between naive random-split evaluation performance and deployment-matched grouped or chronological evaluation performance (`naive - safe`).
+**Optimism Gap**
+: Paired difference between naive random-split performance and deployment-matched grouped or chronological performance (`naive - safe` for maximization metrics; `safe - naive` for error metrics such as RMSE/MAE).
 
-## IID Negative Control vs. Clean Grouped Control
+**`overlap_hac_t`**
+: Bartlett autocorrelation-adjusted HAC Student-$t$ confidence interval used by `caliper compare-splits` (`strategy="time"`) to account for serial dependence across overlapping sliding windows.
 
-Two separate false-alarm baselines in benchmarks:
+**Policy (`caliper.toml`)**
+: Strictly validated threshold rules across `[audit]`, `[features]`, `[evaluation]`, `[drift]`, and `[release]`. Distinct from ingestion caps (`ResourcePolicy`).
 
-- **IID Negative Control:** random partition from the same distribution, measuring statistical false-positive drift rates under a true null.
-- **Clean Grouped/Chronological Control:** disjoint entity groups with separated time windows and no injected fault, measuring hard audit false-failure rates separately from real cohort variance.
+**Release Bundle vs. Local Model Artifact**
+: Release bundles combine `model.joblib`, evidence JSONs, `feature_schema.json`, `environment.json`, `model_card.json`, RFC 8785 `manifest.json`, and a detached `Ed25519` signature (`manifest.sig`) verified against a pinned keyring. Local Workbench saves (`Models/`) pair `.joblib` with a single-host `HMAC-SHA256` sidecar (`.joblib.sig`).
 
-## Release Bundle vs. Local Model Artifact
+**Release Decision**
+: Aggregate verdict emitted by `caliper release check`: `APPROVED` (all required checks passed with sufficient evidence), `REJECTED` (a check failed, a warning was promoted, or cryptographic verification failed), or `INCONCLUSIVE` (verification incomplete or a required check returned `SKIPPED`/`ERROR`).
 
-- **Release Bundle:** a portable directory carrying `model.joblib`, audit/evaluation/drift evidence JSONs, policy snapshot, canonical manifest, and detached `Ed25519` signature verified against a pinned public keyring.
-- **Local Model Artifact:** a standalone `.joblib` file and `.joblib.sig` `HMAC-SHA256` sidecar generated on one machine for single-host integrity checking in the Streamlit workbench (stored under the internal `ModelArtifactBundle` contract).
+**Slice Evaluation**
+: Bounded subgroup audit (interaction depth $\le 2$) comparing worst-slice performance against overall holdout error using row or entity-cluster bootstrap intervals.
 
-## CheckResult
+**Temporal Boundary (`time_col`, `prediction_time_col`, `label_end_col`)**
+: Chronological ordering constraints ensuring training events, prediction timestamps, and delayed label windows finish before any test evaluation window starts.
 
-Structured outcome emitted by every check, pairing a `CheckStatus` with `sufficient_evidence`, numeric `metric` and `threshold` values, and remediation `details`.
-
-## Policy
-
-Declarative threshold and rule configuration loaded from `caliper.toml` for `[audit]`, `[features]`, `[evaluation]`, `[drift]`, and `[release]`. Distinct from ingestion and memory bounds (`ResourcePolicy`).
-
-## Drift Profile
-
-Baseline reference summary (`schema` and feature statistics) saved from a reference dataset so subsequent production checks can run without re-reading raw reference rows.
-
-## Cross-Fitting
-
-Out-of-fold validation procedure where preprocessing, probability calibration, and binary decision thresholds are fitted strictly inside training folds and frozen before scoring held-out partitions.
-
-## Slice Evaluation
-
-Subgroup performance audit over bounded feature conjunctions (up to depth 2) comparing subgroup error against overall holdout performance with simultaneous family-wise error control and row or entity-cluster bootstrap intervals.
-
-## Fingerprint
-
-Deterministic content digest used at three distinct scopes:
-
-- **Canonical Row Feature Fingerprint:** per-row normalized digest used to detect exact duplicate covariates across splits without storing raw row payloads.
-- **Dataset & Schema Fingerprint:** cross-platform SHA-256 digest of column schema or normalized tabular values for provenance tracking.
-- **Workbench Session Fingerprint:** local UI cache key used to invalidate stale EDA or modeling state when the active dataset changes.
+**Westfall-Young max-T**
+: Simultaneous Studentized resampling adjustment applied when evaluating $K > 1$ candidate slices to control family-wise error rate (FWER).

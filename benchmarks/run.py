@@ -218,7 +218,7 @@ def run_benchmark_suite(
                 "title": ds.title,
                 "problem_type": ds.problem_type,
                 "dataset_kind": dataset_kind,
-                "rows": int(len(ds.df)),
+                "rows": len(ds.df),
                 "cols": int(ds.df.shape[1]),
                 "seeds": ds_seeds,
                 "source_url": ds.source_url,

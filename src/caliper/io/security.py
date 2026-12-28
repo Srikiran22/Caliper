@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import io
 import zipfile
 from typing import Any
 
@@ -30,7 +29,7 @@ def enforce_size_limit(
 
 
 def check_zip_bomb(
-    buffer: io.BytesIO | io.IOBase | Any,
+    buffer: Any,
     max_uncompressed_bytes: int | None = None,
     max_ratio: float = 100.0,
     max_members: int | None = None,
@@ -102,6 +101,3 @@ def check_zip_bomb(
     finally:
         if hasattr(buffer, "seek"):
             buffer.seek(0)
-
-
-_check_zip_bomb = check_zip_bomb

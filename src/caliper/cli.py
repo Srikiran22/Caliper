@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import datetime
 import json
 import sys
 from collections.abc import Sequence
@@ -12,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from caliper.fingerprint import (
+    _utc_timestamp,
     environment_metadata,
     get_caliper_version,
     policy_metadata,
@@ -124,27 +124,52 @@ def _register_audit_subparser(subparsers: argparse._SubParsersAction[argparse.Ar
     _add_common_output_args(audit_parser)
 
 
+def _add_dataset_eval_args(
+    subparser: argparse.ArgumentParser,
+    *,
+    model_default: str,
+    model_help: str,
+    group_help: str,
+    time_help: str,
+    exclude_help: str,
+    seed_help: str,
+) -> None:
+    subparser.add_argument("--data", required=True, type=Path, help="Path to full tabular dataset file.")
+    subparser.add_argument("--target", required=True, help="Target column name.")
+    subparser.add_argument("--group-col", default=None, help=group_help)
+    subparser.add_argument("--time-col", default=None, help=time_help)
+    subparser.add_argument("--id-col", default=None, help="Row identifier column excluded from features.")
+    subparser.add_argument("--exclude-cols", action="append", default=[], help=exclude_help)
+    subparser.add_argument("--model", default=model_default, help=model_help)
+    subparser.add_argument(
+        "--problem-type",
+        default="auto",
+        choices=("auto", "classification", "regression"),
+        help="Task type (auto, classification, or regression).",
+    )
+    subparser.add_argument("--test-size", type=float, default=0.25, help="Holdout fraction in [0.05, 0.50].")
+    subparser.add_argument("--seed", type=int, default=42, help=seed_help)
+
+
 def _register_evaluate_subparser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     eval_parser = subparsers.add_parser(
         "evaluate",
         help="Run leak-free CV evaluation, cross-fitted calibration, OOF thresholding, and worst-slice analysis.",
     )
-    eval_parser.add_argument("--data", required=True, type=Path, help="Path to full tabular dataset file.")
-    eval_parser.add_argument("--target", required=True, help="Target column name.")
+    _add_dataset_eval_args(
+        eval_parser,
+        model_default="default",
+        model_help="Built-in estimator name (e.g. logistic_regression, random_forest, gradient_boosting, decision_tree, ridge).",
+        group_help="Group/entity column for strategy=group.",
+        time_help="Timestamp/order column for strategy=time.",
+        exclude_help="Forbidden/excluded column(s) (comma-separated or repeatable).",
+        seed_help="Deterministic random seed.",
+    )
     eval_parser.add_argument(
         "--strategy",
         default="stratified",
         choices=("stratified", "iid", "group", "time"),
         help="Outer holdout and CV splitting strategy (default: stratified).",
-    )
-    eval_parser.add_argument("--group-col", default=None, help="Group/entity column for strategy=group.")
-    eval_parser.add_argument("--time-col", default=None, help="Timestamp/order column for strategy=time.")
-    eval_parser.add_argument("--id-col", default=None, help="Row identifier column excluded from features.")
-    eval_parser.add_argument(
-        "--exclude-cols",
-        action="append",
-        default=[],
-        help="Forbidden/excluded column(s) (comma-separated or repeatable).",
     )
     eval_parser.add_argument(
         "--slice-cols",
@@ -152,20 +177,7 @@ def _register_evaluate_subparser(subparsers: argparse._SubParsersAction[argparse
         default=[],
         help="Pre-specified cohort column(s) for worst-slice evaluation.",
     )
-    eval_parser.add_argument(
-        "--model",
-        default="default",
-        help="Built-in estimator name (e.g. logistic_regression, random_forest, gradient_boosting, decision_tree, ridge).",
-    )
-    eval_parser.add_argument(
-        "--problem-type",
-        default="auto",
-        choices=("auto", "classification", "regression"),
-        help="Task type (auto, classification, or regression).",
-    )
-    eval_parser.add_argument("--test-size", type=float, default=0.25, help="Holdout fraction in [0.05, 0.50].")
     eval_parser.add_argument("--n-splits", type=int, default=5, help="Number of outer CV folds (default: 5).")
-    eval_parser.add_argument("--seed", type=int, default=42, help="Deterministic random seed.")
     _add_common_output_args(eval_parser)
 
 
@@ -174,16 +186,14 @@ def _register_compare_splits_subparser(subparsers: argparse._SubParsersAction[ar
         "compare-splits",
         help="Measure optimism gap between naive random splitting and group/time splitting.",
     )
-    cmp_parser.add_argument("--data", required=True, type=Path, help="Path to full tabular dataset file.")
-    cmp_parser.add_argument("--target", required=True, help="Target column name.")
-    cmp_parser.add_argument("--group-col", default=None, help="Group/entity column for grouped splitting.")
-    cmp_parser.add_argument("--time-col", default=None, help="Timestamp/order column for chronological splitting.")
-    cmp_parser.add_argument("--id-col", default=None, help="Row identifier column excluded from features.")
-    cmp_parser.add_argument(
-        "--exclude-cols",
-        action="append",
-        default=[],
-        help="Forbidden/excluded column(s) (comma-separated or repeatable).",
+    _add_dataset_eval_args(
+        cmp_parser,
+        model_default="random_forest",
+        model_help="Built-in estimator name.",
+        group_help="Group/entity column for grouped splitting.",
+        time_help="Timestamp/order column for chronological splitting.",
+        exclude_help="Forbidden/excluded column(s) (comma-separated or repeatable).",
+        seed_help="Base deterministic seed.",
     )
     cmp_parser.add_argument(
         "--strategy",
@@ -191,19 +201,10 @@ def _register_compare_splits_subparser(subparsers: argparse._SubParsersAction[ar
         choices=("auto", "group", "time"),
         help="Safe split strategy to compare against naive random splits (default: auto).",
     )
-    cmp_parser.add_argument("--model", default="random_forest", help="Built-in estimator name.")
-    cmp_parser.add_argument(
-        "--problem-type",
-        default="auto",
-        choices=("auto", "classification", "regression"),
-        help="Task type (auto, classification, or regression).",
-    )
     cmp_parser.add_argument(
         "--metric", default=None, help="Explicit comparison metric (e.g. roc_auc, f1_macro, r2, rmse)."
     )
-    cmp_parser.add_argument("--test-size", type=float, default=0.25, help="Holdout fraction in [0.05, 0.50].")
     cmp_parser.add_argument("--repeats", type=int, default=10, help="Number of paired seed/window repeats.")
-    cmp_parser.add_argument("--seed", type=int, default=42, help="Base deterministic seed.")
     _add_common_output_args(cmp_parser)
 
 
@@ -320,10 +321,6 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _utc_timestamp() -> str:
-    return datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def _write_output_file(path: Path | None, payload: dict[str, Any]) -> None:
     if path is None:
         return
@@ -343,7 +340,7 @@ def _emit_payload(args: argparse.Namespace, payload: dict[str, Any]) -> bool:
 def _emit_error(
     message: str,
     *,
-    command: str = "audit",
+    command: str,
     emit_json: bool,
     exit_code: int = 2,
     include_timestamp: bool = True,
@@ -384,6 +381,15 @@ def _parse_csv_flags(raw_items: Sequence[str]) -> list[str]:
     return list(dict.fromkeys(cols))
 
 
+def _print_checks(checks: Sequence[Any], *, with_recommended_action: bool = False) -> None:
+    for chk in checks:
+        print(f"[{chk.status.value}] {chk.check_id}: {chk.message}")
+        if with_recommended_action and chk.status.value in {"FAIL", "WARN"}:
+            next_step = chk.details.get("recommended_action")
+            if next_step:
+                print(f"  Investigate: {next_step}")
+
+
 def _execute_cli(
     command: str,
     args: argparse.Namespace,
@@ -394,7 +400,7 @@ def _execute_cli(
 
     include_ts = not bool(args.no_timestamp)
     try:
-        return int(fn())
+        return int(fn(include_ts))
     except BundleVerificationError as exc:
         return _emit_error(
             str(exc),
@@ -404,7 +410,7 @@ def _execute_cli(
             include_timestamp=include_ts,
             output_path=args.output,
         )
-    except (FileNotFoundError, IsADirectoryError, OSError, ValueError, KeyError, UnstructuredInputError) as exc:
+    except (OSError, ValueError, KeyError, UnstructuredInputError) as exc:
         return _emit_error(
             str(exc),
             command=command,
@@ -427,9 +433,7 @@ def _execute_cli(
 
 
 def _run_audit_command(args: argparse.Namespace) -> int:
-    include_ts = not bool(args.no_timestamp)
-
-    def _run() -> int:
+    def _run(include_ts: bool) -> int:
         from caliper.audit import audit_to_dict, render_audit_html
         from caliper.audit import run_audit as _default_run_audit
         from caliper.fingerprint import input_metadata
@@ -469,22 +473,18 @@ def _run_audit_command(args: argparse.Namespace) -> int:
             args.html_path.parent.mkdir(parents=True, exist_ok=True)
             args.html_path.write_text(render_audit_html(payload), encoding="utf-8")
         if not _emit_payload(args, payload):
-            status_label = "PASS" if payload["passed"] else "FAIL"
+            status_label = (
+                "PASS" if payload["passed"] else ("INCONCLUSIVE" if payload["decision"] == "INCONCLUSIVE" else "FAIL")
+            )
             print(f"Caliper audit: {status_label} (train={len(train_df)}, test={len(test_df)})")
-            for check in results:
-                print(f"[{check.status.value}] {check.check_id}: {check.message}")
-                next_step = check.details.get("recommended_action")
-                if next_step and check.status.value in {"FAIL", "WARN"}:
-                    print(f"  Investigate: {next_step}")
+            _print_checks(results, with_recommended_action=True)
         return int(payload["exit_code"])
 
     return _execute_cli("audit", args, _run)
 
 
 def _run_evaluate_command(args: argparse.Namespace) -> int:
-    include_ts = not bool(args.no_timestamp)
-
-    def _run() -> int:
+    def _run(include_ts: bool) -> int:
         from caliper.evaluation import evaluate
         from caliper.policy import resolve_policy_path
 
@@ -508,23 +508,22 @@ def _run_evaluate_command(args: argparse.Namespace) -> int:
         )
         payload = report.to_dict(include_timestamp=include_ts)
         if not _emit_payload(args, payload):
-            status_label = "PASS" if report.passed else "FAIL"
+            status_label = (
+                "PASS" if report.passed else ("INCONCLUSIVE" if report.decision == "INCONCLUSIVE" else "FAIL")
+            )
             primary_val = report.metrics.get(report.primary_metric)
             print(
                 f"Caliper evaluate ({report.problem_type}, {report.model}, {report.strategy}): "
                 f"{status_label} | {report.primary_metric}={primary_val}"
             )
-            for check in report.results:
-                print(f"[{check.status.value}] {check.check_id}: {check.message}")
+            _print_checks(report.results)
         return int(report.exit_code)
 
     return _execute_cli("evaluate", args, _run)
 
 
 def _run_compare_splits_command(args: argparse.Namespace) -> int:
-    include_ts = not bool(args.no_timestamp)
-
-    def _run() -> int:
+    def _run(include_ts: bool) -> int:
         from caliper.evaluation import compare_splits
         from caliper.policy import resolve_policy_path
 
@@ -559,9 +558,7 @@ def _run_compare_splits_command(args: argparse.Namespace) -> int:
 
 
 def _run_drift_command(args: argparse.Namespace) -> int:
-    include_ts = not bool(args.no_timestamp)
-
-    def _run() -> int:
+    def _run(include_ts: bool) -> int:
         from caliper.drift import build_reference_profile, run_drift, save_reference_profile
         from caliper.policy import load_drift_policy, resolve_policy_path
 
@@ -624,8 +621,7 @@ def _run_drift_command(args: argparse.Namespace) -> int:
                 f"drifted={report.summary['drifted_features_count']}/{report.summary['common_features']}"
             )
             print(f"  Note: {report.performance_impact_note}")
-            for check in report.results:
-                print(f"[{check.status.value}] {check.check_id}: {check.message}")
+            _print_checks(report.results)
             drifted_recs = [f for f in report.features if f.get("drifted")]
             for rec in drifted_recs[:10]:
                 if rec.get("kind") == "numeric":
@@ -649,9 +645,7 @@ def _run_drift_command(args: argparse.Namespace) -> int:
 
 
 def _run_keygen_command(args: argparse.Namespace) -> int:
-    include_ts = not bool(args.no_timestamp)
-
-    def _run() -> int:
+    def _run(include_ts: bool) -> int:
         from caliper.bundle.signing import generate_ed25519_keypair
 
         entry = generate_ed25519_keypair(
@@ -681,9 +675,7 @@ def _run_keygen_command(args: argparse.Namespace) -> int:
 
 
 def _run_package_command(args: argparse.Namespace) -> int:
-    include_ts = not bool(args.no_timestamp)
-
-    def _run() -> int:
+    def _run(include_ts: bool) -> int:
         from caliper.bundle.packager import package_bundle
         from caliper.policy import resolve_policy_path
 
@@ -724,9 +716,7 @@ def _run_package_command(args: argparse.Namespace) -> int:
 
 
 def _run_verify_command(args: argparse.Namespace) -> int:
-    include_ts = not bool(args.no_timestamp)
-
-    def _run() -> int:
+    def _run(include_ts: bool) -> int:
         from caliper.bundle.verify import verify_bundle
 
         report = verify_bundle(
@@ -739,19 +729,14 @@ def _run_verify_command(args: argparse.Namespace) -> int:
         if not _emit_payload(args, payload):
             status_label = "PASS" if report.passed else "FAIL"
             print(f"Caliper verify ({status_label}): {report.bundle_path} (files={report.files_verified})")
-            for chk in report.results:
-                print(f"[{chk.status.value}] {chk.check_id}: {chk.message}")
+            _print_checks(report.results)
         return int(report.exit_code)
 
     return _execute_cli("verify", args, _run)
 
 
 def _run_release_command(args: argparse.Namespace) -> int:
-    include_ts = not bool(args.no_timestamp)
-
-    def _run() -> int:
-        if args.release_command != "check":
-            raise ValueError(f"Unsupported release subcommand: {args.release_command!r}")
+    def _run(include_ts: bool) -> int:
         from caliper.policy import resolve_policy_path
         from caliper.release import release_check
 
@@ -764,41 +749,35 @@ def _run_release_command(args: argparse.Namespace) -> int:
             output_path=decision_out,
             include_timestamp=include_ts,
         )
-        payload = report.to_dict(include_timestamp=include_ts)
         if args.emit_json:
-            print(json.dumps(payload, indent=2))
+            print(json.dumps(report.to_dict(include_timestamp=include_ts), indent=2))
         else:
             print(f"Caliper release check: {report.decision} (exit_code={report.exit_code})")
             for reason in report.reasons:
                 print(f"  - {reason}")
-            for chk in report.checks:
-                print(f"[{chk.status.value}] {chk.check_id}: {chk.message}")
+            _print_checks(report.checks)
         return int(report.exit_code)
 
     return _execute_cli("release-check", args, _run)
+
+
+_COMMAND_HANDLERS = {
+    "audit": _run_audit_command,
+    "evaluate": _run_evaluate_command,
+    "compare-splits": _run_compare_splits_command,
+    "drift": _run_drift_command,
+    "keygen": _run_keygen_command,
+    "package": _run_package_command,
+    "verify": _run_verify_command,
+    "release": _run_release_command,
+}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Entry point for the `caliper` CLI."""
     parser = _build_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
-    if args.command == "audit":
-        return _run_audit_command(args)
-    if args.command == "evaluate":
-        return _run_evaluate_command(args)
-    if args.command == "compare-splits":
-        return _run_compare_splits_command(args)
-    if args.command == "drift":
-        return _run_drift_command(args)
-    if args.command == "keygen":
-        return _run_keygen_command(args)
-    if args.command == "package":
-        return _run_package_command(args)
-    if args.command == "verify":
-        return _run_verify_command(args)
-    if args.command == "release":
-        return _run_release_command(args)
-    return 2
+    return _COMMAND_HANDLERS[args.command](args)
 
 
 def launch_ui(argv: Sequence[str] | None = None) -> int:
@@ -839,7 +818,7 @@ def launch_ui(argv: Sequence[str] | None = None) -> int:
         )
         return 2
 
-    proc = subprocess.run([sys.executable, "-m", "streamlit", "run", str(app_path), *extra_args])
+    proc = subprocess.run([sys.executable, "-m", "streamlit", "run", str(app_path), *extra_args], check=False)
     return int(proc.returncode)
 
 

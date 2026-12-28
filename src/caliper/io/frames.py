@@ -40,10 +40,6 @@ def decode_text_buffer(buffer: Any, max_bytes: int | None = None) -> str:
     return raw.decode("utf-8", errors="replace")
 
 
-def _decode_text_buffer(buffer: Any, max_bytes: int | None = None) -> str:
-    return decode_text_buffer(buffer, max_bytes=max_bytes)
-
-
 def _serialize_cell(value: Any) -> Any:
     if isinstance(value, np.ndarray):
         return json.dumps(value.tolist())
@@ -98,11 +94,14 @@ _sanitize_unhashable_cells = sanitize_unhashable_cells
 def _sanitize_formula_val(val: Any) -> Any:
     if not isinstance(val, str) or not val:
         return val
+    for ch in val:
+        if ch in ("\t", "\r"):
+            return f"'{val}"
+        if not ch.isspace():
+            break
     lstripped = val.lstrip()
     if not lstripped:
         return val
-    if val[0] in ("\t", "\r") or lstripped[0] in ("\t", "\r"):
-        return f"'{val}"
     if lstripped[0] in ("=", "+", "-", "@"):
         try:
             parsed = float(lstripped)

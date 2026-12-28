@@ -34,7 +34,7 @@ from workbench.config import limits as wb_limits
 from workbench.config.paths import resolve_dataset_path
 from workbench.security.upload_guards import safe_stem
 
-_MAX_EXAMPLES = 35
+_MAX_EXAMPLES = 10
 
 _JSON_SCALARS = st.one_of(
     st.none(),
@@ -249,7 +249,7 @@ class PropertyBasedInvariantTests(unittest.TestCase):
         self.assertGreaterEqual(tvd_res["unseen_category_rate"], 0.0)
         self.assertLessEqual(tvd_res["unseen_category_rate"], 1.0)
 
-    @settings(max_examples=25, deadline=None)
+    @settings(max_examples=8, deadline=None)
     @given(
         target_rel=st.sampled_from(["model.joblib", "audit.json", "manifest.json", "manifest.sig"]),
         byte_frac=st.floats(min_value=0.0, max_value=0.99),

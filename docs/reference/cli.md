@@ -41,6 +41,8 @@ caliper audit --train TRAIN --test TEST [options]
 | `--exclude-cols COL[,COL...]` | `[]` | Post-outcome or forbidden column(s) (comma-separated or repeatable). |
 | `--html HTML_PATH` | `None` | Write a standalone HTML audit summary. |
 
+> **Policy/SDK-only options:** `min_time_gap`, `allow_boundary_ties`, `max_duplicate_overlap_rate`, `max_conflicting_label_rows`, `max_shared_groups`, `max_future_leak_rows`, `max_null_rate`, and `promote_warnings` are configured via `caliper.toml` (`[audit]`) or the Python SDK (`caliper.audit(...)`).
+
 ### `caliper evaluate`
 
 Run leak-free outer split and CV evaluation, cross-fitted binary `sigmoid`/`isotonic` probability calibration (`uniform` or `quantile` ECE + `adaptive_ece`), OOF-frozen threshold tuning, dummy baselines, and bounded depth <= 2 worst-slice CIs.
@@ -59,7 +61,7 @@ caliper evaluate --data DATA --target TARGET [options]
 | `--id-col ID_COL` | `None` | Row identifier column excluded from features. |
 | `--exclude-cols COL[,COL...]` | `[]` | Forbidden/excluded column(s) (comma-separated or repeatable). |
 | `--slice-cols COL[,COL...]` | `[]` | Pre-specified cohort column(s) for worst-slice evaluation. |
-| `--model MODEL` | `default` | Estimator name (`logistic_regression`, `random_forest`, `gradient_boosting`, `decision_tree`, `ridge`, `linear_regression`). |
+| `--model MODEL` | `default` | Estimator name (`default` resolves to `logistic_regression` for classification or `ridge` for regression; also supports `random_forest`, `gradient_boosting`, `decision_tree`, `ridge_regression`, `linear_regression`). |
 | `--problem-type {auto,classification,regression}` | `auto` | Task type resolution mode. |
 | `--test-size TEST_SIZE` | `0.25` | Holdout fraction in `[0.05, 0.50]`. |
 | `--n-splits N_SPLITS` | `5` | Number of outer CV folds. |
@@ -95,6 +97,7 @@ Compare `--current` against `--reference` or a saved JSON `--profile` (`WARN` by
 
 ```text
 caliper drift [--reference REFERENCE | --profile PROFILE] --current CURRENT [options]
+caliper drift --reference REFERENCE --save-profile SAVE_PROFILE [options]
 ```
 
 | Flag | Default | Description |
@@ -139,7 +142,7 @@ caliper verify [--keyring KEYRING] [--allow-unsigned] bundle
 
 ### `caliper release check`
 
-Re-verify a release bundle and evaluate `[release]` rules (`required_checks`, `require_signature`, `fail_on_warning`, `inconclusive_exit_code`) to emit `APPROVED`, `REJECTED`, or `INCONCLUSIVE`.
+Re-verify a release bundle and evaluate `[release]` rules (`required_checks`, `require_signature`, `fail_on_warning`, `inconclusive_exit_code`) to emit `APPROVED`, `REJECTED`, or `INCONCLUSIVE`. Writes `release_decision.json` in the current working directory unless `--output` specifies a different destination.
 
 ```text
 caliper release check [--keyring KEYRING] bundle

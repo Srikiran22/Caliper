@@ -60,9 +60,6 @@ with col_metrics_card, st.container(border=True):
 
 tab_profiler, tab_filter, tab_dist = st.tabs(["Column Profiler", "Interactive Filter", "Distribution Snapshots"])
 
-# -----------------------------------------------------------------------------
-# TAB 1: COLUMN PROFILER & MISSINGNESS
-# -----------------------------------------------------------------------------
 with tab_profiler:
     with st.container(border=True):
         section_card_header(
@@ -114,7 +111,6 @@ with tab_profiler:
             hide_index=True,
         )
 
-        # Missingness bar chart
         cols_with_missing = prof_df[prof_df["Missing Count"] > 0]
         if not cols_with_missing.empty:
             fig_miss = px.bar(
@@ -131,9 +127,6 @@ with tab_profiler:
             st.success("Complete record matrix: zero missing values observed across all attributes.")
 
 
-# -----------------------------------------------------------------------------
-# TAB 2: INTERACTIVE SLICE & DICE FILTER
-# -----------------------------------------------------------------------------
 with tab_filter:
     with st.container(border=True):
         section_card_header("Interactive Row Filter", "Filter rows by numeric ranges or categorical values")
@@ -172,7 +165,7 @@ with tab_filter:
                             has_nulls = bool(df[fcol].isna().any())
                             null_label = "(Missing / Null)"
                             base_vals = sorted(df[fcol].dropna().astype(str).unique().tolist())
-                            unique_vals = [null_label] + base_vals if has_nulls else base_vals
+                            unique_vals = [null_label, *base_vals] if has_nulls else base_vals
                             chosen_vals = st.multiselect(f"{fcol}:", unique_vals, default=unique_vals)
                             if len(chosen_vals) < len(unique_vals):
                                 keep_nulls = null_label in chosen_vals
@@ -195,9 +188,6 @@ with tab_filter:
         st.dataframe(filtered_df.head(15), width="stretch", hide_index=True)
 
 
-# -----------------------------------------------------------------------------
-# TAB 3: DISTRIBUTION SNAPSHOTS
-# -----------------------------------------------------------------------------
 with tab_dist:
     num_cols = df.select_dtypes(include="number").columns.tolist()
     if num_cols:

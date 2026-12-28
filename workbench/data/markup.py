@@ -80,7 +80,7 @@ _DTD_BYTE_PATTERNS = [
 ]
 
 
-def _detect_xml_encoding(stream: io.BytesIO | io.IOBase | Any) -> str:
+def _detect_xml_encoding(stream: Any) -> str:
     pos = stream.tell() if hasattr(stream, "tell") else 0
     head = stream.read(4)
     if hasattr(stream, "seek"):
@@ -104,7 +104,7 @@ class _TranscodingStream:
         self.inc_dec = codecs.getincrementaldecoder(src_encoding)(errors="replace")
         self.buf = b""
 
-    def read(self, size=-1):
+    def read(self, size: int = -1) -> bytes:
         if size is None or size < 0:
             size = 65536
         while len(self.buf) < size:
@@ -122,7 +122,7 @@ class _TranscodingStream:
         return out
 
 
-def _reject_dtd(payload: bytes | bytearray | io.BytesIO | io.IOBase | Any) -> None:
+def _reject_dtd(payload: Any) -> None:
     def _prohibit(*_args, **_kwargs):
         raise ValueError(
             "XML datasets must not contain DTD/entity declarations "
@@ -155,7 +155,7 @@ def _reject_dtd(payload: bytes | bytearray | io.BytesIO | io.IOBase | Any) -> No
                         except ValueError:
                             raise
                         except Exception as exc:
-                            logger.debug("suppressed error in %s: %s", "_start_element", exc)
+                            logger.debug("suppressed error in %s: %s", "_reject_dtd", exc)
                     break
                 raw_bytes = chunk if isinstance(chunk, bytes) else chunk.encode("utf-8", errors="ignore")
                 data_to_check = overlap + raw_bytes
@@ -171,14 +171,14 @@ def _reject_dtd(payload: bytes | bytearray | io.BytesIO | io.IOBase | Any) -> No
                     except ValueError:
                         raise
                     except Exception as exc:
-                        logger.debug("suppressed error in %s: %s", "_start_element", exc)
+                        logger.debug("suppressed error in %s: %s", "_reject_dtd", exc)
         finally:
             if hasattr(stream, "seek"):
                 stream.seek(pos)
         return
 
 
-def _read_xml_from_buffer(buffer: io.BytesIO | io.IOBase | Any, nrows: int | None = None) -> pd.DataFrame:
+def _read_xml_from_buffer(buffer: Any, nrows: int | None = None) -> pd.DataFrame:
     buffer.seek(0)
     enc = _detect_xml_encoding(buffer)
     _reject_dtd(buffer)
@@ -343,7 +343,7 @@ def _read_html_from_buffer(buffer: io.BytesIO | io.IOBase | Any, nrows: int | No
     rows = best_table[1:]
     if nrows is not None and len(rows) > nrows:
         rows = rows[:nrows]
-    width = max(len(row) for row in [header] + rows) if rows else len(header)
+    width = max(len(row) for row in [header, *rows]) if rows else len(header)
     header += [f"column_{i}" for i in range(len(header), width)]
     normalized = [row + [""] * (width - len(row)) for row in rows]
     return normalize_and_deduplicate_columns(pd.DataFrame(normalized, columns=header))

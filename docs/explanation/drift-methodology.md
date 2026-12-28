@@ -22,3 +22,5 @@ Opting into `--multivariate` trains a deterministic 5-fold cross-validated class
 ## 4. Non-blocking default vs. critical features
 
 By default, covariate drift returns `CheckStatus.WARN` (`exit_code = 0`) and records `performance_impact_note` explaining that $P(X)$ drift without ground-truth current labels cannot quantify $P(Y \mid X)$ accuracy loss. Set `drift.fail_on_drift = true` or declare mission-critical columns in `drift.critical_features` to fail gates immediately.
+
+**See also:** [Tutorial: Drift Detection](../tutorials/drift-detection.md) · [Statistical Validation](statistical-validation.md) · [Configuration Reference](../reference/configuration.md)

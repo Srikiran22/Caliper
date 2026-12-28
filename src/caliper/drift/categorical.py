@@ -19,7 +19,7 @@ def compute_tvd_and_novelty(
 ) -> dict[str, Any]:
     """Compute categorical Total Variation Distance, Pearson homogeneity p-value, and novelty."""
     cur_non_null = cur_series.dropna().astype(str)
-    cur_total = int(len(cur_non_null))
+    cur_total = len(cur_non_null)
     ref_counts_series: pd.Series | None = None
 
     if isinstance(ref_source, Mapping):

@@ -1,4 +1,4 @@
-"""Tests for Phase 5: Ed25519 bundles, canary tamper rejection, model cards, and release check."""
+"""Tests for Ed25519 bundles, canary tamper rejection, model cards, and release check."""
 
 from __future__ import annotations
 
@@ -923,3 +923,71 @@ class Phase5ReleaseBundleTests(unittest.TestCase):
                 release_mod.verify_bundle_with_evidence = orig_verify  # type: ignore[assignment]
             self.assertEqual(rel_toctou.decision, "APPROVED")
             self.assertEqual(rel_toctou.exit_code, 0)
+
+    def test_verify_bundle_rejects_malformed_digests_and_boolean_sizes(self):
+        from caliper.bundle.manifest import canonical_json_bytes
+        from caliper.bundle.verify import verify_bundle
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bundle_dir = Path(tmp) / "bad_bundle"
+            bundle_dir.mkdir()
+            artifact = bundle_dir / "artifact.txt"
+            artifact.write_bytes(b"x")
+            valid_sha = "a" * 64
+
+            cases = [
+                {"path": "artifact.txt", "sha256": "é" * 64, "size": 1},
+                {"path": "artifact.txt", "sha256": 12345, "size": 1},
+                {"path": "artifact.txt", "sha256": "not-hex", "size": 1},
+                {"path": "artifact.txt", "sha256": valid_sha, "size": True},
+                {"path": "artifact.txt", "sha256": valid_sha, "size": False},
+                {"path": "artifact.txt", "sha256": valid_sha, "size": -1},
+            ]
+            for file_entry in cases:
+                manifest = {"schema_version": "1.1", "files": [file_entry]}
+                (bundle_dir / "manifest.json").write_bytes(canonical_json_bytes(manifest))
+                report = verify_bundle(bundle_dir, require_signature=False, include_timestamp=False)
+                self.assertFalse(report.passed, f"Expected failure for {file_entry!r}")
+                self.assertEqual(report.exit_code, 4, f"Expected exit_code 4 for {file_entry!r}")
+                self.assertEqual(report.results[-1].check_id, "manifest_hashes")
+
+    def test_verify_manifest_signature_rejects_non_canonical_base64_padding(self):
+        import base64
+
+        from caliper.bundle.signing import (
+            BundleVerificationError,
+            generate_ed25519_keypair,
+            load_private_signing_key,
+            sign_manifest_bytes,
+            verify_manifest_signature,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            priv_p = root / "priv.pem"
+            kr_p = root / "keyring.json"
+            generate_ed25519_keypair("k-pad", priv_p, keyring_path=kr_p)
+
+            manifest_bytes = b'{"files":[],"schema_version":"1.1"}\n'
+            priv_key = load_private_signing_key(priv_p)
+            sig_bytes = sign_manifest_bytes(manifest_bytes, priv_key, key_id="k-pad")
+            sig_doc = json.loads(sig_bytes.decode("utf-8"))
+            sig_raw = base64.b64decode(sig_doc["signature"], validate=True)
+
+            # Flip an unused trailing padding bit in the 86th base64 character (still decodes to same 64 bytes).
+            b64_chars = list(sig_doc["signature"])
+            alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+            idx = alphabet.index(b64_chars[-3])
+            b64_chars[-3] = alphabet[idx ^ 1]
+            tampered_b64 = "".join(b64_chars)
+            self.assertEqual(base64.b64decode(tampered_b64, validate=True), sig_raw)
+
+            sig_doc["signature"] = tampered_b64
+            tampered_sig_bytes = (json.dumps(sig_doc, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
+            with self.assertRaisesRegex(BundleVerificationError, "Non-canonical base64"):
+                verify_manifest_signature(
+                    manifest_bytes,
+                    tampered_sig_bytes,
+                    manifest_key_id="k-pad",
+                    keyring_path=kr_p,
+                )

@@ -14,7 +14,10 @@ When a dataset contains repeated observations per entity (multiple clinical reco
 In forecasting, credit risk, churn, and fraud detection, production inference runs at timestamp $t_{\text{pred}}$ on history before outcomes settle at $t_{\text{label\_end}}$. Naive random splitting leaks future regime behavior and delayed labels backward into training folds.
 
 - **Ordering:** `check_temporal_leakage()` rejects boolean or non-finite timestamps, normalizes mixed timezones to UTC, and enforces $\max(t_{\text{train}}) < \min(t_{\text{test}})$ (disallowing boundary ties unless `allow_boundary_ties = true`).
-- **Embargoes & delayed labels:** Setting `min_time_gap` (e.g. `"7d"`) and `label_end_col` requires training observations and settled label windows to finish before the earliest test cutoff minus the embargo margin.
+- **Embargoes & delayed labels:** Setting `min_time_gap` (e.g. `"7d"`, configured in `caliper.toml` or the Python SDK) and `label_end_col` requires training observations and settled label windows to finish before the earliest test cutoff minus the embargo margin.
 - **Cross-validation:** `TimeSeriesSplit` in `caliper.splitting.collect_oof_predictions()` excludes initial unvalidated prefix blocks from `oof_indices` instead of fabricating probabilities.
 
-See [Statistical & ML Methodology](../METHODOLOGY.md) for canonical check sufficiency thresholds.
+!!! tip "Configuring split boundaries"
+    See [How to Choose Group and Temporal Split Strategies](../how-to/group-and-temporal-splits.md) for CLI and `caliper.toml` examples.
+
+**See also:** [Statistical & ML Methodology](../METHODOLOGY.md) · [Optimism & Confidence Intervals](optimism-and-confidence-intervals.md) · [Checks Catalog](../reference/checks.md)

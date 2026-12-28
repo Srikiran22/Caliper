@@ -1,18 +1,20 @@
-# Citation Instructions
+# Citation
 
-Citation metadata is maintained in `CITATION.cff` at the repository root.
+Citation metadata is maintained in `CITATION.cff` at the repository root. You can also use GitHub's **Cite this repository** button directly.
 
-## Citing Caliper
+## BibTeX
 
 ```bibtex
 @software{caliper_2026,
-  author       = {Srikiran},
-  title        = {Caliper},
-  version      = {3.0.0},
-  year         = {2026},
-  license      = {MIT},
-  url          = {https://github.com/Srikiran22/Caliper}
+  author  = {Srikiran},
+  title   = {Caliper},
+  version = {3.0.0},
+  year    = {2026},
+  license = {MIT},
+  url     = {https://github.com/Srikiran22/Caliper}
 }
 ```
 
-Or use GitHub's built-in **Cite this repository** button powered by `CITATION.cff`.
+## Plain Text / APA
+
+> Srikiran. (2026). *Caliper* (Version 3.0.0) [Computer software]. https://github.com/Srikiran22/Caliper

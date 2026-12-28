@@ -17,4 +17,6 @@ Predicted class probabilities from ensembles and boosted trees can drift from tr
 ## 3. Sufficiency & applicability rules
 
 - **Binary only:** Multiclass classification, regression, and estimators without `predict_proba` return `CheckStatus.NOT_APPLICABLE`.
-- **Minimum positive & holdout noise-floor support:** If any outer training fold has fewer positive labels than `[evaluation].min_calibration_positives` (default `50`), **or** the holdout split has $< 5$ positives/negatives or `expected_null_ece_noise >= policy.max_ece`, calibration emits `CheckStatus.SKIPPED` (`sufficient_evidence = false`, yielding `INCONCLUSIVE` in strict release gates rather than noise-driven failures).
+- **Minimum positive & holdout noise-floor support:** If any outer training fold has fewer positive labels than `[evaluation].min_calibration_positives` (default `50`), **or** the holdout split has `< 5` positives/negatives or `expected_null_ece_noise >= policy.max_ece`, calibration emits `CheckStatus.SKIPPED` (`sufficient_evidence = false`, yielding `INCONCLUSIVE` in strict release gates rather than noise-driven failures).
+
+**See also:** [Tutorial: Calibration & Slice Evaluation](../tutorials/calibration-and-slices.md) · [Statistical Validation](statistical-validation.md) · [Configuration Reference](../reference/configuration.md)

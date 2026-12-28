@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import inspect
+from collections.abc import Callable, Sequence
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -20,6 +22,8 @@ from sklearn.linear_model import LinearRegression, LogisticRegression, Ridge
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.tree import DecisionTreeClassifier, DecisionTreeRegressor
+
+from caliper.io.limits import ML_MAX_TRAIN_CELLS
 
 _CLASSIFIER_FACTORIES: dict[str, Callable[[int], BaseEstimator]] = {
     "logistic_regression": lambda seed: LogisticRegression(max_iter=1000, random_state=seed, class_weight="balanced"),
@@ -122,11 +126,21 @@ def prepare_target_series(df: pd.DataFrame, target_col: str, problem_type: str) 
         return y.astype(float)
 
     raw_y = df[target_col]
-    try:
-        num_y = pd.to_numeric(raw_y, errors="raise")
-        y = num_y.astype(int) if bool((num_y % 1 == 0).all()) else raw_y.astype(str)
-    except (ValueError, TypeError):
+    if pd.api.types.is_bool_dtype(raw_y):
         y = raw_y.astype(str)
+    else:
+        non_null_str = raw_y.dropna().astype(str).str.strip()
+        has_leading_zero_code = bool(
+            (pd.api.types.is_string_dtype(raw_y) or raw_y.dtype == object) and non_null_str.str.match(r"^0\d+$").any()
+        )
+        if has_leading_zero_code:
+            y = raw_y.astype(str)
+        else:
+            try:
+                num_y = pd.to_numeric(raw_y, errors="raise")
+                y = num_y.astype(int) if bool((num_y % 1 == 0).all()) else raw_y.astype(str)
+            except (ValueError, TypeError):
+                y = raw_y.astype(str)
 
     if y.nunique() < 2:
         raise ValueError("Classification requires at least two distinct target classes.")
@@ -162,6 +176,31 @@ def non_finite_columns(frame: pd.DataFrame, columns: list[str]) -> list[str]:
             if len(vals) > 0 and not np.isfinite(vals).all():
                 bad.append(col)
     return bad
+
+
+def enforce_encoded_cell_limit(
+    n_rows: int,
+    frame: pd.DataFrame,
+    numeric_features: Sequence[str],
+    categorical_features: Sequence[str],
+    *,
+    max_cells: int | None = None,
+) -> None:
+    """Reject dense one-hot matrices whose estimated cell count exceeds ``max_cells``."""
+    limit = ML_MAX_TRAIN_CELLS if max_cells is None else max_cells
+    estimated_encoded_columns = len(numeric_features) + sum(
+        max(int(frame[col].nunique(dropna=True)), 1) for col in categorical_features
+    )
+    estimated_cells = int(n_rows) * estimated_encoded_columns
+    if estimated_cells > limit:
+        high_card = [col for col in categorical_features if frame[col].nunique(dropna=True) > 50]
+        hint = f" (high-cardinality features: {', '.join(high_card)})" if high_card else ""
+        raise ValueError(
+            f"Training on {n_rows:,} rows with estimated {estimated_encoded_columns:,} "
+            f"encoded features ({estimated_cells:,} cells) exceeds the "
+            f"{limit:,}-cell safety limit{hint}. One-hot encoding would risk memory "
+            "exhaustion. Sample the dataset, reduce features, or drop high-cardinality categories."
+        )
 
 
 def build_preprocessor(numeric_features: list[str], categorical_features: list[str]) -> ColumnTransformer:
@@ -206,12 +245,20 @@ def build_estimator_factory(
         )
 
     if callable(model):
-        try:
+        sig = inspect.signature(model)
+        positional = [
+            p
+            for p in sig.parameters.values()
+            if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        ]
+        has_var_pos = any(p.kind == inspect.Parameter.VAR_POSITIONAL for p in sig.parameters.values())
+        takes_seed = has_var_pos or len(positional) >= 1
+        if takes_seed:
             probe = model(seed)  # type: ignore[call-arg]
-            zero_arg: Callable[[], Any] = lambda: model(seed)  # type: ignore[call-arg]  # noqa: E731
-        except TypeError:
+            zero_arg: Callable[[], Any] = partial(model, seed)  # type: ignore[call-arg]
+        else:
             probe = model()  # type: ignore[call-arg]
-            zero_arg = lambda: model()  # type: ignore[call-arg]  # noqa: E731
+            zero_arg = partial(model)
         if isinstance(probe, Pipeline):
             return zero_arg, type(probe[-1]).__name__
         label = type(probe).__name__

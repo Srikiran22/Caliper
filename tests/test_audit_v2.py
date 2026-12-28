@@ -1,4 +1,4 @@
-"""Tests for Phase 2 Audit v2 checks, splitting strategies, policy rules, and HTML output."""
+"""Tests for Audit v2 checks, splitting strategies, policy rules, and HTML output."""
 
 from __future__ import annotations
 
@@ -538,6 +538,80 @@ class TemporalV2ContractProxySchemaTests(unittest.TestCase):
         self.assertEqual(res.status, CheckStatus.WARN)
         self.assertAlmostEqual(res.metric, 0.92, places=2)
         self.assertEqual(res.threshold, 0.90)
+
+    def test_temporal_audit_auxiliary_nulls_emit_skipped_or_warn_and_track_coverage(self) -> None:
+        from caliper import CheckStatus
+        from caliper.audit import check_temporal_leakage
+
+        tr_all_null_label = pd.DataFrame(
+            {
+                "obs": ["2025-01-01", "2025-01-02"],
+                "label_end": [None, None],
+            }
+        )
+        te = pd.DataFrame({"obs": ["2025-01-10", "2025-01-11"]})
+        res_skip = check_temporal_leakage(tr_all_null_label, te, time_col="obs", label_end_col="label_end")
+        self.assertEqual(res_skip.status, CheckStatus.SKIPPED)
+        self.assertFalse(res_skip.sufficient_evidence)
+
+        # Partial auxiliary nulls exceeding max_null_rate emit WARN and record evaluated counts
+        tr_partial = pd.DataFrame(
+            {
+                "obs": ["2025-01-01", "2025-01-02", "2025-01-03", "2025-01-04"],
+                "pred": ["2025-01-02", None, None, None],
+                "label_end": ["2025-01-03", None, None, None],
+            }
+        )
+        te_partial = pd.DataFrame(
+            {
+                "obs": ["2025-01-10", "2025-01-11"],
+                "pred": ["2025-01-11", "2025-01-12"],
+            }
+        )
+        res_warn = check_temporal_leakage(
+            tr_partial,
+            te_partial,
+            time_col="obs",
+            prediction_time_col="pred",
+            label_end_col="label_end",
+            max_null_rate=0.50,
+        )
+        self.assertEqual(res_warn.status, CheckStatus.WARN)
+        self.assertEqual(res_warn.details["prediction_time_train_null_rows"], 3)
+        self.assertEqual(res_warn.details["prediction_time_train_evaluated_rows"], 1)
+        self.assertEqual(res_warn.details["label_end_train_null_rows"], 3)
+        self.assertEqual(res_warn.details["label_end_evaluated_rows"], 1)
+
+    def test_group_leakage_combined_threshold_and_message_consistency(self):
+        from caliper import CheckStatus
+        from caliper.audit import check_group_leakage
+
+        # 1 group shared between train/test ("g1") and 1 distinct group shared across folds ("g2"):
+        # combined leaked groups = 2 > max_shared_groups=1 -> must FAIL and report both modes.
+        train_df = pd.DataFrame(
+            {
+                "gid": ["g1", "g2", "g2", "g3", "g4"],
+                "fold": [0, 0, 1, 1, 2],
+                "x": [1, 2, 3, 4, 5],
+            }
+        )
+        test_df = pd.DataFrame({"gid": ["g1", "g9"], "x": [6, 7]})
+        res = check_group_leakage(train_df, test_df, group_col="gid", folds_col="fold", max_shared_groups=1)
+        self.assertEqual(res.status, CheckStatus.FAIL)
+        self.assertEqual(res.metric, 2)
+        self.assertEqual(res.threshold, 1)
+        self.assertIn("shared group(s) across train and test", res.message)
+        self.assertIn("leaking across CV folds", res.message)
+
+        # When both modes individually exceed max_shared_groups=0, both are reported in message
+        res_both = check_group_leakage(train_df, test_df, group_col="gid", folds_col="fold", max_shared_groups=0)
+        self.assertEqual(res_both.status, CheckStatus.FAIL)
+        self.assertIn("shared group(s) across train and test", res_both.message)
+        self.assertIn("leaking across CV folds", res_both.message)
+
+        # Skipped message avoids CLI-specific --group-col wording
+        res_skip = check_group_leakage(train_df, test_df, group_col=None)
+        self.assertNotIn("--group-col", res_skip.message)
 
 
 if __name__ == "__main__":

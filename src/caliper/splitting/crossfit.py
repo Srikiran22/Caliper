@@ -221,16 +221,14 @@ def collect_oof_predictions(
     """
     notes: list[str] = []
     if problem_type == "Classification":
-        resolved_classes = (
-            list(classes)
-            if classes is not None
-            else sorted(pd.Series(y).dropna().unique().tolist(), key=lambda v: (str(type(v)), str(v)))
-        )
-        try:
-            if classes is None:
-                resolved_classes = sorted(pd.Series(y).dropna().unique().tolist())
-        except TypeError:
-            pass
+        if classes is not None:
+            resolved_classes = list(classes)
+        else:
+            unique_vals = pd.Series(y).dropna().unique().tolist()
+            try:
+                resolved_classes = sorted(unique_vals)
+            except TypeError:
+                resolved_classes = sorted(unique_vals, key=lambda v: (str(type(v)), str(v)))
     else:
         resolved_classes = []
 
@@ -335,8 +333,8 @@ def collect_oof_predictions(
         fold_metrics.append(
             {
                 "fold": fold_num,
-                "train_rows": int(len(train_idx)),
-                "val_rows": int(len(val_idx)),
+                "train_rows": len(train_idx),
+                "val_rows": len(val_idx),
                 "val_positives": _positive_count(y_val, positive_class) if resolved_classes else None,
             }
         )

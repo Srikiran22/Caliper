@@ -2,13 +2,10 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-from workbench.config.logging import get_logger
 from workbench.data.eda import assess_normality, calculate_anova, calculate_vif, compute_outlier_summary
 from workbench.data.sampling import sample_for_analysis
 from workbench.ui.session import dataframe_fingerprint, render_sidebar, select_working_dataset
 from workbench.ui.theme import metric_card, page_header, section_card_header
-
-logger = get_logger("EDA")
 
 page_header(
     "Statistical Diagnostics",
@@ -52,9 +49,6 @@ tab_univariate, tab_corr, tab_vif, tab_outliers, tab_hypothesis = st.tabs(
     ]
 )
 
-# -----------------------------------------------------------------------------
-# TAB 1: UNIVARIATE & NORMALITY
-# -----------------------------------------------------------------------------
 with tab_univariate:
     with st.container(border=True):
         section_card_header(
@@ -96,7 +90,7 @@ with tab_univariate:
             st.dataframe(stats_df, width="stretch", hide_index=True)
 
         if cat_cols:
-            st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
+            st.space("small")
             section_card_header("Categorical Dimension Cardinality", "Unique levels and top frequency metrics")
             cat_summary = []
             for c in cat_cols:
@@ -114,9 +108,6 @@ with tab_univariate:
             st.dataframe(pd.DataFrame(cat_summary), width="stretch", hide_index=True)
 
 
-# -----------------------------------------------------------------------------
-# TAB 2: CORRELATION & COVARIANCE
-# -----------------------------------------------------------------------------
 with tab_corr:
     with st.container(border=True):
         section_card_header(
@@ -139,10 +130,13 @@ with tab_corr:
             cols_to_corr = corr_sub_cols if corr_sub_cols else num_cols
             corr_matrix = analysis_df[cols_to_corr].corr(method=method_key)
 
-            st.dataframe(
-                corr_matrix.style.background_gradient(cmap="coolwarm", vmin=-1.0, vmax=1.0).format("{:.3f}"),
-                width="stretch",
-            )
+            try:
+                corr_styled = corr_matrix.style.background_gradient(cmap="coolwarm", vmin=-1.0, vmax=1.0).format(
+                    "{:.3f}"
+                )
+            except ImportError:
+                corr_styled = corr_matrix.style.format("{:.3f}")
+            st.dataframe(corr_styled, width="stretch")
 
             # Top positive and negative correlations
             corr_unstack = corr_matrix.where(np.triu(np.ones(corr_matrix.shape), k=1).astype(bool)).unstack().dropna()
@@ -159,9 +153,6 @@ with tab_corr:
                         st.markdown(f"- `{f1}` ↔ `{f2}`: **r = {r:+.3f}**")
 
 
-# -----------------------------------------------------------------------------
-# TAB 3: MULTICOLLINEARITY (VIF)
-# -----------------------------------------------------------------------------
 with tab_vif, st.container(border=True):
     section_card_header(
         "Variance Inflation Factor (VIF) Diagnostic",
@@ -185,9 +176,6 @@ with tab_vif, st.container(border=True):
                 st.dataframe(vif_state["df"], width="stretch", hide_index=True)
 
 
-# -----------------------------------------------------------------------------
-# TAB 4: OUTLIER & DISTRIBUTION DIAGNOSTICS
-# -----------------------------------------------------------------------------
 with tab_outliers, st.container(border=True):
     section_card_header(
         "Tukey's IQR & Z-Score Outlier Diagnostics",
@@ -214,9 +202,6 @@ with tab_outliers, st.container(border=True):
         st.dataframe(outlier_df, width="stretch", hide_index=True)
 
 
-# -----------------------------------------------------------------------------
-# TAB 5: GROUP HYPOTHESIS TESTING
-# -----------------------------------------------------------------------------
 with tab_hypothesis, st.container(border=True):
     section_card_header(
         "Statistical Hypothesis Testing Across Groups",

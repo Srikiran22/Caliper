@@ -1,6 +1,6 @@
-# Architecture decision records
+# Architecture Decision Records
 
-Each record moves from Proposed to Accepted, and later to Superseded or Deprecated if a newer ADR replaces it. Existing records stay for historical context.
+Architecture Decision Records (ADRs) capture significant design trade-offs with their context, rationale, consequences, and verification strategy. Records progress from **Proposed** to **Accepted**, and later **Superseded** or **Deprecated** if replaced; existing records are retained for historical traceability.
 
 ## Index
 
@@ -16,3 +16,9 @@ Each record moves from Proposed to Accepted, and later to Superseded or Deprecat
 | [ADR-008](0008-lean-headless-packaging-and-extras.md) | Lean headless `caliper` distribution with optional UI and data extras | Accepted | 2026-12-05 |
 | [ADR-009](0009-ed25519-bundle-manifest-and-release-gate.md) | Ed25519 signed release manifests, RFC 8785 digests, and joblib serialization policy | Accepted | 2026-12-05 |
 | [ADR-010](0010-workbench-application-layer.md) | Domain-structured `workbench/` application layer replacing `utils/` | Accepted | 2026-12-05 |
+
+## Adding a New ADR
+
+1. Copy the next sequence number (`0011-<short-slug>.md`).
+2. Include the five required sections verified by `tests/test_documentation.py`: `## Status`, `## Context`, `## Decision`, `## Consequences`, and `## Verification`.
+3. Register the new record in the index table above and in `mkdocs.yml`.

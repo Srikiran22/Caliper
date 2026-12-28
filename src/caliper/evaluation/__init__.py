@@ -13,6 +13,8 @@ from caliper.evaluation.thresholds import (
     infer_default_positive_class,
     resolve_positive_class,
     select_oof_threshold,
+    validate_binary_threshold,
+    validate_probability_array,
 )
 
 __all__ = [
@@ -29,4 +31,6 @@ __all__ = [
     "infer_default_positive_class",
     "resolve_positive_class",
     "select_oof_threshold",
+    "validate_binary_threshold",
+    "validate_probability_array",
 ]
