@@ -4,8 +4,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
-- Hardened `release_check()` policy verification and verify-to-parse byte capture, temporal audit coverage, target-proxy threshold reporting, and small-sample window edge cases.
-- Fixed string-timestamp sorting (`evaluate`, `compare-splits`, `time_holdout_split`, Workbench), added SDK-wide encoded-cell RAM budgets, unified binary threshold/probability/calibration validation, preserved missingness separately from literal `"nan"` in categorical encoding, and converted standalone inference export into a streaming, parity-tested template with explicit datetime parsing and strict `positive_class` resolution.
+### Security
+- Removed implicit local file copying from untrusted `evaluation.json` `policy.path` in `caliper.bundle.package_bundle()` (requires explicit `policy_path`).
+- Hardened `load_keyring()` to reject duplicate `key_id` entries (preventing silent un-revocation) and required non-empty matching `manifest.signing.key_id` whenever `manifest.sig` is present.
+- Strictly validated `sufficient_evidence`, `check_version`, `metric`, and `threshold` types in `release_check()` so malformed string values cannot bypass `INCONCLUSIVE` gates.
+- Moved `workflow_dispatch` inputs into step `env:` in `.github/workflows/docs.yml`, excluded local signing keys/caches in `.dockerignore`, and tightened TestPyPI verification and prerelease gating in `.github/workflows/release.yml`.
+
+### Fixed
+- Fixed pandas 3.x mixed-timezone parsing in `check_temporal_leakage()`, `datetime64` conversion in multivariate drift, pre-1677 timestamp handling in `parse_temporal_sort_key()`, and 1-row `time_holdout_split()` bounds.
+- Preserved `time_col` lookahead failure detection when optional auxiliary temporal columns (`prediction_time_col`, `label_end_col`) are all-null, while returning `SKIPPED` when no lookahead violation occurs.
+- Fixed chunk-boundary JSON number splitting in `caliper.io.json_stream`, `UnicodeDecodeError` propagation in header width inspection, negative `max_rows` validation, and empty-list JSON ambiguity handling.
+- Fixed `CategoricalDtype` `fillna("Unknown")`, `±inf` handling in scaling/power/outlier helpers, small-sample/singleton-class crashes in `compute_mutual_information()`, and missing optional `[data]`/`[report]` guards in Workbench pages.
+- Replaced deprecated Streamlit `use_container_width=True` calls with `width="stretch"` and removed `pypdf` from `test_batch_report_privacy_propagation` in favor of stdlib `zlib` + `base64.a85decode`.
+- Fixed Python 3.11 `mypy` stream typing across `caliper.io` and `workbench.data.markup`, and removed unsupported `semver-major-days` under `github-actions` in `.github/dependabot.yml`.
+- Fixed string-timestamp sorting (`evaluate`, `compare-splits`, `time_holdout_split`, Workbench), added SDK-wide encoded-cell RAM budgets, unified binary threshold/probability/calibration validation, preserved missingness separately from literal `"nan"` in categorical encoding, and converted standalone inference export into a streaming, parity-tested template.
+
+### Changed
+- Renamed `conflicting_labels` detail key `train_internal_conflict_keys` to `train_internal_conflict_rows` to match its row-count semantics.
+- Updated CLI human output to print `INCONCLUSIVE` distinctly from `FAIL` (preserving `PASS` / `FAIL`).
+- Aligned documentation across `README.md`, `CONTRIBUTING.md`, `SECURITY.md`, `docs/`, and `examples/` with `v3.0.0` behavior, CLI flags, bundle contents, and CI jobs.
 
 ## [3.0.0] - 2026-12-06
 

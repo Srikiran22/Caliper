@@ -13,7 +13,7 @@ pip install ".[data,security]" # Adds Parquet and Excel (.xlsx / .xls) support
 ```
 
 !!! note "Distribution boundary"
-    Installing `caliper` bundles only `src/caliper/` (`caliper` and `caliper-ui`). `app.py`, `pages/`, and `workbench/` stay in the source checkout.
+    Install from a source checkout or built wheel (PyPI distribution naming is tracked in [Release Guide](../developer/releasing.md)). Installing `caliper` bundles only `src/caliper/` (`caliper` and `caliper-ui`); `app.py`, `pages/`, and `workbench/` stay in the source checkout.
 
 ## Contributor / Workbench environment
 

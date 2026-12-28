@@ -22,3 +22,5 @@ To avoid overfitting noise across dozens of tiny sub-cohorts:
 
 - **Multiple-comparison control (`fwer_adjusted = True` when $K > 1$):** Evaluating $K > 1$ candidate slices simultaneously uses a centered Studentized **Westfall-Young max-T** critical value computed across the shared bootstrap resamples (`simultaneous_critical_z`, leaving $K = 1$ unchanged and still reporting raw `marginal_ci_low` / `marginal_ci_high`).
 - **Cluster resampling & finite-cluster adjustment:** When `strategy="group"` (or `groups` contains $\ge 2$ distinct entity IDs), bootstrap resampling draws **whole entity groups** (`bootstrap_unit = "group"`) and scales standard errors with finite-cluster Student-$t$ factor $\sqrt{G_s / (G_s - 1)} \cdot (t_{0.975, G_s - 1} / z_{0.975})$ so small cluster counts do not under-cover.
+
+**See also:** [Tutorial: Calibration & Slice Evaluation](../tutorials/calibration-and-slices.md) · [Statistical Validation](statistical-validation.md) · [Configuration Reference](../reference/configuration.md)

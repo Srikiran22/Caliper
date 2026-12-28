@@ -15,3 +15,5 @@ A naive comparison between a random split on all $N$ rows and the last rolling w
 
 - Because rolling windows share records across nearby time cutoffs, `overlap_hac_t` remains conservative/noisy when very few windows or high `window_overlap_fraction` values are tested.
 - Fewer than 2 completed paired two-class/regression repeats abort fail-closed as `INCONCLUSIVE` (`exit_code = 1`) rather than reporting point differences without uncertainty intervals.
+
+**See also:** [Grouped & Temporal Validation Theory](grouped-and-temporal-validation.md) · [Statistical Validation](statistical-validation.md) · [CLI Reference](../reference/cli.md)

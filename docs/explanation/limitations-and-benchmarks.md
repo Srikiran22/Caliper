@@ -15,3 +15,5 @@ Measured directly in [`BENCHMARKS.md`](../BENCHMARKS.md) (`0/96` on `F7` and `0/
 - **Frozen cross-platform fixtures:** Benchmark datasets live offline as canonical LF CSVs under `benchmarks/data/` paired with TOML specs recording SHA-256 dataset checksums, feature provenance vs. generated group/time columns.
 - **Separated negative controls:** Hard audit false-failure rates (`N1_iid_no_shift` `0/96` and `N2_grouped_temporal_clean_split` `0/96`, using domain duplicate tolerance `max_duplicate_overlap_rate = 0.002` on quantized `uci_bike_sharing`) are separated cleanly from non-blocking statistical drift warnings (`6/96` IID null warnings at `fdr_alpha = 0.05`; `35/96` real cohort/window differences across disjoint grouped splits).
 - **Scale envelope:** Benchmark probes span `195`–`17,379` row datasets (`20` seeds for `<10k` datasets, `8` seeds for `>=10k` datasets, giving `88–96` trials per fault) paired with stress probes (`10k`–`500k` rows) for ingestion/audit throughput.
+
+**See also:** [Measured Benchmarks](../BENCHMARKS.md) · [External Comparison](../benchmarks/external-comparison.md) · [Independent Evaluation Kit](../benchmarks/independent-evaluation.md)

@@ -3,6 +3,7 @@
 Caliper catches validation leakage and distribution issues in tabular ML workflows and outputs an `APPROVED`, `REJECTED`, or `INCONCLUSIVE` release decision you can enforce in CI.
 
 [![CI](https://github.com/Srikiran22/Caliper/actions/workflows/ci.yml/badge.svg)](https://github.com/Srikiran22/Caliper/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-MkDocs_Material-blue.svg)](https://srikiran22.github.io/Caliper/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -96,11 +97,11 @@ Details: [SECURITY.md](SECURITY.md), [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
 ### Headless SDK & CLI
 
 ```bash
-pip install .                  # core headless CLI
+pip install .                  # core headless CLI (from source checkout or built wheel)
 pip install ".[security]"      # adds cryptography for Ed25519 signing/verification
 ```
 
-> Installing `caliper[ui]` installs UI runtime libraries only—run `streamlit run app.py` or `caliper-ui` from a source checkout (or set `CALIPER_APP_PATH=/path/to/app.py`).
+> **Note:** Install from a source checkout or built wheel (the `caliper` distribution name on PyPI is tracked in [Release Guide](docs/developer/releasing.md)). Installing `caliper[ui]` installs UI runtime libraries only—run `streamlit run app.py` or `caliper-ui` from a source checkout (or set `CALIPER_APP_PATH=/path/to/app.py`).
 
 ### Source checkout & examples
 
