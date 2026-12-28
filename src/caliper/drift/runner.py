@@ -757,7 +757,8 @@ def run_drift(
         exclude_cols: Additional column names excluded from screening.
         save_profile_path: Optional JSON destination to persist a reference profile snapshot.
         multivariate: Enable opt-in 5-fold domain classifier separability audit (requires ``reference``).
-        policy: :class:`~caliper.policy.DriftPolicy` or TOML policy path.
+        policy: :class:`~caliper.policy.DriftPolicy` or TOML policy path
+            (when ``None``, auto-discovers ``./caliper.toml`` if present, else uses defaults).
         seed: Deterministic sampling/model seed.
         include_timestamp: Include UTC ``generated_at`` timestamp.
 

@@ -238,7 +238,8 @@ def audit_splits(
         max_future_leak_rows: Override for ``policy.max_future_leak_rows``.
         min_time_gap: Required embargo gap (e.g. ``"7d"``) between train end and test start.
         normalize_strings: Normalize string whitespace/casing before hashing feature rows.
-        policy: :class:`~caliper.policy.AuditPolicy` instance or path to a ``caliper.toml`` file.
+        policy: :class:`~caliper.policy.AuditPolicy` instance or path to a ``caliper.toml`` file
+            (when ``None``, auto-discovers ``./caliper.toml`` if present, else uses defaults).
         include_timestamp: Include UTC ``generated_at`` ISO timestamp in report serialization.
 
     Returns:

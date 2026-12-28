@@ -28,7 +28,7 @@ body:
         - caliper: 3.0.0
         - Python: 3.12.x
         - OS: Linux / macOS / Windows
-        - Install method: clean venv + pip install caliper[security]
+        - Install method: clean venv + pip install ".[security]" (or local wheel)
     validations:
       required: true
   - type: textarea

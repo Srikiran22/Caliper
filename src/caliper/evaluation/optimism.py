@@ -555,7 +555,8 @@ def compare_splits(
         test_size: Test fraction per repeat in ``[0.05, 0.50]``.
         n_repeats: Requested number of paired repeats (``>= 2``).
         seed: Deterministic base random seed.
-        policy: :class:`~caliper.policy.EvaluationPolicy` instance or TOML policy path.
+        policy: :class:`~caliper.policy.EvaluationPolicy` instance or TOML policy path
+            (when ``None``, auto-discovers ``./caliper.toml`` if present, else uses defaults).
         include_timestamp: Include UTC ``generated_at`` timestamp.
 
     Returns:

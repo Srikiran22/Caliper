@@ -200,7 +200,8 @@ class AuditPolicy:
             match canonical training feature hashes.
         max_conflicting_label_rows: Maximum identical feature rows allowed to carry differing targets
             (``None`` emits ``WARN`` instead of failing).
-        max_shared_groups: Maximum entity identifiers allowed in both train and test (or across folds).
+        max_shared_groups: Maximum combined leaked entity identifiers permitted (holdout-shared
+            union cross-fold).
         max_future_leak_rows: Maximum training rows allowed at or past the earliest test timestamp.
         min_time_gap: Required embargo gap between training end and test start (e.g. ``"7d"``,
             ``"24h"``, or numeric units).

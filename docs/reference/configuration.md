@@ -68,7 +68,7 @@ For a minimal working example enforced in CI, see `examples/ci_release_gate/cali
 |---|---|---|---|
 | `max_duplicate_overlap_rate` | `float` | `0.0` | In `[0.0, 1.0]`. Fraction of test rows allowed to match canonical training feature hashes. |
 | `max_conflicting_label_rows` | `int \| null` | `null` | `>= 0`. Emits `WARN` when `null`; `FAIL` when conflicting feature rows exceed integer bound. |
-| `max_shared_groups` | `int` | `0` | `>= 0`. Maximum shared entities in `group_col` across train/test or `folds_col`. |
+| `max_shared_groups` | `int` | `0` | `>= 0`. Maximum combined leaked entities in `group_col` (holdout-shared union cross-fold). |
 | `max_future_leak_rows` | `int` | `0` | `>= 0`. Maximum training timestamps violating temporal ordering / `min_time_gap`. |
 | `min_time_gap` | `str \| float \| int \| null` | `null` | Non-negative duration (`"7d"`, `"24h"`, `"30m"`, `"60s"`) or numeric gap required between train max and test min. |
 | `promote_warnings` | `list[str]` | `[]` | Check IDs (`"target_proxy"`, `"schema_novelty"`, etc.) promoted from `WARN` to `FAIL`. |

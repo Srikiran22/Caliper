@@ -289,7 +289,8 @@ def evaluate(
         test_size: Outer holdout fraction in ``[0.05, 0.50]``.
         n_splits: Number of cross-validation folds (``>= 2``).
         seed: Deterministic random seed.
-        policy: :class:`~caliper.policy.EvaluationPolicy` or TOML policy path.
+        policy: :class:`~caliper.policy.EvaluationPolicy` or TOML policy path
+            (when ``None``, auto-discovers ``./caliper.toml`` if present, else uses defaults).
         include_timestamp: Include UTC ``generated_at`` timestamp in outputs.
 
     Returns:

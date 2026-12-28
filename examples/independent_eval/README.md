@@ -7,7 +7,8 @@ Test Caliper in a clean virtual environment without source modifications.
 ```bash
 python -m venv caliper-eval
 source caliper-eval/bin/activate   # Windows: caliper-eval\Scripts\activate
-pip install "caliper[security]"
+# Install from a source checkout (until public PyPI distribution naming is finalized):
+pip install ".[security]"
 # Or install a locally built wheel (POSIX):
 # WHL=$(ls dist/caliper-*.whl) && pip install "${WHL}[security]"
 # PowerShell:
@@ -50,6 +51,6 @@ python -c "import platform, caliper; print({'caliper': caliper.__version__, 'pyt
 * Exact BLAKE2b duplicate hashing misses $10^{-3}\sigma$ perturbations (`F7`), renamed entity keys (`F8`), and unnormalized `group_col` whitespace/case (`F9`).
 * `caliper drift` defaults to non-blocking `WARN` unless `fail_on_drift = true` or `critical_features` is set.
 * Tiny/imbalanced holdouts near the L1 ECE noise floor (or $G_{\text{eff}} < 4$ clusters) emit `SKIPPED`/`INCONCLUSIVE`.
-* Upstream `caliper` is already claimed on `pypi.org` (`caliper-ml` is reserved for public PyPI publishing).
+* Upstream `caliper` is already claimed on `pypi.org`; public PyPI distribution name selection is still pending (see [`docs/developer/releasing.md`](../../docs/developer/releasing.md)).
 
 Submit findings via [`.github/ISSUE_TEMPLATE/external_evaluation_feedback.yml`](../../.github/ISSUE_TEMPLATE/external_evaluation_feedback.yml).
