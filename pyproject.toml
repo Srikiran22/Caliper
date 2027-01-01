@@ -46,19 +46,19 @@ dependencies = [
 [project.optional-dependencies]
 data = ["pyarrow>=14.0.0", "openpyxl>=3.1.0", "xlrd>=2.0.1"]
 # Workbench UI runtime deps only; app.py/pages/workbench remain source-checkout-only (not bundled in the wheel).
-ui = ["streamlit>=1.52.0", "plotly>=5.18.0", "statsmodels>=0.14.0"]
-report = ["reportlab>=4.0.0", "matplotlib>=3.7.0"]
+ui = ["streamlit>=1.69.0", "plotly>=7.3.0", "statsmodels>=0.14.0"]
+report = ["reportlab>=5.2.0", "matplotlib>=3.7.0"]
 security = ["cryptography>=42.0.0"]
-docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.8.2", "mkdocstrings[python]>=1.0.8", "mike>=2.2.0"]
-dev = ["ruff", "mypy", "pytest", "pytest-cov", "jsonschema", "hypothesis>=6.170.29"]
+docs = ["mkdocs>=1.6.1,<2", "mkdocs-material>=9.8.3", "mkdocstrings[python]>=1.0.8", "mike>=2.2.0"]
+dev = ["ruff", "mypy", "pytest", "pytest-cov", "jsonschema", "hypothesis>=6.179.0"]
 all = [
     "pyarrow>=14.0.0",
     "openpyxl>=3.1.0",
     "xlrd>=2.0.1",
-    "streamlit>=1.52.0",
-    "plotly>=5.18.0",
+    "streamlit>=1.69.0",
+    "plotly>=7.3.0",
     "statsmodels>=0.14.0",
-    "reportlab>=4.0.0",
+    "reportlab>=5.2.0",
     "matplotlib>=3.7.0",
     "cryptography>=42.0.0",
 ]
